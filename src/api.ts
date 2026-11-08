@@ -1,4 +1,4 @@
-import { Video, Tag, Folder, VideoFilter, ImportSourceSelection, RefreshResult, PlaybackProgress, RecentPlayback, MediaLibraryHealth } from './types';
+import { Video, Tag, Folder, VideoFilter, ImportSourceSelection, RefreshResult, PlaybackProgress, RecentPlayback, MediaLibraryHealth, MergeProgressInfo } from './types';
 import { generateMockData } from './mock/mockData';
 import { isAudioFile, isTextFile, isComicExt } from './media';
 
@@ -245,6 +245,14 @@ export const api = {
       return { canceled: true, paths: [] };
     }
     return window.electronAPI.selectVideoFiles();
+  },
+  async mergeVideos(videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string): Promise<{ success: boolean; path?: string; error?: string; warning?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览不支持合并视频' };
+    return window.electronAPI.mergeVideos(videoPaths, totalDuration, protectedPaths, outputName);
+  },
+  onMergeProgress(callback: (progress: number, info?: MergeProgressInfo) => void): (() => void) | void {
+    if (USE_MOCK) return undefined;
+    return window.electronAPI.onMergeProgress(callback);
   },
   async importFolders(paths: string[]): Promise<any[]> {
     if (USE_MOCK) return [];

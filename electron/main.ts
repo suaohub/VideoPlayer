@@ -8,13 +8,14 @@ import {
   syncMpvWindowBounds, hideMpvWindow, writeWallpaperJpeg, rotateVideo, toggleVideoMirror,
 } from './mpv';
 import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, refreshImportedFolders, refreshImportedSubfolders } from './scanner';
-import { thumbnailFilePathFromUrl, getThumbnailDir, generateThumbnailAsync, probeVideoAsync } from './thumbnail';
+import { thumbnailFilePathFromUrl, getThumbnailDir, generateThumbnailAsync, probeVideoAsync, resolveBinary } from './thumbnail';
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, startBackgroundMetadataQueue, setMetadataForegroundActivity, beginThumbnailWork } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
 import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolderLocked, isFolderLocked, getVideos, getVideoCount, getSetting, setSetting, deleteFolderCascade, getFolderDeleteTargets, deleteTag, toggleFavorite, getFavoritedCount, batchUnfavorite, toggleMarkedForDeletion, getMarkedForDeletionCount, batchUnmarkForDeletion, exportMarkedForDeletionList, getUnfavoritedFileCandidatesInFolder, deleteVideoRecords, getVideoDeleteTargets, getOrganizeCategories, createOrganizeCategory, renameOrganizeCategory, deleteOrganizeCategory, reorderOrganizeCategories, setOrganizeCategoryEnabled, setVideoOrganizeCategory, batchSetVideoOrganizeCategory, getAllOrganizeCandidates, getOrganizeCandidatesInFolders, getOrCreateOrganizeFolder, updateVideoPath, getPlaybackProgress, getPlaybackProgressForVideo, savePlaybackProgress, savePlaybackProgressForVideo, clearPlaybackProgress, clearPlaybackProgressForVideo, getRecentPlayback, VideoFilter } from './queries';
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
 import { createReadStream } from 'fs';
 import { Readable } from 'stream';
+import { mergeVideoFiles, validateMergePaths, chooseMergeOutput } from './merge';
 
 // Keep the historical data directory so the MediaNest rename preserves existing libraries.
 app.setPath('userData', join(app.getPath('appData'), 'videoplayer'));
@@ -509,6 +510,36 @@ ipcMain.handle('select-video-files', async () => {
     ],
   });
   return { canceled: result.canceled, paths: result.filePaths };
+});
+
+// Only one merge may own the progress channel at a time.
+let mergeRunning = false;
+ipcMain.handle('merge-videos', async (_event, videoPaths: string[], _totalDuration?: number, protectedPaths?: string[], outputName?: string) => {
+  if (!mainWindow) return { success: false, error: '窗口未就绪' };
+  if (mergeRunning) return { success: false, error: '已有视频合并任务正在进行' };
+  mergeRunning = true;
+  try {
+    const paths = await validateMergePaths(videoPaths);
+    const protectedInputs = protectedPaths === undefined ? paths : await validateMergePaths(protectedPaths);
+    const output = await chooseMergeOutput(paths, outputName);
+    await mergeVideoFiles(paths, output, {
+      ffmpeg: resolveBinary('ffmpeg'), ffprobe: resolveBinary('ffprobe'),
+      protectedPaths: protectedInputs,
+      noOverwrite: true,
+      onProgress: (ratio, info) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('merge-progress', ratio, { ...info, outputPath: output }); },
+    });
+    let warning: string | undefined;
+    try {
+      importFiles([output]);
+      mainWindow?.webContents.send('import-done');
+    } catch (error) {
+      warning = '合并文件已保存，但导入媒体库失败：' + String(error);
+    }
+    return { success: true, path: output, warning };
+  } catch (error) {
+    console.error('[merge] failed', error);
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  } finally { mergeRunning = false; }
 });
 
 // 导入文件夹（扫描 + 入库），带进度推送

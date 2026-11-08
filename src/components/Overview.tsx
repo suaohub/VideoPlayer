@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -134,6 +134,7 @@ function toVideo(item: RecentPlayback): Video | null {
 
 function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean }) {
   const thumbnail = video.thumbnail_path;
+  const [imageLoaded, setImageLoaded] = useState(false);
 
   if (isAudioFile(video.path)) {
     return (
@@ -148,7 +149,7 @@ function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean
     const [first, second] = thumbnail.replace('gradient:', '').split(',');
     return (
       <div
-        className="overview-thumb overview-thumb-gradient"
+        className="overview-thumb overview-thumb-gradient overview-thumb-visual is-loaded"
         style={{ background: `linear-gradient(135deg, ${first}, ${second})` }}
       >
         <Film size={compact ? 22 : 34} strokeWidth={1.5} />
@@ -157,7 +158,7 @@ function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean
   }
 
   if (thumbnail) {
-    return <img className="overview-thumb" src={thumbnail} alt="" loading="lazy" />;
+    return <img className={`overview-thumb overview-thumb-visual${imageLoaded ? ' is-loaded' : ''}`} src={thumbnail} alt="" loading="lazy" onLoad={() => setImageLoaded(true)} onError={() => setImageLoaded(true)} />;
   }
 
   return (
@@ -267,13 +268,13 @@ export function Overview({
 
   return (
     <div className="overview-page">
-      <div className="overview-wall-heading">
+      <div className="overview-wall-heading overview-enter-title">
         <div className="overview-wall-title"><span className="overview-eyebrow"><i />MEDIA INDEX / 01</span><h1>{hero ? '接着看下去' : '你的私人放映厅'}</h1><p>{hero ? '从上次停下的地方继续。' : '把本地收藏整理成一面随时可进入的银幕。'}</p></div>
         <div className="overview-heading-actions"><span className="overview-heading-count">LIBRARY / {totalVideos.toLocaleString()}</span><button className="overview-secondary-action" onClick={onOpenLibrary}>浏览媒体库<ArrowRight size={15} /></button></div>
       </div>
       <div className="overview-featured-layout">
       {featuredVideo ? (
-        <button className="overview-hero-feature" onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)} title={`${hero ? '继续播放' : '播放'} ${featuredVideo.name}`}>
+        <button className="overview-hero-feature overview-enter-feature" onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)} title={`${hero ? '继续播放' : '播放'} ${featuredVideo.name}`}>
           <div className="overview-hero-poster"><Thumbnail video={featuredVideo} compact /></div>
           <span className="overview-hero-kicker"><b>01</b><span />{hero ? '接着上次继续' : '本月精选'}</span>
           {featuredQuality && <span className="overview-hero-quality">{featuredQuality}</span>}
@@ -287,13 +288,13 @@ export function Overview({
           <span className="overview-hero-play"><Play size={20} fill="currentColor" /><span>播放</span></span>
         </button>
       ) : (
-        <div className="overview-hero-empty">
+        <div className="overview-hero-empty overview-enter-feature">
           <span className="overview-hero-empty-art"><Film size={48} strokeWidth={1.2} /></span>
           <div><span className="overview-eyebrow">YOUR MEDIA SPACE</span><h2>让你的收藏登上银幕</h2><p>导入本地媒体，打造专属于你的海报墙。</p><button className="overview-primary-action" onClick={onImport}><FolderOpen size={16} />导入媒体</button></div>
         </div>
       )}
 
-      <aside className="overview-collection-rail" aria-label="片单推荐">
+      <aside className="overview-collection-rail overview-enter-rail" aria-label="片单推荐">
         <div className="overview-rail-heading"><span>CURATED LIST / 02</span><strong>为你选的片单</strong><i /></div>
         {companionVideos.length > 0 ? companionVideos.map((video, index) => (
           <button className="overview-pick-card" key={video.id} onClick={() => onPlay(video, companionVideos)} title={`播放 ${video.name}`}>
@@ -327,7 +328,7 @@ export function Overview({
         </section>
       )}
 
-      <div className="overview-library-strip" aria-label="片库统计">
+      <div className="overview-library-strip overview-enter-stats" aria-label="片库统计">
         <div className="overview-library-stats">
           <div className="overview-library-stat"><span className="overview-library-stat-copy"><small>库藏视频</small><strong>{loading ? '—' : totalVideos.toLocaleString()}</strong></span></div>
           <div className="overview-library-stat"><span className="overview-library-stat-copy"><small>媒体目录</small><strong>{loading ? '—' : totalFolders.toLocaleString()}</strong></span></div>

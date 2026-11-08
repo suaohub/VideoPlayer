@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { VideoFilter } from '../src/types';
+import type { VideoFilter, MergeProgressInfo } from '../src/types';
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // ---------- 播放控制 ----------
@@ -69,6 +69,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFolders: () => ipcRenderer.invoke('select-folders'),
   selectOrganizeOutputFolder: () => ipcRenderer.invoke('select-organize-output-folder'),
   selectVideoFiles: () => ipcRenderer.invoke('select-video-files'),
+  mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string) => ipcRenderer.invoke('merge-videos', videoPaths, totalDuration, protectedPaths, outputName),
+  onMergeProgress: (callback: (progress: number, info?: MergeProgressInfo) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: number, info?: MergeProgressInfo) => callback(progress, info);
+    ipcRenderer.on('merge-progress', listener);
+    return () => ipcRenderer.removeListener('merge-progress', listener);
+  },
   importFolders: (paths: string[]) => ipcRenderer.invoke('import-folders', paths),
   importVideoFiles: (paths: string[]) => ipcRenderer.invoke('import-video-files', paths),
   refreshImportedFolders: () => ipcRenderer.invoke('refresh-imported-folders'),

@@ -1,3 +1,15 @@
+export interface MergeProgressInfo {
+  encoder?: string;
+  outputPath?: string;
+  phase: 'checking' | 'copying' | 'encoding' | 'verifying' | 'complete';
+  method?: 'copy' | 'encode';
+  width?: number;
+  height?: number;
+  fps?: number;
+  duration?: number;
+  note?: string;
+}
+
 // 视频记录
 export interface Video {
   id: number;
@@ -224,6 +236,8 @@ export interface ElectronAPI {
   selectFolders: () => Promise<{ canceled: boolean; paths: string[] }>;
   selectOrganizeOutputFolder: () => Promise<{ canceled: boolean; path: string | null }>;
   selectVideoFiles: () => Promise<{ canceled: boolean; paths: string[] }>;
+  mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string) => Promise<{ success: boolean; path?: string; error?: string; warning?: string }>;
+  onMergeProgress: (cb: (progress: number, info?: MergeProgressInfo) => void) => (() => void) | void;
   importFolders: (paths: string[]) => Promise<any[]>;
   importVideoFiles: (paths: string[]) => Promise<any[]>;
   refreshImportedFolders: () => Promise<RefreshResult>;

@@ -16,9 +16,13 @@ import { ShortsFeed } from './components/ShortsFeed';
 import { MarkedForDeletionManager } from './components/MarkedForDeletionManager';
 import { LibraryHealth } from './components/LibraryHealth';
 import { Overview } from './components/Overview';
+import { VideoMergeView } from './components/VideoMergeView';
+import { isMergeVideo, mergeVolume, selectedMergeVolume, type MergeRequest } from './mergeGroups';
+import { normalizeMergeName } from './mergeNaming';
+import { VideoMergeTaskPanel, type MergeTaskGroup } from './components/VideoMergeTaskPanel';
 import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser } from './media';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Search, Trash2, Combine } from 'lucide-react';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
 export const CARD_MIN = 120;
@@ -220,6 +224,20 @@ function App() {
   const [organizing, setOrganizing] = useState(false);
   const [batchSelectionMode, setBatchSelectionMode] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<Set<number>>(new Set());
+  const batchSelectionAnchorIdRef = useRef<number | null>(null);
+  const [mergeSelectionMode, setMergeSelectionMode] = useState(false);
+
+
+
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [mergeProgress, setMergeProgress] = useState<number | null>(null);
+  const [mergeTaskState, setMergeTaskState] = useState<'idle' | 'running' | 'success' | 'error' | 'canceled'>('idle');
+  const [mergeTaskOpen, setMergeTaskOpen] = useState(false);
+  const [mergeTaskGroups, setMergeTaskGroups] = useState<MergeTaskGroup[]>([]);
+  const mergeActiveGroupRef = useRef<number | null>(null);
+  const mergeOutputNamesRef = useRef<Map<number, string>>(new Map());
+  const mergeRunRef = useRef(false);
+  const closeMergeTask = useCallback(() => setMergeTaskOpen(false), []);
   const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash'>('overview');
   const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
   const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
@@ -239,7 +257,7 @@ function App() {
   const [generatingHealthThumbnails, setGeneratingHealthThumbnails] = useState(false);
   const overviewRequestId = useRef(0);
   const videosRequestId = useRef(0);
-  const loadedFolderKeyRef = useRef<string | null>(null);
+  const loadedVideosFilterKeyRef = useRef<string | null>(null);
   const [contentTransitionKey, setContentTransitionKey] = useState(0);
   const initializationStarted = useRef(false);
 
@@ -334,10 +352,18 @@ function App() {
         api.getVideos({ ...filter, markedForDeletion: true, limit: 1 }),
       ]);
       if (requestId !== videosRequestId.current) return;
-      const folderKey = selectedFolderIds.join(',');
-      const shouldAnimateContentSwap = loadedFolderKeyRef.current !== null
-        && loadedFolderKeyRef.current !== folderKey;
-      loadedFolderKeyRef.current = folderKey;
+      const videosFilterKey = JSON.stringify({
+        folders: selectedFolderIds,
+        search,
+        showFavorited,
+        showFavoritedInList,
+        mediaType,
+        sortBy,
+        sortDir,
+      });
+      const shouldAnimateContentSwap = loadedVideosFilterKeyRef.current !== null
+        && loadedVideosFilterKeyRef.current !== videosFilterKey;
+      loadedVideosFilterKeyRef.current = videosFilterKey;
       // 目录选中态属于高优先级交互；大列表数据放进 transition，避免查询返回时卡住侧栏点击反馈。
       startTransition(() => {
         // Keep the animation key and the new list in the same transition.
@@ -762,6 +788,21 @@ function App() {
       offDone?.();
     };
   }, []);
+
+  useEffect(() => {
+    const off = api.onMergeProgress((progress, info) => {
+      const id = mergeActiveGroupRef.current;
+      if (id == null || !Number.isFinite(progress)) return;
+      const value = Math.max(0, Math.min(0.99, progress));
+      setMergeTaskGroups((groups) => groups.map((group) => group.id === id && group.status === 'running' ? { ...group, progress: Math.max(group.progress, value), info: info ?? group.info } : group));
+    });
+    return () => { off?.(); };
+  }, []);
+
+  useEffect(() => {
+    const active = mergeTaskGroups.filter((group) => group.status !== 'skipped');
+    setMergeProgress(active.length ? active.reduce((sum, group) => sum + group.progress, 0) / active.length : 0);
+  }, [mergeTaskGroups]);
 
   // 缩略图后台生成：单张就绪时就地替换该卡，避免整体重刷
   useEffect(() => {
@@ -1669,21 +1710,123 @@ function App() {
   useEffect(() => {
     setBatchSelectionMode(false);
     setBatchSelectedIds(new Set());
-  }, [activePage, mediaType, search, showFavorited, selectedFolderIds]);
+    batchSelectionAnchorIdRef.current = null;
+    setMergeSelectionMode(false);
+  }, [activePage, mediaType, search, showFavorited, selectedFolderIds, sidebarFolderTab]);
 
   const enterBatchSelection = () => {
     if (!batchActionAvailable) return;
     setBatchSelectedIds(new Set());
+    batchSelectionAnchorIdRef.current = null;
     setBatchSelectionMode(true);
   };
 
-  const toggleBatchSelection = (videoId: number) => {
+  const toggleBatchSelection = (videoId: number, event?: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>) => {
+    const anchorId = batchSelectionAnchorIdRef.current;
+    if (event?.shiftKey && anchorId != null) {
+      const anchorIndex = visibleVideos.findIndex((video) => video.id === anchorId);
+      const currentIndex = visibleVideos.findIndex((video) => video.id === videoId);
+      if (anchorIndex >= 0 && currentIndex >= 0) {
+        const [start, end] = anchorIndex < currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
+        const range = visibleVideos.slice(start, end + 1).map((video) => video.id);
+        setBatchSelectedIds((previous) => new Set([...previous, ...range]));
+        return;
+      }
+    }
     setBatchSelectedIds((previous) => {
       const next = new Set(previous);
       if (next.has(videoId)) next.delete(videoId);
       else next.add(videoId);
       return next;
     });
+    batchSelectionAnchorIdRef.current = videoId;
+  };
+
+  const mergeScopeVolume = selectedMergeVolume(selectedFolderIds, folders);
+  const mergeButtonAvailable = activePage === 'library' && sidebarFolderTab === 'source' && (mediaType === 'all' || mediaType === 'video') && !showFavorited && mergeScopeVolume !== null;
+  const mergeCandidates = visibleVideos.filter(isMergeVideo);
+  const mergeAvailable = mergeButtonAvailable && mergeCandidates.length > 1 && mergeCandidates.every((video) => mergeVolume(video.path) === mergeScopeVolume);
+  const enterMergeSelection = () => {
+    if (!mergeAvailable || mergeRunRef.current) return;
+    setBatchSelectionMode(false); setBatchSelectedIds(new Set()); batchSelectionAnchorIdRef.current = null;
+    setMergeSelectionMode(true);
+  };
+  const handleMerge = async (requests: MergeRequest[]) => {
+    if (!mergeAvailable || !requests.length || mergeRunRef.current) return;
+    const validIds = new Set(mergeCandidates.map((video) => video.id));
+    const mergeVideos = requests.flatMap((request) => request.videos);
+    if (requests.some((request) => request.videos.length < 2) || mergeVideos.some((video) => !validIds.has(video.id) || mergeVolume(video.path) !== mergeScopeVolume)) {
+      notify('请选择同一盘符下的有效视频，每组至少需要两个。', 'warning'); return;
+    }
+    mergeRunRef.current = true;
+    try {
+      const batches = requests.map((request) => request.videos.map((video) => ({ ...video })));
+      mergeOutputNamesRef.current = new Map(requests.map((request, id) => [id, normalizeMergeName(request.outputName)]));
+      setMergeBusy(true);
+      setMergeProgress(0);
+      setMergeTaskState('running');
+      setMergeSelectionMode(false);
+      setMergeTaskGroups(batches.map((videos, id): MergeTaskGroup => ({ id, videos, status: 'waiting', progress: 0, outputName: mergeOutputNamesRef.current.get(id) })));
+      const processedVideos = batches.flat();
+      const completedVideos: Video[] = [];
+      const completedOutputs: string[] = [];
+      for (const [index, batch] of batches.entries()) {
+        mergeActiveGroupRef.current = index;
+        setMergeTaskGroups((groups) => groups.map((group) => group.id === index ? { ...group, status: 'running' } : group));
+        const totalDuration = batch.reduce((sum, video) => sum + (video.duration ?? 0), 0);
+        const result = await api.mergeVideos(batch.map((video) => video.path), totalDuration, [...mergeVideos.map((video) => video.path), ...completedOutputs], mergeOutputNamesRef.current.get(index));
+        mergeActiveGroupRef.current = null;
+        if (!result.success) {
+          const canceled = result.error === '已取消导出';
+          setMergeTaskGroups((groups) => groups.map((group) => group.id === index
+            ? { ...group, status: canceled ? 'canceled' : 'error', error: canceled ? undefined : result.error ?? '未知错误' }
+            : group.status === 'waiting' ? { ...group, status: 'canceled' } : group));
+          if (canceled) { setMergeTaskState('canceled'); return; }
+          setMergeTaskState('error');
+          if (completedVideos.length > 0) {
+            const removeCompleted = await confirmDialog({
+              title: '清理已完成组合的原视频？',
+              message: `已有 ${completedVideos.length} 个视频完成合并，但第 ${index + 1} 组失败。是否删除已完成组合对应的原视频？失败组会保留。`,
+              tone: 'warning',
+              confirmLabel: '删除已完成原视频',
+              cancelLabel: '保留原视频',
+            });
+            if (removeCompleted) {
+              const deleted = await api.batchDeleteVideos(completedVideos.map((video) => video.id));
+              if (!deleted.success || deleted.errors?.length || deleted.deletedCount !== completedVideos.length) notify(`已完成组合生成，但部分原视频未删除：${deleted.error ?? deleted.errors?.join('；') ?? '删除数量不一致'}`, 'warning');
+              await loadVideos();
+            }
+          }
+          notify(`第 ${index + 1} 组合并失败：${result.error ?? '未知错误'}`, 'danger');
+          return;
+        }
+        completedVideos.push(...batch);
+        if (result.path) completedOutputs.push(result.path);
+        if (result.warning) notify(result.warning, 'warning');
+        setMergeTaskGroups((groups) => groups.map((group) => group.id === index ? { ...group, status: 'success', progress: 1, outputPath: result.path } : group));
+      }
+      const removeOriginals = await confirmDialog({
+        title: '删除原视频？',
+        message: `已生成 ${batches.length} 个分组合并视频。是否删除已参与合并的原视频文件？此操作无法撤销。`,
+        tone: 'warning',
+        confirmLabel: '删除原视频',
+        cancelLabel: '保留原视频',
+      });
+      let originalsDeleted = false;
+      if (removeOriginals) {
+        const deleted = await api.batchDeleteVideos(processedVideos.map((video) => video.id));
+        originalsDeleted = deleted.success && !deleted.errors?.length && deleted.deletedCount === processedVideos.length;
+        if (!originalsDeleted) notify(`合并完成，但部分原视频未删除：${deleted.error ?? deleted.errors?.join('；') ?? '删除数量不一致'}`, 'warning');
+      }
+
+      if (!removeOriginals || originalsDeleted) notify(originalsDeleted ? `视频已合并，原视频已删除。` : `视频合并完成，原视频已保留。`, 'success');
+      setMergeTaskState('success');
+      setMergeSelectionMode(false); await loadVideos();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setMergeTaskGroups((groups) => groups.map((group) => group.status === 'running' ? { ...group, status: 'error', error: message } : group.status === 'waiting' ? { ...group, status: 'canceled' } : group));
+      setMergeTaskState('error'); notify(`视频合并失败：${message}`, 'danger');
+    } finally { mergeActiveGroupRef.current = null; mergeRunRef.current = false; setMergeBusy(false); }
   };
 
   return (
@@ -1720,6 +1863,9 @@ function App() {
           organizePendingCount={pendingOrganizeCount}
           organizing={organizing}
           organizeSyncing={refreshing || importing || organizePreviewLoading}
+          mergeTaskState={mergeTaskState}
+          mergeProgress={mergeProgress}
+          onOpenMergeTask={() => setMergeTaskOpen(true)}
           onImport={handleImport}
           refreshing={refreshing}
           sidebarOpen={sidebarOpen}
@@ -2011,6 +2157,9 @@ function App() {
                   batchActionAvailable={batchActionAvailable}
                   batchSelectionMode={batchSelectionMode}
                   onEnterBatchSelection={enterBatchSelection}
+                  mergeActionAvailable={mergeAvailable}
+                  mergeSelectionMode={mergeSelectionMode}
+                  onEnterMergeSelection={enterMergeSelection}
                   />
                   <div className="content-heading">
                   <div className="content-heading-copy">
@@ -2028,7 +2177,8 @@ function App() {
                     </div>
                     {selectedFolderIds.length > 0 && <span className="active-filter-chip">已筛选 {selectedFolderIds.length} 个文件夹</span>}
                     {search && <span className="active-filter-chip">搜索中</span>}
-                    {batchActionAvailable && !batchSelectionMode && (
+                    {mergeButtonAvailable && mergeTaskState !== 'running' && !batchSelectionMode && !mergeSelectionMode && <button className="batch-action-button merge-action-button" onClick={enterMergeSelection} disabled={!mergeAvailable} title={mergeAvailable ? '打开视频分组合并视图' : '当前列表至少需要两个视频才能合并'}><Combine size={15} strokeWidth={1.9} /><span>视频合并</span></button>}
+                    {batchActionAvailable && !batchSelectionMode && !mergeSelectionMode && (
                       <button className="batch-action-button" onClick={enterBatchSelection} title={showFavorited ? '批量管理收藏' : '批量整理当前列表中的视频'}>
                         <ListChecks size={15} strokeWidth={1.9} />
                         <span>{showFavorited ? '批量管理' : '批量整理'}</span>
@@ -2071,7 +2221,7 @@ function App() {
                       <button type="button" onClick={openRecycleBin}>打开回收站</button>
                     </div>
                   )}
-                <VideoGrid
+                {mergeSelectionMode && mergeButtonAvailable ? <VideoMergeView onPlay={handlePlay} videos={mergeCandidates} onMerge={(requests) => { void handleMerge(requests); }} onCancel={() => setMergeSelectionMode(false)} /> : <VideoGrid
                   videos={layoutVideos}
                   contentTransitionKey={contentTransitionKey.toString()}
                   cardSize={cardSize}
@@ -2096,7 +2246,7 @@ function App() {
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
                   viewMode={viewMode}
-                />
+                />}
               </>
             )}
           </main>
@@ -2109,6 +2259,16 @@ function App() {
           onClose={() => { setPlayingAudio(null); void loadOverview(); }}
         />
       )}
+
+
+      {mergeTaskOpen && <VideoMergeTaskPanel groups={mergeTaskGroups} progress={mergeProgress} busy={mergeBusy} onClose={closeMergeTask} onRename={(id, name) => {
+        const group = mergeTaskGroups.find((item) => item.id === id);
+        if (!group || group.status !== 'waiting' || mergeActiveGroupRef.current === id) return false;
+        const normalized = normalizeMergeName(name);
+        mergeOutputNamesRef.current.set(id, normalized);
+        setMergeTaskGroups((groups) => groups.map((item) => item.id === id ? { ...item, outputName: normalized } : item));
+        return true;
+      }} />}
 
       {readingText && (
         <TextReader

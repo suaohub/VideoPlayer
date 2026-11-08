@@ -1,0 +1,679 @@
+import { createHotContext as __vite__createHotContext } from "/@vite/client";import.meta.hot = __vite__createHotContext("/components/LibraryHealth.tsx");const _jsxDEV = __vite__cjsImport2_react_jsxDevRuntime["jsxDEV"];import { Activity, AlertTriangle, CheckCircle2, ChevronRight, Database, FolderOpen, HardDrive, ImageOff, RefreshCw, ShieldCheck, Sparkles, Tags, Trash2 } from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/lucide-react.js?v=4f8a9a2c";
+import "/components/LibraryHealth.css";
+var _jsxFileName = "D:/code/VideoPlayer/src/components/LibraryHealth.tsx";
+import __vite__cjsImport2_react_jsxDevRuntime from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=4f8a9a2c";
+function formatBytes(bytes) {
+	if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+	if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(1)} TB`;
+	if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+	if (bytes >= 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`;
+	if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+	return `${Math.round(bytes)} B`;
+}
+function formatCheckedAt(timestamp) {
+	if (!timestamp) return "尚未检查";
+	return new Date(timestamp).toLocaleString("zh-CN", {
+		month: "numeric",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit"
+	});
+}
+function MetricCard({ label, value, note, icon, tone = "neutral" }) {
+	return /* @__PURE__ */ _jsxDEV("div", {
+		className: `health-metric-card health-tone-${tone}`,
+		children: [/* @__PURE__ */ _jsxDEV("div", {
+			className: "health-metric-icon",
+			children: icon
+		}, void 0, false, {
+			fileName: _jsxFileName,
+			lineNumber: 56,
+			columnNumber: 7
+		}, this), /* @__PURE__ */ _jsxDEV("div", {
+			className: "health-metric-copy",
+			children: [
+				/* @__PURE__ */ _jsxDEV("span", { children: label }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 57,
+					columnNumber: 43
+				}, this),
+				/* @__PURE__ */ _jsxDEV("strong", { children: value }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 57,
+					columnNumber: 63
+				}, this),
+				/* @__PURE__ */ _jsxDEV("small", { children: note }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 57,
+					columnNumber: 87
+				}, this)
+			]
+		}, void 0, true, {
+			fileName: _jsxFileName,
+			lineNumber: 57,
+			columnNumber: 7
+		}, this)]
+	}, void 0, true, {
+		fileName: _jsxFileName,
+		lineNumber: 55,
+		columnNumber: 5
+	}, this);
+}
+_c = MetricCard;
+function IssueCard({ icon, title, description, count, action, onAction, secondaryAction, onSecondaryAction, tone = "warning" }) {
+	return /* @__PURE__ */ _jsxDEV("div", {
+		className: `health-issue-card health-issue-${tone}`,
+		children: [
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "health-issue-icon",
+				children: icon
+			}, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 75,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "health-issue-copy",
+				children: [/* @__PURE__ */ _jsxDEV("strong", { children: title }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 76,
+					columnNumber: 42
+				}, this), /* @__PURE__ */ _jsxDEV("span", { children: description }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 76,
+					columnNumber: 66
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 76,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "health-issue-value",
+				children: count
+			}, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 77,
+				columnNumber: 7
+			}, this),
+			action && onAction && /* @__PURE__ */ _jsxDEV("button", {
+				type: "button",
+				className: "health-issue-action",
+				onClick: onAction,
+				children: [action, /* @__PURE__ */ _jsxDEV(ChevronRight, { size: 14 }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 78,
+					columnNumber: 111
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 78,
+				columnNumber: 30
+			}, this),
+			secondaryAction && onSecondaryAction && /* @__PURE__ */ _jsxDEV("button", {
+				type: "button",
+				className: "health-issue-action health-issue-action-boost",
+				onClick: onSecondaryAction,
+				children: [secondaryAction, /* @__PURE__ */ _jsxDEV(ChevronRight, { size: 14 }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 79,
+					columnNumber: 173
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 79,
+				columnNumber: 48
+			}, this)
+		]
+	}, void 0, true, {
+		fileName: _jsxFileName,
+		lineNumber: 74,
+		columnNumber: 5
+	}, this);
+}
+_c2 = IssueCard;
+export function LibraryHealth({ health, error, loading, generatingThumbnails, onRefresh, onGenerateThumbnails, onGenerateThumbnailsBoost, onOpenRecycleBin, onOpenOrganizePreview }) {
+	const hasResult = health != null && !error;
+	const missing = health?.missingFiles ?? 0;
+	const offline = health?.unmountedDrives.length ?? 0;
+	const structureIssues = (health?.orphanVideoRecords ?? 0) + (health?.emptyFolders ?? 0);
+	const issueCount = missing + (health?.missingThumbnails ?? 0) + (health?.markedForDeletion ?? 0) + (health?.organizePending ?? 0) + structureIssues + offline;
+	const healthy = hasResult && !loading && issueCount === 0;
+	const pendingValue = (value) => hasResult ? (value ?? 0).toLocaleString() : loading ? "…" : "—";
+	return /* @__PURE__ */ _jsxDEV("div", {
+		className: "health-page",
+		children: [
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "health-header",
+				children: [/* @__PURE__ */ _jsxDEV("div", {
+					className: "health-header-copy",
+					children: [
+						/* @__PURE__ */ _jsxDEV("span", {
+							className: "health-eyebrow",
+							children: "MEDIA LIBRARY / DIAGNOSTICS"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 107,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV("h1", { children: "媒体库健康中心" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 108,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV("p", { children: "只读检查媒体记录、文件可用性与整理状态，不会自动删除或移动任何内容。" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 109,
+							columnNumber: 11
+						}, this)
+					]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 106,
+					columnNumber: 9
+				}, this), /* @__PURE__ */ _jsxDEV("div", {
+					className: "health-header-actions",
+					children: [/* @__PURE__ */ _jsxDEV("span", {
+						className: "health-last-checked",
+						children: ["上次检查：", formatCheckedAt(health?.checkedAt)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 112,
+						columnNumber: 11
+					}, this), /* @__PURE__ */ _jsxDEV("button", {
+						type: "button",
+						className: "health-refresh-button",
+						onClick: onRefresh,
+						disabled: loading,
+						children: [/* @__PURE__ */ _jsxDEV(RefreshCw, {
+							size: 15,
+							className: loading ? "spin" : undefined
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 114,
+							columnNumber: 13
+						}, this), loading ? "检查中…" : "重新检查"]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 11
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 111,
+					columnNumber: 9
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 105,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: `health-status-banner ${healthy ? "is-healthy" : hasResult && issueCount > 0 ? "has-issues" : "is-idle"}`,
+				children: [
+					/* @__PURE__ */ _jsxDEV("div", {
+						className: "health-status-icon",
+						children: healthy ? /* @__PURE__ */ _jsxDEV(ShieldCheck, { size: 21 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 121,
+							columnNumber: 56
+						}, this) : hasResult && issueCount > 0 ? /* @__PURE__ */ _jsxDEV(AlertTriangle, { size: 21 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 121,
+							columnNumber: 114
+						}, this) : /* @__PURE__ */ _jsxDEV(Activity, { size: 21 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 121,
+							columnNumber: 144
+						}, this)
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 121,
+						columnNumber: 9
+					}, this),
+					/* @__PURE__ */ _jsxDEV("div", { children: [/* @__PURE__ */ _jsxDEV("strong", { children: loading ? "正在检查媒体库…" : error ? "健康检查失败" : !health ? "尚未检查媒体库" : healthy ? "媒体库状态良好" : `发现 ${issueCount.toLocaleString()} 项待处理内容` }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 122,
+						columnNumber: 14
+					}, this), /* @__PURE__ */ _jsxDEV("span", { children: error ? "请稍后重试；本次没有生成可用的诊断结果。" : healthy ? "当前没有发现需要处理的媒体库问题。" : "这些项目不会影响已有文件，建议按优先级逐项处理。" }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 122,
+						columnNumber: 161
+					}, this)] }, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 122,
+						columnNumber: 9
+					}, this),
+					/* @__PURE__ */ _jsxDEV("span", {
+						className: "health-status-check",
+						children: error ? "检查失败" : health ? `已检查 ${health.totalFiles.toLocaleString()} 个媒体` : loading ? "扫描中…" : "等待检查"
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 123,
+						columnNumber: 9
+					}, this)
+				]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 120,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("section", {
+				className: "health-section",
+				children: [/* @__PURE__ */ _jsxDEV("div", {
+					className: "health-section-heading",
+					children: /* @__PURE__ */ _jsxDEV("div", { children: [/* @__PURE__ */ _jsxDEV("span", {
+						className: "health-section-kicker",
+						children: "AT A GLANCE"
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 127,
+						columnNumber: 54
+					}, this), /* @__PURE__ */ _jsxDEV("h2", { children: "库内概览" }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 127,
+						columnNumber: 112
+					}, this)] }, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 127,
+						columnNumber: 49
+					}, this)
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 127,
+					columnNumber: 9
+				}, this), /* @__PURE__ */ _jsxDEV("div", {
+					className: "health-metric-grid",
+					children: [
+						/* @__PURE__ */ _jsxDEV(MetricCard, {
+							label: "媒体记录",
+							value: pendingValue(health?.totalFiles),
+							note: hasResult ? formatBytes(health?.totalBytes ?? 0) : "等待检查结果",
+							icon: /* @__PURE__ */ _jsxDEV(Database, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 129,
+								columnNumber: 150
+							}, this),
+							tone: "neutral"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 129,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(MetricCard, {
+							label: "文件可用性",
+							value: hasResult ? missing > 0 ? `${missing.toLocaleString()} 个` : "正常" : "—",
+							note: hasResult ? missing > 0 ? `${formatBytes(health?.missingBytes ?? 0)} 无法访问` : "所有记录路径可访问" : "等待检查结果",
+							icon: hasResult && missing > 0 ? /* @__PURE__ */ _jsxDEV(AlertTriangle, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 130,
+								columnNumber: 260
+							}, this) : /* @__PURE__ */ _jsxDEV(CheckCircle2, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 130,
+								columnNumber: 290
+							}, this),
+							tone: hasResult && missing > 0 ? "danger" : "good"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 130,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(MetricCard, {
+							label: "离线盘符",
+							value: hasResult ? offline > 0 ? `${offline} 个` : "均已连接" : "—",
+							note: hasResult ? offline > 0 ? "相关媒体暂时保留在库内" : "未发现离线盘符" : "等待检查结果",
+							icon: /* @__PURE__ */ _jsxDEV(HardDrive, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 131,
+								columnNumber: 180
+							}, this),
+							tone: hasResult && offline > 0 ? "warning" : "good"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 131,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(MetricCard, {
+							label: "回收站文件",
+							value: pendingValue(health?.markedForDeletion),
+							note: hasResult ? formatBytes(health?.markedForDeletionBytes ?? 0) : "等待检查结果",
+							icon: /* @__PURE__ */ _jsxDEV(Trash2, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 132,
+								columnNumber: 170
+							}, this),
+							tone: hasResult && health?.markedForDeletion ? "warning" : "good"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 132,
+							columnNumber: 11
+						}, this)
+					]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 128,
+					columnNumber: 9
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 126,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("section", {
+				className: "health-section",
+				children: [/* @__PURE__ */ _jsxDEV("div", {
+					className: "health-section-heading",
+					children: [/* @__PURE__ */ _jsxDEV("div", { children: [/* @__PURE__ */ _jsxDEV("span", {
+						className: "health-section-kicker",
+						children: "ACTION ITEMS"
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 137,
+						columnNumber: 54
+					}, this), /* @__PURE__ */ _jsxDEV("h2", { children: "需要留意" }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 137,
+						columnNumber: 113
+					}, this)] }, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 137,
+						columnNumber: 49
+					}, this), /* @__PURE__ */ _jsxDEV("span", {
+						className: "health-section-note",
+						children: [
+							"共 ",
+							hasResult ? issueCount.toLocaleString() : "—",
+							" 项"
+						]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 137,
+						columnNumber: 132
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 137,
+					columnNumber: 9
+				}, this), /* @__PURE__ */ _jsxDEV("div", {
+					className: "health-issue-list",
+					children: [
+						/* @__PURE__ */ _jsxDEV(IssueCard, {
+							icon: /* @__PURE__ */ _jsxDEV(AlertTriangle, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 139,
+								columnNumber: 28
+							}, this),
+							title: "文件无法访问",
+							description: offline > 0 ? "包含离线盘符；连接后重新检查。" : "数据库中有记录，但当前路径不可访问。",
+							count: pendingValue(missing) === "0" ? "0 个" : pendingValue(missing) + " 个",
+							action: missing > 0 ? "连接后重检" : undefined,
+							onAction: missing > 0 ? onRefresh : undefined,
+							tone: missing > 0 ? "danger" : "neutral"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 139,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(IssueCard, {
+							icon: /* @__PURE__ */ _jsxDEV(ImageOff, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 140,
+								columnNumber: 28
+							}, this),
+							title: "缺少预览缩略图",
+							description: "不影响播放，可以后台重新生成预览。",
+							count: `${pendingValue(health?.missingThumbnails)} 个`,
+							action: health?.missingThumbnails ? generatingThumbnails ? "生成中…" : "生成预览" : undefined,
+							onAction: health?.missingThumbnails && !generatingThumbnails ? onGenerateThumbnails : undefined,
+							secondaryAction: health?.missingThumbnails && !generatingThumbnails ? "全速生成" : undefined,
+							onSecondaryAction: health?.missingThumbnails && !generatingThumbnails ? onGenerateThumbnailsBoost : undefined,
+							tone: health?.missingThumbnails ? "warning" : "neutral"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 140,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(IssueCard, {
+							icon: /* @__PURE__ */ _jsxDEV(Tags, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 141,
+								columnNumber: 28
+							}, this),
+							title: "待整理分类",
+							description: "已经标记分类，等待执行整理操作。",
+							count: `${pendingValue(health?.organizePending)} 个`,
+							action: health?.organizePending ? "打开整理预览" : undefined,
+							onAction: health?.organizePending ? onOpenOrganizePreview : undefined,
+							tone: health?.organizePending ? "warning" : "neutral"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 141,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(IssueCard, {
+							icon: /* @__PURE__ */ _jsxDEV(Trash2, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 142,
+								columnNumber: 28
+							}, this),
+							title: "回收站",
+							description: "可恢复已标记删除的文件，也可永久删除。",
+							count: `${pendingValue(health?.markedForDeletion)} 个`,
+							action: health?.markedForDeletion ? "打开回收站" : undefined,
+							onAction: health?.markedForDeletion ? onOpenRecycleBin : undefined,
+							tone: health?.markedForDeletion ? "warning" : "neutral"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 142,
+							columnNumber: 11
+						}, this),
+						/* @__PURE__ */ _jsxDEV(IssueCard, {
+							icon: /* @__PURE__ */ _jsxDEV(Sparkles, { size: 17 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 143,
+								columnNumber: 28
+							}, this),
+							title: "目录结构",
+							description: "孤立记录或空目录建议刷新媒体库后再处理。",
+							count: `${hasResult ? structureIssues : "—"} 项`,
+							action: structureIssues > 0 ? "重新检查" : undefined,
+							onAction: structureIssues > 0 ? onRefresh : undefined,
+							tone: structureIssues > 0 ? "warning" : "neutral"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 143,
+							columnNumber: 11
+						}, this)
+					]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 138,
+					columnNumber: 9
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 136,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("section", {
+				className: "health-section",
+				children: [
+					/* @__PURE__ */ _jsxDEV("div", {
+						className: "health-section-heading",
+						children: [/* @__PURE__ */ _jsxDEV("div", { children: [/* @__PURE__ */ _jsxDEV("span", {
+							className: "health-section-kicker",
+							children: "STORAGE MAP"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 148,
+							columnNumber: 54
+						}, this), /* @__PURE__ */ _jsxDEV("h2", { children: "磁盘状态" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 148,
+							columnNumber: 112
+						}, this)] }, void 0, true, {
+							fileName: _jsxFileName,
+							lineNumber: 148,
+							columnNumber: 49
+						}, this), /* @__PURE__ */ _jsxDEV("span", {
+							className: "health-section-note",
+							children: "按文件所在盘符统计"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 148,
+							columnNumber: 131
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 148,
+						columnNumber: 9
+					}, this),
+					hasResult && health.unmountedDrives.length > 0 ? /* @__PURE__ */ _jsxDEV("div", {
+						className: "health-drive-list",
+						children: health.unmountedDrives.map((drive) => /* @__PURE__ */ _jsxDEV("div", {
+							className: "health-drive-row is-offline",
+							children: [
+								/* @__PURE__ */ _jsxDEV(HardDrive, { size: 16 }, void 0, false, {
+									fileName: _jsxFileName,
+									lineNumber: 151,
+									columnNumber: 115
+								}, this),
+								/* @__PURE__ */ _jsxDEV("div", { children: [/* @__PURE__ */ _jsxDEV("strong", { children: drive.drive }, void 0, false, {
+									fileName: _jsxFileName,
+									lineNumber: 151,
+									columnNumber: 143
+								}, this), /* @__PURE__ */ _jsxDEV("span", { children: "当前未连接，相关文件仍保留在媒体库" }, void 0, false, {
+									fileName: _jsxFileName,
+									lineNumber: 151,
+									columnNumber: 173
+								}, this)] }, void 0, true, {
+									fileName: _jsxFileName,
+									lineNumber: 151,
+									columnNumber: 138
+								}, this),
+								/* @__PURE__ */ _jsxDEV("b", { children: [
+									drive.files.toLocaleString(),
+									" 个 · ",
+									formatBytes(drive.bytes)
+								] }, void 0, true, {
+									fileName: _jsxFileName,
+									lineNumber: 151,
+									columnNumber: 209
+								}, this)
+							]
+						}, drive.drive, true, {
+							fileName: _jsxFileName,
+							lineNumber: 151,
+							columnNumber: 52
+						}, this))
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 150,
+						columnNumber: 11
+					}, this) : hasResult ? /* @__PURE__ */ _jsxDEV("div", {
+						className: "health-empty-state",
+						children: [/* @__PURE__ */ _jsxDEV(CheckCircle2, { size: 17 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 154,
+							columnNumber: 47
+						}, this), /* @__PURE__ */ _jsxDEV("span", { children: "所有已记录的磁盘当前均可访问。" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 154,
+							columnNumber: 73
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 154,
+						columnNumber: 11
+					}, this) : /* @__PURE__ */ _jsxDEV("div", {
+						className: "health-empty-state",
+						children: [/* @__PURE__ */ _jsxDEV(Activity, { size: 17 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 156,
+							columnNumber: 47
+						}, this), /* @__PURE__ */ _jsxDEV("span", { children: error ? "本次检查失败，尚未得到磁盘状态。" : loading ? "正在检查已记录的磁盘…" : "等待检查结果。" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 156,
+							columnNumber: 69
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 156,
+						columnNumber: 11
+					}, this),
+					health && (health.orphanVideoRecords > 0 || health.emptyFolders > 0) && /* @__PURE__ */ _jsxDEV("div", {
+						className: "health-secondary-note",
+						children: [
+							/* @__PURE__ */ _jsxDEV(Sparkles, { size: 14 }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 158,
+								columnNumber: 121
+							}, this),
+							"发现 ",
+							health.orphanVideoRecords + health.emptyFolders,
+							" 条目录结构待清理，建议先刷新媒体库后再处理。"
+						]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 158,
+						columnNumber: 82
+					}, this)
+				]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 147,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "health-footer-note",
+				children: [/* @__PURE__ */ _jsxDEV(FolderOpen, { size: 14 }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 161,
+					columnNumber: 43
+				}, this), /* @__PURE__ */ _jsxDEV("span", { children: "健康检查不会修改文件；“刷新媒体库”才会同步磁盘变化。" }, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 161,
+					columnNumber: 67
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 161,
+				columnNumber: 7
+			}, this)
+		]
+	}, void 0, true, {
+		fileName: _jsxFileName,
+		lineNumber: 104,
+		columnNumber: 5
+	}, this);
+}
+_c3 = LibraryHealth;
+var _c, _c2, _c3;
+$RefreshReg$(_c, "MetricCard");
+$RefreshReg$(_c2, "IssueCard");
+$RefreshReg$(_c3, "LibraryHealth");
+import * as RefreshRuntime from "/@react-refresh";
+const inWebWorker = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
+import * as __vite_react_currentExports from "/components/LibraryHealth.tsx";
+if (import.meta.hot && !inWebWorker) {
+  if (!window.$RefreshReg$) {
+    throw new Error(
+      "@vitejs/plugin-react can't detect preamble. Something is wrong."
+    );
+  }
+
+  const currentExports = __vite_react_currentExports;
+  queueMicrotask(() => {
+    RefreshRuntime.registerExportsForReactRefresh("D:/code/VideoPlayer/src/components/LibraryHealth.tsx", currentExports);
+    import.meta.hot.accept((nextExports) => {
+      if (!nextExports) return;
+      const invalidateMessage = RefreshRuntime.validateRefreshBoundaryAndEnqueueUpdate("D:/code/VideoPlayer/src/components/LibraryHealth.tsx", currentExports, nextExports);
+      if (invalidateMessage) import.meta.hot.invalidate(invalidateMessage);
+    });
+  });
+}
+function $RefreshReg$(type, id) { return RefreshRuntime.register(type, "D:/code/VideoPlayer/src/components/LibraryHealth.tsx" + ' ' + id); }
+function $RefreshSig$() { return RefreshRuntime.createSignatureFunctionForTransform(); }
+
+//# sourceMappingURL=data:application/json;base64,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LE9BQUQ7SUFBSyxXQUFVO2NBQWYsQ0FBb0Msd0JBQUMsWUFBRCxFQUFZLE1BQU0sR0FBSzs7OztjQUFDLHdCQUFDLFFBQUQsWUFBTSw4QkFBaUM7Ozs7WUFBTTs7Ozs7O0VBQ3RHOzs7Ozs7QUFFVCIsIm5hbWVzIjpbXSwic291cmNlcyI6WyJMaWJyYXJ5SGVhbHRoLnRzeCJdLCJ2ZXJzaW9uIjozLCJzb3VyY2VzQ29udGVudCI6WyJpbXBvcnQge1xuICBBY3Rpdml0eSxcbiAgQWxlcnRUcmlhbmdsZSxcbiAgQ2hlY2tDaXJjbGUyLFxuICBDaGV2cm9uUmlnaHQsXG4gIERhdGFiYXNlLFxuICBGb2xkZXJPcGVuLFxuICBIYXJkRHJpdmUsXG4gIEltYWdlT2ZmLFxuICBSZWZyZXNoQ3csXG4gIFNoaWVsZENoZWNrLFxuICBTcGFya2xlcyxcbiAgVGFncyxcbiAgVHJhc2gyLFxufSBmcm9tICdsdWNpZGUtcmVhY3QnO1xuaW1wb3J0IHsgTWVkaWFMaWJyYXJ5SGVhbHRoIH0gZnJvbSAnLi4vdHlwZXMnO1xuaW1wb3J0ICcuL0xpYnJhcnlIZWFsdGguY3NzJztcblxuaW50ZXJmYWNlIExpYnJhcnlIZWFsdGhQcm9wcyB7XG4gIGhlYWx0aDogTWVkaWFMaWJyYXJ5SGVhbHRoIHwgbnVsbDtcbiAgZXJyb3I6IHN0cmluZyB8IG51bGw7XG4gIGxvYWRpbmc6IGJvb2xlYW47XG4gIGdlbmVyYXRpbmdUaHVtYm5haWxzOiBib29sZWFuO1xuICBvblJlZnJlc2g6ICgpID0+IHZvaWQ7XG4gIG9uR2VuZXJhdGVUaHVtYm5haWxzOiAoKSA9PiB2b2lkO1xuICBvbkdlbmVyYXRlVGh1bWJuYWlsc0Jvb3N0OiAoKSA9PiB2b2lkO1xuICBvbk9wZW5SZWN5Y2xlQmluOiAoKSA9PiB2b2lkO1xuICBvbk9wZW5Pcmdhbml6ZVByZXZpZXc6ICgpID0+IHZvaWQ7XG59XG5cbmZ1bmN0aW9uIGZvcm1hdEJ5dGVzKGJ5dGVzOiBudW1iZXIpOiBzdHJpbmcge1xuICBpZiAoIU51bWJlci5pc0Zpbml0ZShieXRlcykgfHwgYnl0ZXMgPD0gMCkgcmV0dXJuICcwIEInO1xuICBpZiAoYnl0ZXMgPj0gMTAyNCAqKiA0KSByZXR1cm4gYCR7KGJ5dGVzIC8gKDEwMjQgKiogNCkpLnRvRml4ZWQoMSl9IFRCYDtcbiAgaWYgKGJ5dGVzID49IDEwMjQgKiogMykgcmV0dXJuIGAkeyhieXRlcyAvICgxMDI0ICoqIDMpKS50b0ZpeGVkKDEpfSBHQmA7XG4gIGlmIChieXRlcyA+PSAxMDI0ICoqIDIpIHJldHVybiBgJHtNYXRoLnJvdW5kKGJ5dGVzIC8gKDEwMjQgKiogMikpfSBNQmA7XG4gIGlmIChieXRlcyA+PSAxMDI0KSByZXR1cm4gYCR7TWF0aC5yb3VuZChieXRlcyAvIDEwMjQpfSBLQmA7XG4gIHJldHVybiBgJHtNYXRoLnJvdW5kKGJ5dGVzKX0gQmA7XG59XG5cbmZ1bmN0aW9uIGZvcm1hdENoZWNrZWRBdCh0aW1lc3RhbXA6IG51bWJlciB8IHVuZGVmaW5lZCk6IHN0cmluZyB7XG4gIGlmICghdGltZXN0YW1wKSByZXR1cm4gJ+WwmuacquajgOafpSc7XG4gIHJldHVybiBuZXcgRGF0ZSh0aW1lc3RhbXApLnRvTG9jYWxlU3RyaW5nKCd6aC1DTicsIHtcbiAgICBtb250aDogJ251bWVyaWMnLCBkYXk6ICdudW1lcmljJywgaG91cjogJzItZGlnaXQnLCBtaW51dGU6ICcyLWRpZ2l0JyxcbiAgfSk7XG59XG5cbmZ1bmN0aW9uIE1ldHJpY0NhcmQoeyBsYWJlbCwgdmFsdWUsIG5vdGUsIGljb24sIHRvbmUgPSAnbmV1dHJhbCcgfToge1xuICBsYWJlbDogc3RyaW5nO1xuICB2YWx1ZTogc3RyaW5nO1xuICBub3RlOiBzdHJpbmc7XG4gIGljb246IFJlYWN0LlJlYWN0Tm9kZTtcbiAgdG9uZT86ICduZXV0cmFsJyB8ICdnb29kJyB8ICd3YXJuaW5nJyB8ICdkYW5nZXInO1xufSkge1xuICByZXR1cm4gKFxuICAgIDxkaXYgY2xhc3NOYW1lPXtgaGVhbHRoLW1ldHJpYy1jYXJkIGhlYWx0aC10b25lLSR7dG9uZX1gfT5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLW1ldHJpYy1pY29uXCI+e2ljb259PC9kaXY+XG4gICAgICA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1tZXRyaWMtY29weVwiPjxzcGFuPntsYWJlbH08L3NwYW4+PHN0cm9uZz57dmFsdWV9PC9zdHJvbmc+PHNtYWxsPntub3RlfTwvc21hbGw+PC9kaXY+XG4gICAgPC9kaXY+XG4gICk7XG59XG5cbmZ1bmN0aW9uIElzc3VlQ2FyZCh7IGljb24sIHRpdGxlLCBkZXNjcmlwdGlvbiwgY291bnQsIGFjdGlvbiwgb25BY3Rpb24sIHNlY29uZGFyeUFjdGlvbiwgb25TZWNvbmRhcnlBY3Rpb24sIHRvbmUgPSAnd2FybmluZycgfToge1xuICBpY29uOiBSZWFjdC5SZWFjdE5vZGU7XG4gIHRpdGxlOiBzdHJpbmc7XG4gIGRlc2NyaXB0aW9uOiBzdHJpbmc7XG4gIGNvdW50OiBzdHJpbmc7XG4gIGFjdGlvbj86IHN0cmluZztcbiAgb25BY3Rpb24/OiAoKSA9PiB2b2lkO1xuICBzZWNvbmRhcnlBY3Rpb24/OiBzdHJpbmc7XG4gIG9uU2Vjb25kYXJ5QWN0aW9uPzogKCkgPT4gdm9pZDtcbiAgdG9uZT86ICd3YXJuaW5nJyB8ICdkYW5nZXInIHwgJ25ldXRyYWwnO1xufSkge1xuICByZXR1cm4gKFxuICAgIDxkaXYgY2xhc3NOYW1lPXtgaGVhbHRoLWlzc3VlLWNhcmQgaGVhbHRoLWlzc3VlLSR7dG9uZX1gfT5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLWlzc3VlLWljb25cIj57aWNvbn08L2Rpdj5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLWlzc3VlLWNvcHlcIj48c3Ryb25nPnt0aXRsZX08L3N0cm9uZz48c3Bhbj57ZGVzY3JpcHRpb259PC9zcGFuPjwvZGl2PlxuICAgICAgPGRpdiBjbGFzc05hbWU9XCJoZWFsdGgtaXNzdWUtdmFsdWVcIj57Y291bnR9PC9kaXY+XG4gICAgICB7YWN0aW9uICYmIG9uQWN0aW9uICYmIDxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzTmFtZT1cImhlYWx0aC1pc3N1ZS1hY3Rpb25cIiBvbkNsaWNrPXtvbkFjdGlvbn0+e2FjdGlvbn08Q2hldnJvblJpZ2h0IHNpemU9ezE0fSAvPjwvYnV0dG9uPn1cbiAgICAgIHtzZWNvbmRhcnlBY3Rpb24gJiYgb25TZWNvbmRhcnlBY3Rpb24gJiYgPGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3NOYW1lPVwiaGVhbHRoLWlzc3VlLWFjdGlvbiBoZWFsdGgtaXNzdWUtYWN0aW9uLWJvb3N0XCIgb25DbGljaz17b25TZWNvbmRhcnlBY3Rpb259PntzZWNvbmRhcnlBY3Rpb259PENoZXZyb25SaWdodCBzaXplPXsxNH0gLz48L2J1dHRvbj59XG4gICAgPC9kaXY+XG4gICk7XG59XG5cbmV4cG9ydCBmdW5jdGlvbiBMaWJyYXJ5SGVhbHRoKHtcbiAgaGVhbHRoLFxuICBlcnJvcixcbiAgbG9hZGluZyxcbiAgZ2VuZXJhdGluZ1RodW1ibmFpbHMsXG4gIG9uUmVmcmVzaCxcbiAgb25HZW5lcmF0ZVRodW1ibmFpbHMsXG4gIG9uR2VuZXJhdGVUaHVtYm5haWxzQm9vc3QsXG4gIG9uT3BlblJlY3ljbGVCaW4sXG4gIG9uT3Blbk9yZ2FuaXplUHJldmlldyxcbn06IExpYnJhcnlIZWFsdGhQcm9wcykge1xuICBjb25zdCBoYXNSZXN1bHQgPSBoZWFsdGggIT0gbnVsbCAmJiAhZXJyb3I7XG4gIGNvbnN0IG1pc3NpbmcgPSBoZWFsdGg/Lm1pc3NpbmdGaWxlcyA/PyAwO1xuICBjb25zdCBvZmZsaW5lID0gaGVhbHRoPy51bm1vdW50ZWREcml2ZXMubGVuZ3RoID8/IDA7XG4gIGNvbnN0IHN0cnVjdHVyZUlzc3VlcyA9IChoZWFsdGg/Lm9ycGhhblZpZGVvUmVjb3JkcyA/PyAwKSArIChoZWFsdGg/LmVtcHR5Rm9sZGVycyA/PyAwKTtcbiAgY29uc3QgaXNzdWVDb3VudCA9IG1pc3NpbmcgKyAoaGVhbHRoPy5taXNzaW5nVGh1bWJuYWlscyA/PyAwKSArIChoZWFsdGg/Lm1hcmtlZEZvckRlbGV0aW9uID8/IDApICsgKGhlYWx0aD8ub3JnYW5pemVQZW5kaW5nID8/IDApICsgc3RydWN0dXJlSXNzdWVzICsgb2ZmbGluZTtcbiAgY29uc3QgaGVhbHRoeSA9IGhhc1Jlc3VsdCAmJiAhbG9hZGluZyAmJiBpc3N1ZUNvdW50ID09PSAwO1xuICBjb25zdCBwZW5kaW5nVmFsdWUgPSAodmFsdWU6IG51bWJlciB8IHVuZGVmaW5lZCkgPT4gaGFzUmVzdWx0ID8gKHZhbHVlID8/IDApLnRvTG9jYWxlU3RyaW5nKCkgOiBsb2FkaW5nID8gJ+KApicgOiAn4oCUJztcblxuICByZXR1cm4gKFxuICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLXBhZ2VcIj5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLWhlYWRlclwiPlxuICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1oZWFkZXItY29weVwiPlxuICAgICAgICAgIDxzcGFuIGNsYXNzTmFtZT1cImhlYWx0aC1leWVicm93XCI+TUVESUEgTElCUkFSWSAvIERJQUdOT1NUSUNTPC9zcGFuPlxuICAgICAgICAgIDxoMT7lqpLkvZPlupPlgaXlurfkuK3lv4M8L2gxPlxuICAgICAgICAgIDxwPuWPquivu+ajgOafpeWqkuS9k+iusOW9leOAgeaWh+S7tuWPr+eUqOaAp+S4juaVtOeQhueKtuaAge+8jOS4jeS8muiHquWKqOWIoOmZpOaIluenu+WKqOS7u+S9leWGheWuueOAgjwvcD5cbiAgICAgICAgPC9kaXY+XG4gICAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLWhlYWRlci1hY3Rpb25zXCI+XG4gICAgICAgICAgPHNwYW4gY2xhc3NOYW1lPVwiaGVhbHRoLWxhc3QtY2hlY2tlZFwiPuS4iuasoeajgOafpe+8mntmb3JtYXRDaGVja2VkQXQoaGVhbHRoPy5jaGVja2VkQXQpfTwvc3Bhbj5cbiAgICAgICAgICA8YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzc05hbWU9XCJoZWFsdGgtcmVmcmVzaC1idXR0b25cIiBvbkNsaWNrPXtvblJlZnJlc2h9IGRpc2FibGVkPXtsb2FkaW5nfT5cbiAgICAgICAgICAgIDxSZWZyZXNoQ3cgc2l6ZT17MTV9IGNsYXNzTmFtZT17bG9hZGluZyA/ICdzcGluJyA6IHVuZGVmaW5lZH0gLz5cbiAgICAgICAgICAgIHtsb2FkaW5nID8gJ+ajgOafpeS4reKApicgOiAn6YeN5paw5qOA5p+lJ31cbiAgICAgICAgICA8L2J1dHRvbj5cbiAgICAgICAgPC9kaXY+XG4gICAgICA8L2Rpdj5cblxuICAgICAgPGRpdiBjbGFzc05hbWU9e2BoZWFsdGgtc3RhdHVzLWJhbm5lciAke2hlYWx0aHkgPyAnaXMtaGVhbHRoeScgOiBoYXNSZXN1bHQgJiYgaXNzdWVDb3VudCA+IDAgPyAnaGFzLWlzc3VlcycgOiAnaXMtaWRsZSd9YH0+XG4gICAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLXN0YXR1cy1pY29uXCI+e2hlYWx0aHkgPyA8U2hpZWxkQ2hlY2sgc2l6ZT17MjF9IC8+IDogaGFzUmVzdWx0ICYmIGlzc3VlQ291bnQgPiAwID8gPEFsZXJ0VHJpYW5nbGUgc2l6ZT17MjF9IC8+IDogPEFjdGl2aXR5IHNpemU9ezIxfSAvPn08L2Rpdj5cbiAgICAgICAgPGRpdj48c3Ryb25nPntsb2FkaW5nID8gJ+ato+WcqOajgOafpeWqkuS9k+W6k+KApicgOiBlcnJvciA/ICflgaXlurfmo4Dmn6XlpLHotKUnIDogIWhlYWx0aCA/ICflsJrmnKrmo4Dmn6XlqpLkvZPlupMnIDogaGVhbHRoeSA/ICflqpLkvZPlupPnirbmgIHoia/lpb0nIDogYOWPkeeOsCAke2lzc3VlQ291bnQudG9Mb2NhbGVTdHJpbmcoKX0g6aG55b6F5aSE55CG5YaF5a65YH08L3N0cm9uZz48c3Bhbj57ZXJyb3IgPyAn6K+356iN5ZCO6YeN6K+V77yb5pys5qyh5rKh5pyJ55Sf5oiQ5Y+v55So55qE6K+K5pat57uT5p6c44CCJyA6IGhlYWx0aHkgPyAn5b2T5YmN5rKh5pyJ5Y+R546w6ZyA6KaB5aSE55CG55qE5aqS5L2T5bqT6Zeu6aKY44CCJyA6ICfov5nkupvpobnnm67kuI3kvJrlvbHlk43lt7LmnInmlofku7bvvIzlu7rorq7mjInkvJjlhYjnuqfpgJDpobnlpITnkIbjgIInfTwvc3Bhbj48L2Rpdj5cbiAgICAgICAgPHNwYW4gY2xhc3NOYW1lPVwiaGVhbHRoLXN0YXR1cy1jaGVja1wiPntlcnJvciA/ICfmo4Dmn6XlpLHotKUnIDogaGVhbHRoID8gYOW3suajgOafpSAke2hlYWx0aC50b3RhbEZpbGVzLnRvTG9jYWxlU3RyaW5nKCl9IOS4quWqkuS9k2AgOiBsb2FkaW5nID8gJ+aJq+aPj+S4reKApicgOiAn562J5b6F5qOA5p+lJ308L3NwYW4+XG4gICAgICA8L2Rpdj5cblxuICAgICAgPHNlY3Rpb24gY2xhc3NOYW1lPVwiaGVhbHRoLXNlY3Rpb25cIj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvbi1oZWFkaW5nXCI+PGRpdj48c3BhbiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvbi1raWNrZXJcIj5BVCBBIEdMQU5DRTwvc3Bhbj48aDI+5bqT5YaF5qaC6KeIPC9oMj48L2Rpdj48L2Rpdj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoZWFsdGgtbWV0cmljLWdyaWRcIj5cbiAgICAgICAgICA8TWV0cmljQ2FyZCBsYWJlbD1cIuWqkuS9k+iusOW9lVwiIHZhbHVlPXtwZW5kaW5nVmFsdWUoaGVhbHRoPy50b3RhbEZpbGVzKX0gbm90ZT17aGFzUmVzdWx0ID8gZm9ybWF0Qnl0ZXMoaGVhbHRoPy50b3RhbEJ5dGVzID8/IDApIDogJ+etieW+heajgOafpee7k+aenCd9IGljb249ezxEYXRhYmFzZSBzaXplPXsxN30gLz59IHRvbmU9XCJuZXV0cmFsXCIgLz5cbiAgICAgICAgICA8TWV0cmljQ2FyZCBsYWJlbD1cIuaWh+S7tuWPr+eUqOaAp1wiIHZhbHVlPXtoYXNSZXN1bHQgPyAobWlzc2luZyA+IDAgPyBgJHttaXNzaW5nLnRvTG9jYWxlU3RyaW5nKCl9IOS4qmAgOiAn5q2j5bi4JykgOiAn4oCUJ30gbm90ZT17aGFzUmVzdWx0ID8gKG1pc3NpbmcgPiAwID8gYCR7Zm9ybWF0Qnl0ZXMoaGVhbHRoPy5taXNzaW5nQnl0ZXMgPz8gMCl9IOaXoOazleiuv+mXrmAgOiAn5omA5pyJ6K6w5b2V6Lev5b6E5Y+v6K6/6ZeuJykgOiAn562J5b6F5qOA5p+l57uT5p6cJ30gaWNvbj17aGFzUmVzdWx0ICYmIG1pc3NpbmcgPiAwID8gPEFsZXJ0VHJpYW5nbGUgc2l6ZT17MTd9IC8+IDogPENoZWNrQ2lyY2xlMiBzaXplPXsxN30gLz59IHRvbmU9e2hhc1Jlc3VsdCAmJiBtaXNzaW5nID4gMCA/ICdkYW5nZXInIDogJ2dvb2QnfSAvPlxuICAgICAgICAgIDxNZXRyaWNDYXJkIGxhYmVsPVwi56a757q/55uY56ymXCIgdmFsdWU9e2hhc1Jlc3VsdCA/IChvZmZsaW5lID4gMCA/IGAke29mZmxpbmV9IOS4qmAgOiAn5Z2H5bey6L+e5o6lJykgOiAn4oCUJ30gbm90ZT17aGFzUmVzdWx0ID8gKG9mZmxpbmUgPiAwID8gJ+ebuOWFs+WqkuS9k+aaguaXtuS/neeVmeWcqOW6k+WGhScgOiAn5pyq5Y+R546w56a757q/55uY56ymJykgOiAn562J5b6F5qOA5p+l57uT5p6cJ30gaWNvbj17PEhhcmREcml2ZSBzaXplPXsxN30gLz59IHRvbmU9e2hhc1Jlc3VsdCAmJiBvZmZsaW5lID4gMCA/ICd3YXJuaW5nJyA6ICdnb29kJ30gLz5cbiAgICAgICAgICA8TWV0cmljQ2FyZCBsYWJlbD1cIuWbnuaUtuermeaWh+S7tlwiIHZhbHVlPXtwZW5kaW5nVmFsdWUoaGVhbHRoPy5tYXJrZWRGb3JEZWxldGlvbil9IG5vdGU9e2hhc1Jlc3VsdCA/IGZvcm1hdEJ5dGVzKGhlYWx0aD8ubWFya2VkRm9yRGVsZXRpb25CeXRlcyA/PyAwKSA6ICfnrYnlvoXmo4Dmn6Xnu5PmnpwnfSBpY29uPXs8VHJhc2gyIHNpemU9ezE3fSAvPn0gdG9uZT17aGFzUmVzdWx0ICYmIGhlYWx0aD8ubWFya2VkRm9yRGVsZXRpb24gPyAnd2FybmluZycgOiAnZ29vZCd9IC8+XG4gICAgICAgIDwvZGl2PlxuICAgICAgPC9zZWN0aW9uPlxuXG4gICAgICA8c2VjdGlvbiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvblwiPlxuICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1zZWN0aW9uLWhlYWRpbmdcIj48ZGl2PjxzcGFuIGNsYXNzTmFtZT1cImhlYWx0aC1zZWN0aW9uLWtpY2tlclwiPkFDVElPTiBJVEVNUzwvc3Bhbj48aDI+6ZyA6KaB55WZ5oSPPC9oMj48L2Rpdj48c3BhbiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvbi1ub3RlXCI+5YWxIHtoYXNSZXN1bHQgPyBpc3N1ZUNvdW50LnRvTG9jYWxlU3RyaW5nKCkgOiAn4oCUJ30g6aG5PC9zcGFuPjwvZGl2PlxuICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1pc3N1ZS1saXN0XCI+XG4gICAgICAgICAgPElzc3VlQ2FyZCBpY29uPXs8QWxlcnRUcmlhbmdsZSBzaXplPXsxN30gLz59IHRpdGxlPVwi5paH5Lu25peg5rOV6K6/6ZeuXCIgZGVzY3JpcHRpb249e29mZmxpbmUgPiAwID8gJ+WMheWQq+emu+e6v+ebmOespu+8m+i/nuaOpeWQjumHjeaWsOajgOafpeOAgicgOiAn5pWw5o2u5bqT5Lit5pyJ6K6w5b2V77yM5L2G5b2T5YmN6Lev5b6E5LiN5Y+v6K6/6Zeu44CCJ30gY291bnQ9e3BlbmRpbmdWYWx1ZShtaXNzaW5nKSA9PT0gJzAnID8gJzAg5LiqJyA6IHBlbmRpbmdWYWx1ZShtaXNzaW5nKSArICcg5LiqJ30gYWN0aW9uPXttaXNzaW5nID4gMCA/ICfov57mjqXlkI7ph43mo4AnIDogdW5kZWZpbmVkfSBvbkFjdGlvbj17bWlzc2luZyA+IDAgPyBvblJlZnJlc2ggOiB1bmRlZmluZWR9IHRvbmU9e21pc3NpbmcgPiAwID8gJ2RhbmdlcicgOiAnbmV1dHJhbCd9IC8+XG4gICAgICAgICAgPElzc3VlQ2FyZCBpY29uPXs8SW1hZ2VPZmYgc2l6ZT17MTd9IC8+fSB0aXRsZT1cIue8uuWwkemihOiniOe8qeeVpeWbvlwiIGRlc2NyaXB0aW9uPVwi5LiN5b2x5ZON5pKt5pS+77yM5Y+v5Lul5ZCO5Y+w6YeN5paw55Sf5oiQ6aKE6KeI44CCXCIgY291bnQ9e2Ake3BlbmRpbmdWYWx1ZShoZWFsdGg/Lm1pc3NpbmdUaHVtYm5haWxzKX0g5LiqYH0gYWN0aW9uPXtoZWFsdGg/Lm1pc3NpbmdUaHVtYm5haWxzID8gKGdlbmVyYXRpbmdUaHVtYm5haWxzID8gJ+eUn+aIkOS4reKApicgOiAn55Sf5oiQ6aKE6KeIJykgOiB1bmRlZmluZWR9IG9uQWN0aW9uPXtoZWFsdGg/Lm1pc3NpbmdUaHVtYm5haWxzICYmICFnZW5lcmF0aW5nVGh1bWJuYWlscyA/IG9uR2VuZXJhdGVUaHVtYm5haWxzIDogdW5kZWZpbmVkfSBzZWNvbmRhcnlBY3Rpb249e2hlYWx0aD8ubWlzc2luZ1RodW1ibmFpbHMgJiYgIWdlbmVyYXRpbmdUaHVtYm5haWxzID8gJ+WFqOmAn+eUn+aIkCcgOiB1bmRlZmluZWR9IG9uU2Vjb25kYXJ5QWN0aW9uPXtoZWFsdGg/Lm1pc3NpbmdUaHVtYm5haWxzICYmICFnZW5lcmF0aW5nVGh1bWJuYWlscyA/IG9uR2VuZXJhdGVUaHVtYm5haWxzQm9vc3QgOiB1bmRlZmluZWR9IHRvbmU9e2hlYWx0aD8ubWlzc2luZ1RodW1ibmFpbHMgPyAnd2FybmluZycgOiAnbmV1dHJhbCd9IC8+XG4gICAgICAgICAgPElzc3VlQ2FyZCBpY29uPXs8VGFncyBzaXplPXsxN30gLz59IHRpdGxlPVwi5b6F5pW055CG5YiG57G7XCIgZGVzY3JpcHRpb249XCLlt7Lnu4/moIforrDliIbnsbvvvIznrYnlvoXmiafooYzmlbTnkIbmk43kvZzjgIJcIiBjb3VudD17YCR7cGVuZGluZ1ZhbHVlKGhlYWx0aD8ub3JnYW5pemVQZW5kaW5nKX0g5LiqYH0gYWN0aW9uPXtoZWFsdGg/Lm9yZ2FuaXplUGVuZGluZyA/ICfmiZPlvIDmlbTnkIbpooTop4gnIDogdW5kZWZpbmVkfSBvbkFjdGlvbj17aGVhbHRoPy5vcmdhbml6ZVBlbmRpbmcgPyBvbk9wZW5Pcmdhbml6ZVByZXZpZXcgOiB1bmRlZmluZWR9IHRvbmU9e2hlYWx0aD8ub3JnYW5pemVQZW5kaW5nID8gJ3dhcm5pbmcnIDogJ25ldXRyYWwnfSAvPlxuICAgICAgICAgIDxJc3N1ZUNhcmQgaWNvbj17PFRyYXNoMiBzaXplPXsxN30gLz59IHRpdGxlPVwi5Zue5pS256uZXCIgZGVzY3JpcHRpb249XCLlj6/mgaLlpI3lt7LmoIforrDliKDpmaTnmoTmlofku7bvvIzkuZ/lj6/msLjkuYXliKDpmaTjgIJcIiBjb3VudD17YCR7cGVuZGluZ1ZhbHVlKGhlYWx0aD8ubWFya2VkRm9yRGVsZXRpb24pfSDkuKpgfSBhY3Rpb249e2hlYWx0aD8ubWFya2VkRm9yRGVsZXRpb24gPyAn5omT5byA5Zue5pS256uZJyA6IHVuZGVmaW5lZH0gb25BY3Rpb249e2hlYWx0aD8ubWFya2VkRm9yRGVsZXRpb24gPyBvbk9wZW5SZWN5Y2xlQmluIDogdW5kZWZpbmVkfSB0b25lPXtoZWFsdGg/Lm1hcmtlZEZvckRlbGV0aW9uID8gJ3dhcm5pbmcnIDogJ25ldXRyYWwnfSAvPlxuICAgICAgICAgIDxJc3N1ZUNhcmQgaWNvbj17PFNwYXJrbGVzIHNpemU9ezE3fSAvPn0gdGl0bGU9XCLnm67lvZXnu5PmnoRcIiBkZXNjcmlwdGlvbj1cIuWtpOeri+iusOW9leaIluepuuebruW9leW7uuiuruWIt+aWsOWqkuS9k+W6k+WQjuWGjeWkhOeQhuOAglwiIGNvdW50PXtgJHtoYXNSZXN1bHQgPyBzdHJ1Y3R1cmVJc3N1ZXMgOiAn4oCUJ30g6aG5YH0gYWN0aW9uPXtzdHJ1Y3R1cmVJc3N1ZXMgPiAwID8gJ+mHjeaWsOajgOafpScgOiB1bmRlZmluZWR9IG9uQWN0aW9uPXtzdHJ1Y3R1cmVJc3N1ZXMgPiAwID8gb25SZWZyZXNoIDogdW5kZWZpbmVkfSB0b25lPXtzdHJ1Y3R1cmVJc3N1ZXMgPiAwID8gJ3dhcm5pbmcnIDogJ25ldXRyYWwnfSAvPlxuICAgICAgICA8L2Rpdj5cbiAgICAgIDwvc2VjdGlvbj5cblxuICAgICAgPHNlY3Rpb24gY2xhc3NOYW1lPVwiaGVhbHRoLXNlY3Rpb25cIj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvbi1oZWFkaW5nXCI+PGRpdj48c3BhbiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvbi1raWNrZXJcIj5TVE9SQUdFIE1BUDwvc3Bhbj48aDI+56OB55uY54q25oCBPC9oMj48L2Rpdj48c3BhbiBjbGFzc05hbWU9XCJoZWFsdGgtc2VjdGlvbi1ub3RlXCI+5oyJ5paH5Lu25omA5Zyo55uY56ym57uf6K6hPC9zcGFuPjwvZGl2PlxuICAgICAgICB7aGFzUmVzdWx0ICYmIGhlYWx0aC51bm1vdW50ZWREcml2ZXMubGVuZ3RoID4gMCA/IChcbiAgICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1kcml2ZS1saXN0XCI+XG4gICAgICAgICAgICB7aGVhbHRoLnVubW91bnRlZERyaXZlcy5tYXAoKGRyaXZlKSA9PiA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1kcml2ZS1yb3cgaXMtb2ZmbGluZVwiIGtleT17ZHJpdmUuZHJpdmV9PjxIYXJkRHJpdmUgc2l6ZT17MTZ9IC8+PGRpdj48c3Ryb25nPntkcml2ZS5kcml2ZX08L3N0cm9uZz48c3Bhbj7lvZPliY3mnKrov57mjqXvvIznm7jlhbPmlofku7bku43kv53nlZnlnKjlqpLkvZPlupM8L3NwYW4+PC9kaXY+PGI+e2RyaXZlLmZpbGVzLnRvTG9jYWxlU3RyaW5nKCl9IOS4qiDCtyB7Zm9ybWF0Qnl0ZXMoZHJpdmUuYnl0ZXMpfTwvYj48L2Rpdj4pfVxuICAgICAgICAgIDwvZGl2PlxuICAgICAgICApIDogaGFzUmVzdWx0ID8gKFxuICAgICAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLWVtcHR5LXN0YXRlXCI+PENoZWNrQ2lyY2xlMiBzaXplPXsxN30gLz48c3Bhbj7miYDmnInlt7LorrDlvZXnmoTno4Hnm5jlvZPliY3lnYflj6/orr/pl67jgII8L3NwYW4+PC9kaXY+XG4gICAgICAgICkgOiAoXG4gICAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJoZWFsdGgtZW1wdHktc3RhdGVcIj48QWN0aXZpdHkgc2l6ZT17MTd9IC8+PHNwYW4+e2Vycm9yID8gJ+acrOasoeajgOafpeWksei0pe+8jOWwmuacquW+l+WIsOejgeebmOeKtuaAgeOAgicgOiBsb2FkaW5nID8gJ+ato+WcqOajgOafpeW3suiusOW9leeahOejgeebmOKApicgOiAn562J5b6F5qOA5p+l57uT5p6c44CCJ308L3NwYW4+PC9kaXY+XG4gICAgICAgICl9XG4gICAgICAgIHtoZWFsdGggJiYgKGhlYWx0aC5vcnBoYW5WaWRlb1JlY29yZHMgPiAwIHx8IGhlYWx0aC5lbXB0eUZvbGRlcnMgPiAwKSAmJiA8ZGl2IGNsYXNzTmFtZT1cImhlYWx0aC1zZWNvbmRhcnktbm90ZVwiPjxTcGFya2xlcyBzaXplPXsxNH0gLz7lj5HnjrAge2hlYWx0aC5vcnBoYW5WaWRlb1JlY29yZHMgKyBoZWFsdGguZW1wdHlGb2xkZXJzfSDmnaHnm67lvZXnu5PmnoTlvoXmuIXnkIbvvIzlu7rorq7lhYjliLfmlrDlqpLkvZPlupPlkI7lho3lpITnkIbjgII8L2Rpdj59XG4gICAgICA8L3NlY3Rpb24+XG5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwiaGVhbHRoLWZvb3Rlci1ub3RlXCI+PEZvbGRlck9wZW4gc2l6ZT17MTR9IC8+PHNwYW4+5YGl5bq35qOA5p+l5LiN5Lya5L+u5pS55paH5Lu277yb4oCc5Yi35paw5aqS5L2T5bqT4oCd5omN5Lya5ZCM5q2l56OB55uY5Y+Y5YyW44CCPC9zcGFuPjwvZGl2PlxuICAgIDwvZGl2PlxuICApO1xufVxuIl19

@@ -1,0 +1,633 @@
+import { createHotContext as __vite__createHotContext } from "/@vite/client";import.meta.hot = __vite__createHotContext("/components/VideoMergePanel.tsx");const memo = __vite__cjsImport0_react["memo"]; const useState = __vite__cjsImport0_react["useState"];const createPortal = __vite__cjsImport1_reactDom["createPortal"];const _jsxDEV = __vite__cjsImport6_react_jsxDevRuntime["jsxDEV"]; const _Fragment = __vite__cjsImport6_react_jsxDevRuntime["Fragment"];import __vite__cjsImport0_react from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/react.js?v=4f8a9a2c";
+import __vite__cjsImport1_reactDom from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/react-dom.js?v=4f8a9a2c";
+import { closestCenter, DndContext, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors } from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/@dnd-kit_core.js?v=4f8a9a2c";
+import { horizontalListSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/@dnd-kit_sortable.js?v=4f8a9a2c";
+import { CSS } from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/@dnd-kit_utilities.js?v=4f8a9a2c";
+import { ArrowLeft, ArrowRight, ArrowUp, Check, Film, FolderOpen, GripVertical, X } from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/lucide-react.js?v=4f8a9a2c";
+var _jsxFileName = "D:/code/VideoPlayer/src/components/VideoMergePanel.tsx";
+import __vite__cjsImport6_react_jsxDevRuntime from "/@fs/D:/code/VideoPlayer/node_modules/.vite/deps/react_jsx-dev-runtime.js?v=4f8a9a2c";
+var _s = $RefreshSig$(), _s2 = $RefreshSig$();
+function formatDuration(seconds) {
+	const safe = Math.max(0, Math.round(seconds));
+	const hours = Math.floor(safe / 3600);
+	const minutes = Math.floor(safe % 3600 / 60);
+	const rest = safe % 60;
+	return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}` : `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+function formatBytes(bytes) {
+	if (!Number.isFinite(bytes) || bytes <= 0) return "待估算";
+	const units = [
+		"B",
+		"KB",
+		"MB",
+		"GB",
+		"TB"
+	];
+	const index = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+	const value = bytes / 1024 ** index;
+	return `${value >= 10 || index === 0 ? Math.round(value) : value.toFixed(1)} ${units[index]}`;
+}
+const ClipContent = memo(_c = function ClipContent({ video, index, count, busy, onMove, onRemove }) {
+	return /* @__PURE__ */ _jsxDEV(_Fragment, { children: [
+		/* @__PURE__ */ _jsxDEV("div", {
+			className: "video-merge-thumb-wrap",
+			children: [
+				video.thumbnail_path && !video.thumbnail_path.startsWith("gradient:") ? /* @__PURE__ */ _jsxDEV("img", {
+					src: video.thumbnail_path,
+					alt: "",
+					draggable: false,
+					className: "video-merge-thumb"
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 41,
+					columnNumber: 80
+				}, this) : /* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-thumb-placeholder",
+					children: /* @__PURE__ */ _jsxDEV(Film, { size: 25 }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 41,
+						columnNumber: 219
+					}, this)
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 41,
+					columnNumber: 172
+				}, this),
+				/* @__PURE__ */ _jsxDEV("span", {
+					className: "video-merge-card-index",
+					children: index + 1
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 42,
+					columnNumber: 7
+				}, this),
+				/* @__PURE__ */ _jsxDEV("span", {
+					className: "video-merge-card-duration",
+					children: video.duration ? formatDuration(video.duration) : "待获取"
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 42,
+					columnNumber: 66
+				}, this)
+			]
+		}, void 0, true, {
+			fileName: _jsxFileName,
+			lineNumber: 40,
+			columnNumber: 5
+		}, this),
+		/* @__PURE__ */ _jsxDEV("div", {
+			className: "video-merge-card-name",
+			title: video.name,
+			children: [/* @__PURE__ */ _jsxDEV(GripVertical, { size: 13 }, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 44,
+				columnNumber: 63
+			}, this), /* @__PURE__ */ _jsxDEV("span", { children: video.name }, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 44,
+				columnNumber: 89
+			}, this)]
+		}, void 0, true, {
+			fileName: _jsxFileName,
+			lineNumber: 44,
+			columnNumber: 5
+		}, this),
+		/* @__PURE__ */ _jsxDEV("div", {
+			className: "video-merge-card-meta",
+			children: [
+				video.width && video.height ? `${video.width}×${video.height}` : "视频",
+				" · ",
+				formatBytes(video.size)
+			]
+		}, void 0, true, {
+			fileName: _jsxFileName,
+			lineNumber: 45,
+			columnNumber: 5
+		}, this),
+		/* @__PURE__ */ _jsxDEV("div", {
+			className: "video-merge-card-actions",
+			onPointerDown: (event) => event.stopPropagation(),
+			onKeyDown: (event) => event.stopPropagation(),
+			children: [
+				/* @__PURE__ */ _jsxDEV("button", {
+					type: "button",
+					onClick: () => onMove(index, -1),
+					disabled: busy || index === 0,
+					title: "上移",
+					children: /* @__PURE__ */ _jsxDEV(ArrowLeft, { size: 13 }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 47,
+						columnNumber: 105
+					}, this)
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 47,
+					columnNumber: 7
+				}, this),
+				/* @__PURE__ */ _jsxDEV("button", {
+					type: "button",
+					onClick: () => onMove(index, 1),
+					disabled: busy || index === count - 1,
+					title: "下移",
+					children: /* @__PURE__ */ _jsxDEV(ArrowRight, { size: 13 }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 48,
+						columnNumber: 112
+					}, this)
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 48,
+					columnNumber: 7
+				}, this),
+				/* @__PURE__ */ _jsxDEV("button", {
+					type: "button",
+					onClick: () => onRemove(video.id),
+					disabled: busy,
+					title: "移除",
+					children: /* @__PURE__ */ _jsxDEV(X, { size: 13 }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 49,
+						columnNumber: 91
+					}, this)
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 49,
+					columnNumber: 7
+				}, this)
+			]
+		}, void 0, true, {
+			fileName: _jsxFileName,
+			lineNumber: 46,
+			columnNumber: 5
+		}, this)
+	] }, void 0, true, {
+		fileName: _jsxFileName,
+		lineNumber: 39,
+		columnNumber: 10
+	}, this);
+});
+_c2 = ClipContent;
+function SortableClip(props) {
+	_s();
+	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+		id: props.video.id,
+		disabled: props.busy,
+		transition: {
+			duration: 200,
+			easing: "cubic-bezier(.2,.8,.2,1)"
+		}
+	});
+	return /* @__PURE__ */ _jsxDEV("div", {
+		ref: setNodeRef,
+		className: `video-merge-track-entry${isDragging ? " is-drag-source" : ""}`,
+		style: {
+			transform: CSS.Transform.toString(transform),
+			transition
+		},
+		children: /* @__PURE__ */ _jsxDEV("article", {
+			className: "video-merge-card",
+			...attributes,
+			...listeners,
+			"aria-label": `拖动片段 ${props.index + 1}：${props.video.name}`,
+			children: /* @__PURE__ */ _jsxDEV(ClipContent, { ...props }, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 62,
+				columnNumber: 7
+			}, this)
+		}, void 0, false, {
+			fileName: _jsxFileName,
+			lineNumber: 61,
+			columnNumber: 5
+		}, this)
+	}, void 0, false, {
+		fileName: _jsxFileName,
+		lineNumber: 59,
+		columnNumber: 10
+	}, this);
+}
+_s(SortableClip, "wZ9LrlAdu45h+k5IBlwhyTPFbVs=", false, function() {
+	return [useSortable];
+});
+_c3 = SortableClip;
+export function VideoMergePanel({ videos, busy, onMove, onReorder, onRemove, onMerge, onCancel, progress }) {
+	_s2();
+	const [activeId, setActiveId] = useState(null);
+	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
+	const totalDuration = videos.reduce((sum, video) => sum + (typeof video.duration === "number" && video.duration > 0 ? video.duration : 0), 0);
+	const unknownDurationCount = videos.filter((video) => !(typeof video.duration === "number" && video.duration > 0)).length;
+	const totalSize = videos.reduce((sum, video) => sum + (Number.isFinite(video.size) ? video.size : 0), 0);
+	const activeIndex = videos.findIndex((video) => video.id === activeId);
+	return /* @__PURE__ */ _jsxDEV("div", {
+		className: "video-merge-panel",
+		role: "dialog",
+		"aria-label": "合并视频操作",
+		children: [
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "video-merge-panel-head",
+				children: [/* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-panel-title",
+					children: [/* @__PURE__ */ _jsxDEV("span", {
+						className: "video-merge-title-icon",
+						children: /* @__PURE__ */ _jsxDEV(Film, { size: 18 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 82,
+							columnNumber: 91
+						}, this)
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 82,
+						columnNumber: 50
+					}, this), /* @__PURE__ */ _jsxDEV("div", {
+						className: "video-merge-title-copy",
+						children: [/* @__PURE__ */ _jsxDEV("strong", { children: "合并视频" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 82,
+							columnNumber: 156
+						}, this), /* @__PURE__ */ _jsxDEV("span", { children: "拖拽片段来调整播放顺序" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 82,
+							columnNumber: 177
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 82,
+						columnNumber: 116
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 82,
+					columnNumber: 9
+				}, this), /* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-panel-head-actions",
+					children: [/* @__PURE__ */ _jsxDEV("span", {
+						className: "video-merge-count",
+						children: [videos.length, " 个片段"]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 83,
+						columnNumber: 57
+					}, this), /* @__PURE__ */ _jsxDEV("button", {
+						type: "button",
+						className: "video-merge-close",
+						onClick: onCancel,
+						disabled: busy,
+						"aria-label": "关闭",
+						children: /* @__PURE__ */ _jsxDEV(X, { size: 17 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 83,
+							columnNumber: 222
+						}, this)
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 83,
+						columnNumber: 119
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 83,
+					columnNumber: 9
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 81,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV(DndContext, {
+				sensors,
+				collisionDetection: closestCenter,
+				onDragStart: ({ active }) => setActiveId(Number(active.id)),
+				onDragCancel: () => setActiveId(null),
+				onDragEnd: ({ active, over }) => {
+					if (!busy && over && active.id !== over.id) {
+						const from = videos.findIndex((video) => video.id === active.id);
+						const to = videos.findIndex((video) => video.id === over.id);
+						if (from >= 0 && to >= 0) onReorder(from, to);
+					}
+					setActiveId(null);
+				},
+				children: [/* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-track-wrap",
+					children: [/* @__PURE__ */ _jsxDEV("div", {
+						className: "video-merge-track-label",
+						children: [/* @__PURE__ */ _jsxDEV("span", { children: [/* @__PURE__ */ _jsxDEV(GripVertical, { size: 14 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 96,
+							columnNumber: 96
+						}, this), "播放顺序"] }, void 0, true, {
+							fileName: _jsxFileName,
+							lineNumber: 96,
+							columnNumber: 90
+						}, this), /* @__PURE__ */ _jsxDEV("span", { children: "从左到右输出" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 96,
+							columnNumber: 133
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 96,
+						columnNumber: 49
+					}, this), /* @__PURE__ */ _jsxDEV(SortableContext, {
+						items: videos.map((video) => video.id),
+						strategy: horizontalListSortingStrategy,
+						children: /* @__PURE__ */ _jsxDEV("div", {
+							className: "video-merge-track",
+							children: [videos.map((video, index) => /* @__PURE__ */ _jsxDEV(SortableClip, {
+								video,
+								index,
+								count: videos.length,
+								busy,
+								onMove,
+								onRemove
+							}, video.id, false, {
+								fileName: _jsxFileName,
+								lineNumber: 99,
+								columnNumber: 45
+							}, this)), videos.length === 0 && /* @__PURE__ */ _jsxDEV("div", {
+								className: "video-merge-empty",
+								children: [/* @__PURE__ */ _jsxDEV(GripVertical, { size: 17 }, void 0, false, {
+									fileName: _jsxFileName,
+									lineNumber: 100,
+									columnNumber: 74
+								}, this), "请选择要合并的视频片段"]
+							}, void 0, true, {
+								fileName: _jsxFileName,
+								lineNumber: 100,
+								columnNumber: 39
+							}, this)]
+						}, void 0, true, {
+							fileName: _jsxFileName,
+							lineNumber: 98,
+							columnNumber: 13
+						}, this)
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 97,
+						columnNumber: 11
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 96,
+					columnNumber: 9
+				}, this), createPortal(/* @__PURE__ */ _jsxDEV(DragOverlay, {
+					dropAnimation: {
+						duration: 200,
+						easing: "cubic-bezier(.2,.8,.2,1)"
+					},
+					children: activeIndex >= 0 && /* @__PURE__ */ _jsxDEV("article", {
+						className: "video-merge-card video-merge-drag-overlay",
+						children: /* @__PURE__ */ _jsxDEV(ClipContent, {
+							video: videos[activeIndex],
+							index: activeIndex,
+							count: videos.length,
+							busy: true,
+							onMove,
+							onRemove
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 105,
+							columnNumber: 95
+						}, this)
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 105,
+						columnNumber: 32
+					}, this)
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 104,
+					columnNumber: 23
+				}, this), document.body)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 85,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "video-merge-settings",
+				children: [
+					/* @__PURE__ */ _jsxDEV("div", {
+						className: "video-merge-setting-card",
+						children: [
+							/* @__PURE__ */ _jsxDEV("span", {
+								className: "video-merge-setting-label",
+								children: "输出格式"
+							}, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 109,
+								columnNumber: 51
+							}, this),
+							/* @__PURE__ */ _jsxDEV("strong", { children: "MP4" }, void 0, false, {
+								fileName: _jsxFileName,
+								lineNumber: 109,
+								columnNumber: 106
+							}, this),
+							/* @__PURE__ */ _jsxDEV("span", {
+								className: "video-merge-setting-note",
+								children: [/* @__PURE__ */ _jsxDEV(Check, { size: 13 }, void 0, false, {
+									fileName: _jsxFileName,
+									lineNumber: 109,
+									columnNumber: 169
+								}, this), " 自动处理"]
+							}, void 0, true, {
+								fileName: _jsxFileName,
+								lineNumber: 109,
+								columnNumber: 126
+							}, this)
+						]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 109,
+						columnNumber: 9
+					}, this),
+					/* @__PURE__ */ _jsxDEV("div", {
+						className: "video-merge-setting-card video-merge-setting-wide",
+						children: [/* @__PURE__ */ _jsxDEV("span", {
+							className: "video-merge-setting-label",
+							children: "输出名称"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 110,
+							columnNumber: 76
+						}, this), /* @__PURE__ */ _jsxDEV("strong", { children: "合并视频.mp4" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 110,
+							columnNumber: 131
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 110,
+						columnNumber: 9
+					}, this),
+					/* @__PURE__ */ _jsxDEV("div", {
+						className: "video-merge-setting-card video-merge-setting-wide",
+						children: [/* @__PURE__ */ _jsxDEV("span", {
+							className: "video-merge-setting-label",
+							children: "保存位置"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 111,
+							columnNumber: 76
+						}, this), /* @__PURE__ */ _jsxDEV("strong", { children: [/* @__PURE__ */ _jsxDEV(FolderOpen, { size: 14 }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 111,
+							columnNumber: 139
+						}, this), " 当前所选目录"] }, void 0, true, {
+							fileName: _jsxFileName,
+							lineNumber: 111,
+							columnNumber: 131
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 111,
+						columnNumber: 9
+					}, this)
+				]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 108,
+				columnNumber: 7
+			}, this),
+			/* @__PURE__ */ _jsxDEV("div", {
+				className: "video-merge-panel-foot",
+				children: [/* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-summary",
+					children: [/* @__PURE__ */ _jsxDEV("span", { children: [
+						/* @__PURE__ */ _jsxDEV("small", { children: "总时长" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 113,
+							columnNumber: 90
+						}, this),
+						/* @__PURE__ */ _jsxDEV("strong", { children: totalDuration > 0 ? formatDuration(totalDuration) : "待获取" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 113,
+							columnNumber: 108
+						}, this),
+						unknownDurationCount > 0 && totalDuration > 0 && /* @__PURE__ */ _jsxDEV("em", { children: "部分时长待获取" }, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 113,
+							columnNumber: 234
+						}, this)
+					] }, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 84
+					}, this), /* @__PURE__ */ _jsxDEV("span", { children: [/* @__PURE__ */ _jsxDEV("small", { children: "预计大小" }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 264
+					}, this), /* @__PURE__ */ _jsxDEV("strong", { children: formatBytes(totalSize) }, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 283
+					}, this)] }, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 258
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 113,
+					columnNumber: 47
+				}, this), /* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-actions",
+					children: [/* @__PURE__ */ _jsxDEV("button", {
+						type: "button",
+						className: "video-merge-secondary",
+						onClick: onCancel,
+						disabled: busy,
+						children: "取消"
+					}, void 0, false, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 374
+					}, this), /* @__PURE__ */ _jsxDEV("button", {
+						type: "button",
+						className: "video-merge-primary",
+						onClick: onMerge,
+						disabled: busy || videos.length < 2,
+						children: [busy ? `正在合并 ${Math.round((progress ?? 0) * 100)}%` : "开始合并", !busy && /* @__PURE__ */ _jsxDEV(ArrowUp, {
+							size: 15,
+							className: "video-merge-start-icon"
+						}, void 0, false, {
+							fileName: _jsxFileName,
+							lineNumber: 113,
+							columnNumber: 657
+						}, this)]
+					}, void 0, true, {
+						fileName: _jsxFileName,
+						lineNumber: 113,
+						columnNumber: 476
+					}, this)]
+				}, void 0, true, {
+					fileName: _jsxFileName,
+					lineNumber: 113,
+					columnNumber: 337
+				}, this)]
+			}, void 0, true, {
+				fileName: _jsxFileName,
+				lineNumber: 113,
+				columnNumber: 7
+			}, this),
+			busy && /* @__PURE__ */ _jsxDEV("div", {
+				className: "video-merge-progress",
+				role: "progressbar",
+				"aria-valuemin": 0,
+				"aria-valuemax": 100,
+				"aria-valuenow": Math.round((progress ?? 0) * 100),
+				children: /* @__PURE__ */ _jsxDEV("div", {
+					className: "video-merge-progress-fill",
+					style: { width: `${Math.max(2, Math.round((progress ?? 0) * 100))}%` }
+				}, void 0, false, {
+					fileName: _jsxFileName,
+					lineNumber: 114,
+					columnNumber: 161
+				}, this)
+			}, void 0, false, {
+				fileName: _jsxFileName,
+				lineNumber: 114,
+				columnNumber: 16
+			}, this)
+		]
+	}, void 0, true, {
+		fileName: _jsxFileName,
+		lineNumber: 80,
+		columnNumber: 5
+	}, this);
+}
+_s2(VideoMergePanel, "esPa0LqCQxg6YILjrdEeFkM7oYw=", false, function() {
+	return [
+		useSensors,
+		useSensor,
+		useSensor
+	];
+});
+_c4 = VideoMergePanel;
+var _c, _c2, _c3, _c4;
+$RefreshReg$(_c, "ClipContent$memo");
+$RefreshReg$(_c2, "ClipContent");
+$RefreshReg$(_c3, "SortableClip");
+$RefreshReg$(_c4, "VideoMergePanel");
+import * as RefreshRuntime from "/@react-refresh";
+const inWebWorker = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
+import * as __vite_react_currentExports from "/components/VideoMergePanel.tsx";
+if (import.meta.hot && !inWebWorker) {
+  if (!window.$RefreshReg$) {
+    throw new Error(
+      "@vitejs/plugin-react can't detect preamble. Something is wrong."
+    );
+  }
+
+  const currentExports = __vite_react_currentExports;
+  queueMicrotask(() => {
+    RefreshRuntime.registerExportsForReactRefresh("D:/code/VideoPlayer/src/components/VideoMergePanel.tsx", currentExports);
+    import.meta.hot.accept((nextExports) => {
+      if (!nextExports) return;
+      const invalidateMessage = RefreshRuntime.validateRefreshBoundaryAndEnqueueUpdate("D:/code/VideoPlayer/src/components/VideoMergePanel.tsx", currentExports, nextExports);
+      if (invalidateMessage) import.meta.hot.invalidate(invalidateMessage);
+    });
+  });
+}
+function $RefreshReg$(type, id) { return RefreshRuntime.register(type, "D:/code/VideoPlayer/src/components/VideoMergePanel.tsx" + ' ' + id); }
+function $RefreshSig$() { return RefreshRuntime.createSignatureFunctionForTransform(); }
+
+//# sourceMappingURL=data:application/json;base64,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Ozs7O2VBQUMsd0JBQUMsVUFBRCxZQUFTLFlBQVksU0FBUyxFQUFVOzs7O2FBQU87Ozs7YUFBTTs7Ozs7Y0FBQyx3QkFBQyxPQUFEO0tBQUssV0FBVTtlQUFmLENBQXFDLHdCQUFDLFVBQUQ7TUFBUSxNQUFLO01BQVMsV0FBVTtNQUF3QixTQUFTO01BQVUsVUFBVTtnQkFBTTtLQUFVOzs7O2VBQUMsd0JBQUMsVUFBRDtNQUFRLE1BQUs7TUFBUyxXQUFVO01BQXNCLFNBQVM7TUFBUyxVQUFVLFFBQVEsT0FBTyxTQUFTO2dCQUExRyxDQUE4RyxPQUFPLFFBQVEsS0FBSyxPQUFPLFlBQVksS0FBSyxHQUFHLEVBQUUsS0FBSyxRQUFRLENBQUMsUUFBUSx3QkFBQyxTQUFEO09BQVMsTUFBTTtPQUFJLFdBQVU7TUFBMEI7Ozs7Y0FBVTs7Ozs7YUFBTTs7Ozs7WUFBTTs7Ozs7O0dBQ3R0QixRQUFRLHdCQUFDLE9BQUQ7SUFBSyxXQUFVO0lBQXVCLE1BQUs7SUFBYyxpQkFBZTtJQUFHLGlCQUFlO0lBQUssaUJBQWUsS0FBSyxPQUFPLFlBQVksS0FBSyxHQUFHO2NBQUcsd0JBQUMsT0FBRDtLQUFLLFdBQVU7S0FBNEIsT0FBTyxFQUFFLE9BQU8sR0FBRyxLQUFLLElBQUksR0FBRyxLQUFLLE9BQU8sWUFBWSxLQUFLLEdBQUcsQ0FBQyxFQUFFLEdBQUc7SUFBSTs7Ozs7R0FBTTs7Ozs7RUFDalI7Ozs7OztBQUVUIiwibmFtZXMiOltdLCJzb3VyY2VzIjpbIlZpZGVvTWVyZ2VQYW5lbC50c3giXSwidmVyc2lvbiI6Mywic291cmNlc0NvbnRlbnQiOlsiaW1wb3J0IHsgbWVtbywgdXNlU3RhdGUgfSBmcm9tICdyZWFjdCc7XG5pbXBvcnQgeyBjcmVhdGVQb3J0YWwgfSBmcm9tICdyZWFjdC1kb20nO1xuaW1wb3J0IHsgY2xvc2VzdENlbnRlciwgRG5kQ29udGV4dCwgRHJhZ092ZXJsYXksIEtleWJvYXJkU2Vuc29yLCBQb2ludGVyU2Vuc29yLCB1c2VTZW5zb3IsIHVzZVNlbnNvcnMgfSBmcm9tICdAZG5kLWtpdC9jb3JlJztcbmltcG9ydCB7IGhvcml6b250YWxMaXN0U29ydGluZ1N0cmF0ZWd5LCBTb3J0YWJsZUNvbnRleHQsIHNvcnRhYmxlS2V5Ym9hcmRDb29yZGluYXRlcywgdXNlU29ydGFibGUgfSBmcm9tICdAZG5kLWtpdC9zb3J0YWJsZSc7XG5pbXBvcnQgeyBDU1MgfSBmcm9tICdAZG5kLWtpdC91dGlsaXRpZXMnO1xuaW1wb3J0IHsgQXJyb3dMZWZ0LCBBcnJvd1JpZ2h0LCBBcnJvd1VwLCBDaGVjaywgRmlsbSwgRm9sZGVyT3BlbiwgR3JpcFZlcnRpY2FsLCBYIH0gZnJvbSAnbHVjaWRlLXJlYWN0JztcbmltcG9ydCB0eXBlIHsgVmlkZW8gfSBmcm9tICcuLi90eXBlcyc7XG5cbmludGVyZmFjZSBQcm9wcyB7XG4gIHZpZGVvczogVmlkZW9bXTtcbiAgYnVzeTogYm9vbGVhbjtcbiAgb25Nb3ZlOiAoaW5kZXg6IG51bWJlciwgZGVsdGE6IG51bWJlcikgPT4gdm9pZDtcbiAgb25SZW9yZGVyOiAoZnJvbUluZGV4OiBudW1iZXIsIHRvSW5kZXg6IG51bWJlcikgPT4gdm9pZDtcbiAgb25SZW1vdmU6IChpZDogbnVtYmVyKSA9PiB2b2lkO1xuICBvbk1lcmdlOiAoKSA9PiB2b2lkO1xuICBvbkNhbmNlbDogKCkgPT4gdm9pZDtcbiAgcHJvZ3Jlc3M6IG51bWJlciB8IG51bGw7XG59XG5cbmZ1bmN0aW9uIGZvcm1hdER1cmF0aW9uKHNlY29uZHM6IG51bWJlcik6IHN0cmluZyB7XG4gIGNvbnN0IHNhZmUgPSBNYXRoLm1heCgwLCBNYXRoLnJvdW5kKHNlY29uZHMpKTtcbiAgY29uc3QgaG91cnMgPSBNYXRoLmZsb29yKHNhZmUgLyAzNjAwKTtcbiAgY29uc3QgbWludXRlcyA9IE1hdGguZmxvb3IoKHNhZmUgJSAzNjAwKSAvIDYwKTtcbiAgY29uc3QgcmVzdCA9IHNhZmUgJSA2MDtcbiAgcmV0dXJuIGhvdXJzID4gMCA/IGAke2hvdXJzfToke1N0cmluZyhtaW51dGVzKS5wYWRTdGFydCgyLCAnMCcpfToke1N0cmluZyhyZXN0KS5wYWRTdGFydCgyLCAnMCcpfWAgOiBgJHttaW51dGVzfToke1N0cmluZyhyZXN0KS5wYWRTdGFydCgyLCAnMCcpfWA7XG59XG5cbmZ1bmN0aW9uIGZvcm1hdEJ5dGVzKGJ5dGVzOiBudW1iZXIpOiBzdHJpbmcge1xuICBpZiAoIU51bWJlci5pc0Zpbml0ZShieXRlcykgfHwgYnl0ZXMgPD0gMCkgcmV0dXJuICflvoXkvLDnrpcnO1xuICBjb25zdCB1bml0cyA9IFsnQicsICdLQicsICdNQicsICdHQicsICdUQiddO1xuICBjb25zdCBpbmRleCA9IE1hdGgubWluKHVuaXRzLmxlbmd0aCAtIDEsIE1hdGguZmxvb3IoTWF0aC5sb2coYnl0ZXMpIC8gTWF0aC5sb2coMTAyNCkpKTtcbiAgY29uc3QgdmFsdWUgPSBieXRlcyAvIDEwMjQgKiogaW5kZXg7XG4gIHJldHVybiBgJHt2YWx1ZSA+PSAxMCB8fCBpbmRleCA9PT0gMCA/IE1hdGgucm91bmQodmFsdWUpIDogdmFsdWUudG9GaXhlZCgxKX0gJHt1bml0c1tpbmRleF19YDtcbn1cblxudHlwZSBDbGlwUHJvcHMgPSBQaWNrPFByb3BzLCAnYnVzeScgfCAnb25Nb3ZlJyB8ICdvblJlbW92ZSc+ICYgeyB2aWRlbzogVmlkZW87IGluZGV4OiBudW1iZXI7IGNvdW50OiBudW1iZXIgfTtcblxuY29uc3QgQ2xpcENvbnRlbnQgPSBtZW1vKGZ1bmN0aW9uIENsaXBDb250ZW50KHsgdmlkZW8sIGluZGV4LCBjb3VudCwgYnVzeSwgb25Nb3ZlLCBvblJlbW92ZSB9OiBDbGlwUHJvcHMpIHtcbiAgcmV0dXJuIDw+XG4gICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS10aHVtYi13cmFwXCI+XG4gICAgICB7dmlkZW8udGh1bWJuYWlsX3BhdGggJiYgIXZpZGVvLnRodW1ibmFpbF9wYXRoLnN0YXJ0c1dpdGgoJ2dyYWRpZW50OicpID8gPGltZyBzcmM9e3ZpZGVvLnRodW1ibmFpbF9wYXRofSBhbHQ9XCJcIiBkcmFnZ2FibGU9e2ZhbHNlfSBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS10aHVtYlwiIC8+IDogPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS10aHVtYi1wbGFjZWhvbGRlclwiPjxGaWxtIHNpemU9ezI1fSAvPjwvZGl2Pn1cbiAgICAgIDxzcGFuIGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLWNhcmQtaW5kZXhcIj57aW5kZXggKyAxfTwvc3Bhbj48c3BhbiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1jYXJkLWR1cmF0aW9uXCI+e3ZpZGVvLmR1cmF0aW9uID8gZm9ybWF0RHVyYXRpb24odmlkZW8uZHVyYXRpb24pIDogJ+W+heiOt+WPlid9PC9zcGFuPlxuICAgIDwvZGl2PlxuICAgIDxkaXYgY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtY2FyZC1uYW1lXCIgdGl0bGU9e3ZpZGVvLm5hbWV9PjxHcmlwVmVydGljYWwgc2l6ZT17MTN9IC8+PHNwYW4+e3ZpZGVvLm5hbWV9PC9zcGFuPjwvZGl2PlxuICAgIDxkaXYgY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtY2FyZC1tZXRhXCI+e3ZpZGVvLndpZHRoICYmIHZpZGVvLmhlaWdodCA/IGAke3ZpZGVvLndpZHRofcOXJHt2aWRlby5oZWlnaHR9YCA6ICfop4bpopEnfSDCtyB7Zm9ybWF0Qnl0ZXModmlkZW8uc2l6ZSl9PC9kaXY+XG4gICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1jYXJkLWFjdGlvbnNcIiBvblBvaW50ZXJEb3duPXsoZXZlbnQpID0+IGV2ZW50LnN0b3BQcm9wYWdhdGlvbigpfSBvbktleURvd249eyhldmVudCkgPT4gZXZlbnQuc3RvcFByb3BhZ2F0aW9uKCl9PlxuICAgICAgPGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgb25DbGljaz17KCkgPT4gb25Nb3ZlKGluZGV4LCAtMSl9IGRpc2FibGVkPXtidXN5IHx8IGluZGV4ID09PSAwfSB0aXRsZT1cIuS4iuenu1wiPjxBcnJvd0xlZnQgc2l6ZT17MTN9IC8+PC9idXR0b24+XG4gICAgICA8YnV0dG9uIHR5cGU9XCJidXR0b25cIiBvbkNsaWNrPXsoKSA9PiBvbk1vdmUoaW5kZXgsIDEpfSBkaXNhYmxlZD17YnVzeSB8fCBpbmRleCA9PT0gY291bnQgLSAxfSB0aXRsZT1cIuS4i+enu1wiPjxBcnJvd1JpZ2h0IHNpemU9ezEzfSAvPjwvYnV0dG9uPlxuICAgICAgPGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgb25DbGljaz17KCkgPT4gb25SZW1vdmUodmlkZW8uaWQpfSBkaXNhYmxlZD17YnVzeX0gdGl0bGU9XCLnp7vpmaRcIj48WCBzaXplPXsxM30gLz48L2J1dHRvbj5cbiAgICA8L2Rpdj5cbiAgPC8+O1xufSk7XG5cbmZ1bmN0aW9uIFNvcnRhYmxlQ2xpcChwcm9wczogQ2xpcFByb3BzKSB7XG4gIGNvbnN0IHsgYXR0cmlidXRlcywgbGlzdGVuZXJzLCBzZXROb2RlUmVmLCB0cmFuc2Zvcm0sIHRyYW5zaXRpb24sIGlzRHJhZ2dpbmcgfSA9IHVzZVNvcnRhYmxlKHtcbiAgICBpZDogcHJvcHMudmlkZW8uaWQsIGRpc2FibGVkOiBwcm9wcy5idXN5LFxuICAgIHRyYW5zaXRpb246IHsgZHVyYXRpb246IDIwMCwgZWFzaW5nOiAnY3ViaWMtYmV6aWVyKC4yLC44LC4yLDEpJyB9LFxuICB9KTtcbiAgcmV0dXJuIDxkaXYgcmVmPXtzZXROb2RlUmVmfSBjbGFzc05hbWU9e2B2aWRlby1tZXJnZS10cmFjay1lbnRyeSR7aXNEcmFnZ2luZyA/ICcgaXMtZHJhZy1zb3VyY2UnIDogJyd9YH1cbiAgICBzdHlsZT17eyB0cmFuc2Zvcm06IENTUy5UcmFuc2Zvcm0udG9TdHJpbmcodHJhbnNmb3JtKSwgdHJhbnNpdGlvbiB9fT5cbiAgICA8YXJ0aWNsZSBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1jYXJkXCIgey4uLmF0dHJpYnV0ZXN9IHsuLi5saXN0ZW5lcnN9IGFyaWEtbGFiZWw9e2Dmi5bliqjniYfmrrUgJHtwcm9wcy5pbmRleCArIDF977yaJHtwcm9wcy52aWRlby5uYW1lfWB9PlxuICAgICAgPENsaXBDb250ZW50IHsuLi5wcm9wc30gLz5cbiAgICA8L2FydGljbGU+XG4gIDwvZGl2Pjtcbn1cblxuZXhwb3J0IGZ1bmN0aW9uIFZpZGVvTWVyZ2VQYW5lbCh7IHZpZGVvcywgYnVzeSwgb25Nb3ZlLCBvblJlb3JkZXIsIG9uUmVtb3ZlLCBvbk1lcmdlLCBvbkNhbmNlbCwgcHJvZ3Jlc3MgfTogUHJvcHMpIHtcbiAgY29uc3QgW2FjdGl2ZUlkLCBzZXRBY3RpdmVJZF0gPSB1c2VTdGF0ZTxudW1iZXIgfCBudWxsPihudWxsKTtcbiAgY29uc3Qgc2Vuc29ycyA9IHVzZVNlbnNvcnMoXG4gICAgdXNlU2Vuc29yKFBvaW50ZXJTZW5zb3IsIHsgYWN0aXZhdGlvbkNvbnN0cmFpbnQ6IHsgZGlzdGFuY2U6IDYgfSB9KSxcbiAgICB1c2VTZW5zb3IoS2V5Ym9hcmRTZW5zb3IsIHsgY29vcmRpbmF0ZUdldHRlcjogc29ydGFibGVLZXlib2FyZENvb3JkaW5hdGVzIH0pLFxuICApO1xuICBjb25zdCB0b3RhbER1cmF0aW9uID0gdmlkZW9zLnJlZHVjZSgoc3VtLCB2aWRlbykgPT4gc3VtICsgKHR5cGVvZiB2aWRlby5kdXJhdGlvbiA9PT0gJ251bWJlcicgJiYgdmlkZW8uZHVyYXRpb24gPiAwID8gdmlkZW8uZHVyYXRpb24gOiAwKSwgMCk7XG4gIGNvbnN0IHVua25vd25EdXJhdGlvbkNvdW50ID0gdmlkZW9zLmZpbHRlcigodmlkZW8pID0+ICEodHlwZW9mIHZpZGVvLmR1cmF0aW9uID09PSAnbnVtYmVyJyAmJiB2aWRlby5kdXJhdGlvbiA+IDApKS5sZW5ndGg7XG4gIGNvbnN0IHRvdGFsU2l6ZSA9IHZpZGVvcy5yZWR1Y2UoKHN1bSwgdmlkZW8pID0+IHN1bSArIChOdW1iZXIuaXNGaW5pdGUodmlkZW8uc2l6ZSkgPyB2aWRlby5zaXplIDogMCksIDApO1xuXG4gIGNvbnN0IGFjdGl2ZUluZGV4ID0gdmlkZW9zLmZpbmRJbmRleCgodmlkZW8pID0+IHZpZGVvLmlkID09PSBhY3RpdmVJZCk7XG5cbiAgcmV0dXJuIChcbiAgICA8ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXBhbmVsXCIgcm9sZT1cImRpYWxvZ1wiIGFyaWEtbGFiZWw9XCLlkIjlubbop4bpopHmk43kvZxcIj5cbiAgICAgIDxkaXYgY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtcGFuZWwtaGVhZFwiPlxuICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXBhbmVsLXRpdGxlXCI+PHNwYW4gY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtdGl0bGUtaWNvblwiPjxGaWxtIHNpemU9ezE4fSAvPjwvc3Bhbj48ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXRpdGxlLWNvcHlcIj48c3Ryb25nPuWQiOW5tuinhumikTwvc3Ryb25nPjxzcGFuPuaLluaLveeJh+auteadpeiwg+aVtOaSreaUvumhuuW6jzwvc3Bhbj48L2Rpdj48L2Rpdj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1wYW5lbC1oZWFkLWFjdGlvbnNcIj48c3BhbiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1jb3VudFwiPnt2aWRlb3MubGVuZ3RofSDkuKrniYfmrrU8L3NwYW4+PGJ1dHRvbiB0eXBlPVwiYnV0dG9uXCIgY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtY2xvc2VcIiBvbkNsaWNrPXtvbkNhbmNlbH0gZGlzYWJsZWQ9e2J1c3l9IGFyaWEtbGFiZWw9XCLlhbPpl61cIj48WCBzaXplPXsxN30gLz48L2J1dHRvbj48L2Rpdj5cbiAgICAgIDwvZGl2PlxuICAgICAgPERuZENvbnRleHQgc2Vuc29ycz17c2Vuc29yc30gY29sbGlzaW9uRGV0ZWN0aW9uPXtjbG9zZXN0Q2VudGVyfVxuICAgICAgICBvbkRyYWdTdGFydD17KHsgYWN0aXZlIH0pID0+IHNldEFjdGl2ZUlkKE51bWJlcihhY3RpdmUuaWQpKX1cbiAgICAgICAgb25EcmFnQ2FuY2VsPXsoKSA9PiBzZXRBY3RpdmVJZChudWxsKX1cbiAgICAgICAgb25EcmFnRW5kPXsoeyBhY3RpdmUsIG92ZXIgfSkgPT4ge1xuICAgICAgICAgIGlmICghYnVzeSAmJiBvdmVyICYmIGFjdGl2ZS5pZCAhPT0gb3Zlci5pZCkge1xuICAgICAgICAgICAgY29uc3QgZnJvbSA9IHZpZGVvcy5maW5kSW5kZXgoKHZpZGVvKSA9PiB2aWRlby5pZCA9PT0gYWN0aXZlLmlkKTtcbiAgICAgICAgICAgIGNvbnN0IHRvID0gdmlkZW9zLmZpbmRJbmRleCgodmlkZW8pID0+IHZpZGVvLmlkID09PSBvdmVyLmlkKTtcbiAgICAgICAgICAgIGlmIChmcm9tID49IDAgJiYgdG8gPj0gMCkgb25SZW9yZGVyKGZyb20sIHRvKTtcbiAgICAgICAgICB9XG4gICAgICAgICAgc2V0QWN0aXZlSWQobnVsbCk7XG4gICAgICAgIH19PlxuICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXRyYWNrLXdyYXBcIj48ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXRyYWNrLWxhYmVsXCI+PHNwYW4+PEdyaXBWZXJ0aWNhbCBzaXplPXsxNH0gLz7mkq3mlL7pobrluo88L3NwYW4+PHNwYW4+5LuO5bem5Yiw5Y+z6L6T5Ye6PC9zcGFuPjwvZGl2PlxuICAgICAgICAgIDxTb3J0YWJsZUNvbnRleHQgaXRlbXM9e3ZpZGVvcy5tYXAoKHZpZGVvKSA9PiB2aWRlby5pZCl9IHN0cmF0ZWd5PXtob3Jpem9udGFsTGlzdFNvcnRpbmdTdHJhdGVneX0+XG4gICAgICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXRyYWNrXCI+XG4gICAgICAgICAgICAgIHt2aWRlb3MubWFwKCh2aWRlbywgaW5kZXgpID0+IDxTb3J0YWJsZUNsaXAga2V5PXt2aWRlby5pZH0gdmlkZW89e3ZpZGVvfSBpbmRleD17aW5kZXh9IGNvdW50PXt2aWRlb3MubGVuZ3RofSBidXN5PXtidXN5fSBvbk1vdmU9e29uTW92ZX0gb25SZW1vdmU9e29uUmVtb3ZlfSAvPil9XG4gICAgICAgICAgICAgIHt2aWRlb3MubGVuZ3RoID09PSAwICYmIDxkaXYgY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtZW1wdHlcIj48R3JpcFZlcnRpY2FsIHNpemU9ezE3fSAvPuivt+mAieaLqeimgeWQiOW5tueahOinhumikeeJh+autTwvZGl2Pn1cbiAgICAgICAgICAgIDwvZGl2PlxuICAgICAgICAgIDwvU29ydGFibGVDb250ZXh0PlxuICAgICAgICA8L2Rpdj5cbiAgICAgICAge2NyZWF0ZVBvcnRhbCg8RHJhZ092ZXJsYXkgZHJvcEFuaW1hdGlvbj17eyBkdXJhdGlvbjogMjAwLCBlYXNpbmc6ICdjdWJpYy1iZXppZXIoLjIsLjgsLjIsMSknIH19PlxuICAgICAgICAgIHthY3RpdmVJbmRleCA+PSAwICYmIDxhcnRpY2xlIGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLWNhcmQgdmlkZW8tbWVyZ2UtZHJhZy1vdmVybGF5XCI+PENsaXBDb250ZW50IHZpZGVvPXt2aWRlb3NbYWN0aXZlSW5kZXhdfSBpbmRleD17YWN0aXZlSW5kZXh9IGNvdW50PXt2aWRlb3MubGVuZ3RofSBidXN5IG9uTW92ZT17b25Nb3ZlfSBvblJlbW92ZT17b25SZW1vdmV9IC8+PC9hcnRpY2xlPn1cbiAgICAgICAgPC9EcmFnT3ZlcmxheT4sIGRvY3VtZW50LmJvZHkpfVxuICAgICAgPC9EbmRDb250ZXh0PlxuICAgICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zZXR0aW5nc1wiPlxuICAgICAgICA8ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXNldHRpbmctY2FyZFwiPjxzcGFuIGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXNldHRpbmctbGFiZWxcIj7ovpPlh7rmoLzlvI88L3NwYW4+PHN0cm9uZz5NUDQ8L3N0cm9uZz48c3BhbiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zZXR0aW5nLW5vdGVcIj48Q2hlY2sgc2l6ZT17MTN9IC8+IOiHquWKqOWkhOeQhjwvc3Bhbj48L2Rpdj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zZXR0aW5nLWNhcmQgdmlkZW8tbWVyZ2Utc2V0dGluZy13aWRlXCI+PHNwYW4gY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2Utc2V0dGluZy1sYWJlbFwiPui+k+WHuuWQjeensDwvc3Bhbj48c3Ryb25nPuWQiOW5tuinhumikS5tcDQ8L3N0cm9uZz48L2Rpdj5cbiAgICAgICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zZXR0aW5nLWNhcmQgdmlkZW8tbWVyZ2Utc2V0dGluZy13aWRlXCI+PHNwYW4gY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2Utc2V0dGluZy1sYWJlbFwiPuS/neWtmOS9jee9rjwvc3Bhbj48c3Ryb25nPjxGb2xkZXJPcGVuIHNpemU9ezE0fSAvPiDlvZPliY3miYDpgInnm67lvZU8L3N0cm9uZz48L2Rpdj5cbiAgICAgIDwvZGl2PlxuICAgICAgPGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1wYW5lbC1mb290XCI+PGRpdiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zdW1tYXJ5XCI+PHNwYW4+PHNtYWxsPuaAu+aXtumVvzwvc21hbGw+PHN0cm9uZz57dG90YWxEdXJhdGlvbiA+IDAgPyBmb3JtYXREdXJhdGlvbih0b3RhbER1cmF0aW9uKSA6ICflvoXojrflj5YnfTwvc3Ryb25nPnt1bmtub3duRHVyYXRpb25Db3VudCA+IDAgJiYgdG90YWxEdXJhdGlvbiA+IDAgJiYgPGVtPumDqOWIhuaXtumVv+W+heiOt+WPljwvZW0+fTwvc3Bhbj48c3Bhbj48c21hbGw+6aKE6K6h5aSn5bCPPC9zbWFsbD48c3Ryb25nPntmb3JtYXRCeXRlcyh0b3RhbFNpemUpfTwvc3Ryb25nPjwvc3Bhbj48L2Rpdj48ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLWFjdGlvbnNcIj48YnV0dG9uIHR5cGU9XCJidXR0b25cIiBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zZWNvbmRhcnlcIiBvbkNsaWNrPXtvbkNhbmNlbH0gZGlzYWJsZWQ9e2J1c3l9PuWPlua2iDwvYnV0dG9uPjxidXR0b24gdHlwZT1cImJ1dHRvblwiIGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXByaW1hcnlcIiBvbkNsaWNrPXtvbk1lcmdlfSBkaXNhYmxlZD17YnVzeSB8fCB2aWRlb3MubGVuZ3RoIDwgMn0+e2J1c3kgPyBg5q2j5Zyo5ZCI5bm2ICR7TWF0aC5yb3VuZCgocHJvZ3Jlc3MgPz8gMCkgKiAxMDApfSVgIDogJ+W8gOWni+WQiOW5tid9eyFidXN5ICYmIDxBcnJvd1VwIHNpemU9ezE1fSBjbGFzc05hbWU9XCJ2aWRlby1tZXJnZS1zdGFydC1pY29uXCIgLz59PC9idXR0b24+PC9kaXY+PC9kaXY+XG4gICAgICB7YnVzeSAmJiA8ZGl2IGNsYXNzTmFtZT1cInZpZGVvLW1lcmdlLXByb2dyZXNzXCIgcm9sZT1cInByb2dyZXNzYmFyXCIgYXJpYS12YWx1ZW1pbj17MH0gYXJpYS12YWx1ZW1heD17MTAwfSBhcmlhLXZhbHVlbm93PXtNYXRoLnJvdW5kKChwcm9ncmVzcyA/PyAwKSAqIDEwMCl9PjxkaXYgY2xhc3NOYW1lPVwidmlkZW8tbWVyZ2UtcHJvZ3Jlc3MtZmlsbFwiIHN0eWxlPXt7IHdpZHRoOiBgJHtNYXRoLm1heCgyLCBNYXRoLnJvdW5kKChwcm9ncmVzcyA/PyAwKSAqIDEwMCkpfSVgIH19IC8+PC9kaXY+fVxuICAgIDwvZGl2PlxuICApO1xufVxuIl19

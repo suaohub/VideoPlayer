@@ -2,8 +2,10 @@ import {
   ArrowDown,
   ArrowDownUp,
   ArrowUp,
+  AlertCircle,
   BookOpen,
   ChevronDown,
+  CheckCircle2,
   Clapperboard,
   Clock3,
   Dices,
@@ -48,6 +50,9 @@ interface ToolbarProps {
   organizePendingCount: number;
   organizing: boolean;
   organizeSyncing: boolean;
+  mergeTaskState?: 'idle' | 'running' | 'success' | 'error' | 'canceled';
+  mergeProgress?: number | null;
+  onOpenMergeTask?: () => void;
   onImport: () => void;
   refreshing: boolean;
   sidebarOpen: boolean;
@@ -121,6 +126,9 @@ function Toolbar({
   organizePendingCount = 0,
   organizing = false,
   organizeSyncing = false,
+  mergeTaskState = 'idle',
+  mergeProgress = null,
+  onOpenMergeTask,
   onImport,
   refreshing,
   sidebarOpen,
@@ -294,6 +302,10 @@ function Toolbar({
               {!organizing && !organizeSyncing && <span className="organize-toolbar-count">{organizePendingCount.toLocaleString()}</span>}
             </button>
           </div>
+          {mergeTaskState !== 'idle' && <button type="button" className={`merge-toolbar-status is-${mergeTaskState}`} onClick={onOpenMergeTask} title="查看合并任务详情">
+            {mergeTaskState === 'running' ? <Loader2 {...ICON} className="spin" /> : mergeTaskState === 'success' ? <CheckCircle2 {...ICON} /> : <AlertCircle {...ICON} />}
+            <span>{mergeTaskState === 'running' ? `合并中 ${Math.round((mergeProgress ?? 0) * 100)}%` : mergeTaskState === 'success' ? '合并完成' : mergeTaskState === 'canceled' ? '已取消合并' : '合并失败'}</span>
+          </button>}
         </div>
       </div>
 

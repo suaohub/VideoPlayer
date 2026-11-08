@@ -20,6 +20,7 @@ import {
   Square,
   MonitorPlay,
   RefreshCw,
+  Combine,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { LibraryViewMode, MediaType, SortBy, SortDir } from '../types';
@@ -71,6 +72,9 @@ interface LibraryToolbarProps {
   batchActionAvailable: boolean;
   batchSelectionMode: boolean;
   onEnterBatchSelection: () => void;
+  mergeActionAvailable?: boolean;
+  mergeSelectionMode?: boolean;
+  onEnterMergeSelection?: () => void;
 }
 
 export function LibraryToolbar({
@@ -100,6 +104,9 @@ export function LibraryToolbar({
   batchActionAvailable,
   batchSelectionMode,
   onEnterBatchSelection,
+  mergeActionAvailable = false,
+  mergeSelectionMode = false,
+  onEnterMergeSelection,
 }: LibraryToolbarProps) {
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -193,6 +200,12 @@ export function LibraryToolbar({
         <div className="toolbar-divider" />
         <button className="library-batch-button" onClick={onEnterBatchSelection} title="批量整理当前列表中的媒体">
         <ListChecks size={15} strokeWidth={1.9} /><span>批量整理</span>
+        </button>
+      </>}
+      {mergeActionAvailable && !batchSelectionMode && !mergeSelectionMode && onEnterMergeSelection && <>
+        <div className="toolbar-divider" />
+        <button className="library-batch-button merge-toolbar-button" onClick={onEnterMergeSelection} title="选择视频合并">
+          <Combine size={15} strokeWidth={1.9} /><span>视频合并</span>
         </button>
       </>}
     </div>

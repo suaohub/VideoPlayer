@@ -1,5 +1,5 @@
 import { memo, useRef, useState, useEffect, useCallback, useLayoutEffect, useMemo } from 'react';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus } from 'lucide-react';
 import { OrganizeCategory, Video, LibraryViewMode } from '../types';
@@ -11,7 +11,7 @@ import { isAudioFile, isTextFile, isComicExt } from '../media';
 
 interface VideoGridProps {
   videos: Video[];
-  /** 仅在目录筛选改变时变化，用于触发内容切换动效。 */
+  /** 筛选条件改变时变化，用于触发内容切换动效。 */
   contentTransitionKey?: string;
   cardSize: number;
   onCardSizeChange: (n: number) => void;
@@ -24,7 +24,7 @@ interface VideoGridProps {
   regeneratingThumbnailIds: Set<number>;
   selectionMode?: boolean;
   selectedIds?: Set<number>;
-  onToggleSelect?: (videoId: number) => void;
+  onToggleSelect?: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
   onSelectionModeChange?: (active: boolean) => void;
   onSelectedIdsChange?: (selectedIds: Set<number>) => void;
   onMarkForDeletion?: (videoId: number) => void;
@@ -168,6 +168,7 @@ function Thumb({ video, height }: { video: Video; height: number }) {
 
 interface VideoCardProps {
   video: Video;
+  animationDelay: number;
   x: number;
   y: number;
   width: number;
@@ -182,7 +183,7 @@ interface VideoCardProps {
   cardRef: (el: HTMLDivElement | null) => void;
   selectionMode: boolean;
   isSelected: boolean;
-  onToggleSelect: (videoId: number) => void;
+  onToggleSelect: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
   organizeCategories: OrganizeCategory[];
   onCategoryTooltipEnter?: (video: Video, element: HTMLDivElement) => void;
   onCategoryTooltipLeave?: () => void;
@@ -192,7 +193,7 @@ interface VideoCardProps {
   pointerFocusSuppressedUntilRef?: React.MutableRefObject<number>;
 }
 
-function VideoCard({ video, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, isSelected, onToggleSelect, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
+function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, isSelected, onToggleSelect, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
   const [hover, setHover] = useState(false);
   const durLabel = formatDuration(video.duration);
   const comicItem = isComicExt(video.ext);
@@ -203,7 +204,7 @@ function VideoCard({ video, x, y, width, height, focused, animate, onFocus, onPl
     onFocus();
     event.currentTarget.focus({ preventScroll: true });
     if (selectionMode) {
-      onToggleSelect(video.id);
+      onToggleSelect(video.id, event);
     } else {
       onPlay(video);
     }
@@ -267,6 +268,7 @@ function VideoCard({ video, x, y, width, height, focused, animate, onFocus, onPl
           ? 'transform 0.14s cubic-bezier(0.22,0.61,0.36,1), width 0.14s ease-out, height 0.14s ease-out, box-shadow 0.15s ease'
           : 'box-shadow 0.15s ease',
         willChange: 'transform',
+        animationDelay: `${animationDelay}ms`,
       }}
     >
       <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -388,6 +390,7 @@ function VideoCard({ video, x, y, width, height, focused, animate, onFocus, onPl
 
 const VideoListRow = memo(function VideoListRow({
   layout,
+  animationDelay,
   focused,
   organizeCategories,
   selectionMode,
@@ -400,13 +403,14 @@ const VideoListRow = memo(function VideoListRow({
   cardRef,
 }: {
   layout: CardLayout;
+  animationDelay: number;
   focused: boolean;
   organizeCategories: OrganizeCategory[];
   selectionMode: boolean;
   selected: boolean;
   onPlay: (video: Video) => void;
   onToggleFavorite: (videoId: number) => void;
-  onToggleSelect: (videoId: number) => void;
+  onToggleSelect: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
   onFocus: (videoId: number) => void;
   canActivateKeyboard: () => boolean;
   cardRef: (videoId: number, el: HTMLDivElement | null) => void;
@@ -420,21 +424,21 @@ const VideoListRow = memo(function VideoListRow({
     <div
       ref={setRowRef}
       className={`video-list-row${focused ? ' is-focused' : ''}${selectionMode ? ' is-selection-mode' : ''}${selected ? ' is-selected' : ''}`}
-      style={{ position: 'absolute', left: 0, right: 0, top: layout.y, height: layout.height }}
+      style={{ position: 'absolute', left: 0, right: 0, top: layout.y, height: layout.height, animationDelay: `${animationDelay}ms` }}
       data-video-id={video.id}
       role="button"
       tabIndex={0}
       onFocus={(event) => {
         if (event.target === event.currentTarget) onFocus(video.id);
       }}
-      onClick={() => selectionMode ? onToggleSelect(video.id) : onPlay(video)}
+      onClick={(event) => selectionMode ? onToggleSelect(video.id, event) : onPlay(video)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           event.stopPropagation();
           if (event.repeat || !canActivateKeyboard()) return;
-          selectionMode ? onToggleSelect(video.id) : onPlay(video);
+          selectionMode ? onToggleSelect(video.id, event) : onPlay(video);
         }
       }}
     >
@@ -893,6 +897,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     return () => cancelAnimationFrame(t);
   }, []);
 
+
+
   // Ctrl+滚轮缩放
   useEffect(() => {
     const el = containerRef.current;
@@ -1236,9 +1242,9 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     };
   }, [move, startVerticalRepeat, stopVerticalRepeat, updateSelectionMode, updateSelectedIds, canActivateKeyboard]);
 
-  const handleToggleSelect = useCallback((videoId: number) => {
+  const handleToggleSelect = useCallback((videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => {
     if (externalOnToggleSelect) {
-      externalOnToggleSelect(videoId);
+      externalOnToggleSelect(videoId, event);
     } else {
       updateSelectedIds((prev) => {
         const next = new Set(prev);
@@ -1294,7 +1300,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       }}
       style={{ height: '100%', overflowY: 'auto', overflowX: 'hidden', padding: 16, overscrollBehaviorY: 'contain', WebkitOverflowScrolling: 'touch', scrollbarGutter: 'stable' }}
     >
-      <div key={contentTransitionKey} className={`video-grid-content${viewMode === 'list' ? ' video-grid-content-list' : ''}`}>
+      <div key={`${contentTransitionKey}-${viewMode}`} className={`video-grid-content${viewMode === 'list' ? ' video-grid-content-list' : ''}`}>
       {videos.length === 0 ? (
         <div className="video-grid-empty">
           <div className="empty-state-icon"><Film size={25} strokeWidth={1.7} /></div>
@@ -1307,6 +1313,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
             <VideoListRow
               key={layout.video.id}
               layout={layout}
+              animationDelay={Math.min(index, 18) * 16}
               focused={index === focusedIndex}
               organizeCategories={organizeCategories}
               selectionMode={selectionMode}
@@ -1357,6 +1364,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 }}
                 lastPointerPosRef={lastPointerPos}
                 pointerFocusSuppressedUntilRef={pointerFocusSuppressedUntilRef}
+                animationDelay={Math.min(i, 18) * 16}
               />
             );
           })}
