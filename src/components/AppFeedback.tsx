@@ -10,6 +10,7 @@ export interface AppDialogState {
   tone?: FeedbackTone;
   confirmLabel?: string;
   cancelLabel?: string;
+  explicitChoice?: boolean;
   resolve: (confirmed: boolean) => void;
 }
 
@@ -55,22 +56,27 @@ export function AppDialog({ dialog }: { dialog: AppDialogState | null }) {
 
   return (
     <div className="app-dialog-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) dialog.resolve(false);
+      if (!dialog.explicitChoice && event.target === event.currentTarget) dialog.resolve(false);
     }}>
       <section
         className={`app-dialog app-dialog-${dialog.tone ?? 'info'}`}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="app-dialog-title"
+        tabIndex={-1}
+        ref={element => { if (element && dialog.explicitChoice) element.focus(); }}
+        onKeyDownCapture={event => {
+          if (dialog.explicitChoice && (event.key === 'Enter' || event.key === 'Escape')) { event.preventDefault(); event.stopPropagation(); }
+        }}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="app-dialog-icon"><Icon size={21} strokeWidth={1.9} /></div>
         <div className="app-dialog-content">
           <div className="app-dialog-title-row">
             <h2 id="app-dialog-title">{dialog.title}</h2>
-            <button type="button" className="app-dialog-close" aria-label="关闭" onClick={() => dialog.resolve(false)}>
+            {!dialog.explicitChoice && <button type="button" className="app-dialog-close" aria-label="关闭" onClick={() => dialog.resolve(false)}>
               <X size={16} />
-            </button>
+            </button>}
           </div>
           <p className="app-dialog-message">{dialog.message}</p>
           <div className="app-dialog-actions">
@@ -79,7 +85,7 @@ export function AppDialog({ dialog }: { dialog: AppDialogState | null }) {
                 {dialog.cancelLabel ?? '取消'}
               </button>
             )}
-            <button type="button" autoFocus className={`app-dialog-button app-dialog-button-primary${dialog.tone === 'danger' ? ' is-danger' : ''}`} onClick={() => dialog.resolve(true)}>
+            <button type="button" autoFocus={!dialog.explicitChoice} className={`app-dialog-button app-dialog-button-primary${dialog.tone === 'danger' ? ' is-danger' : ''}`} onClick={() => dialog.resolve(true)}>
               {dialog.confirmLabel ?? '确定'}
             </button>
           </div>
@@ -143,6 +149,7 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
     if (!dialog && !choice) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (dialog?.explicitChoice) return;
       if (dialog) dialog.resolve(false);
       else choice?.resolve(null);
     };

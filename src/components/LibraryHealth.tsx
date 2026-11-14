@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api';
 import {
   Activity,
   AlertTriangle,
@@ -13,7 +15,7 @@ import {
   Tags,
   Trash2,
 } from 'lucide-react';
-import { MediaLibraryHealth } from '../types';
+import { MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
 import './LibraryHealth.css';
 
 interface LibraryHealthProps {
@@ -21,9 +23,15 @@ interface LibraryHealthProps {
   error: string | null;
   loading: boolean;
   generatingThumbnails: boolean;
+  changingThumbnailSpeed: boolean;
+  thumbnailProgress: ThumbnailProgress | null;
+  generatingMetadata: boolean;
+  metadataProgress: MetadataGenerationProgress | null;
+  onGenerateMetadata: () => void;
   onRefresh: () => void;
   onGenerateThumbnails: () => void;
   onGenerateThumbnailsBoost: () => void;
+  onSetThumbnailBoost: (boost: boolean) => void;
   onOpenRecycleBin: () => void;
   onOpenOrganizePreview: () => void;
 }
@@ -59,7 +67,7 @@ function MetricCard({ label, value, note, icon, tone = 'neutral' }: {
   );
 }
 
-function IssueCard({ icon, title, description, count, action, onAction, secondaryAction, onSecondaryAction, tone = 'warning' }: {
+function IssueCard({ icon, title, description, count, action, onAction, secondaryAction, onSecondaryAction, secondaryActionDisabled = false, tone = 'warning' }: {
   icon: React.ReactNode;
   title: string;
   description: string;
@@ -68,6 +76,7 @@ function IssueCard({ icon, title, description, count, action, onAction, secondar
   onAction?: () => void;
   secondaryAction?: string;
   onSecondaryAction?: () => void;
+  secondaryActionDisabled?: boolean;
   tone?: 'warning' | 'danger' | 'neutral';
 }) {
   return (
@@ -76,7 +85,7 @@ function IssueCard({ icon, title, description, count, action, onAction, secondar
       <div className="health-issue-copy"><strong>{title}</strong><span>{description}</span></div>
       <div className="health-issue-value">{count}</div>
       {action && onAction && <button type="button" className="health-issue-action" onClick={onAction}>{action}<ChevronRight size={14} /></button>}
-      {secondaryAction && onSecondaryAction && <button type="button" className="health-issue-action health-issue-action-boost" onClick={onSecondaryAction}>{secondaryAction}<ChevronRight size={14} /></button>}
+      {secondaryAction && onSecondaryAction && <button type="button" className="health-issue-action health-issue-action-boost" disabled={secondaryActionDisabled} onClick={onSecondaryAction}>{secondaryAction}<ChevronRight size={14} /></button>}
     </div>
   );
 }
@@ -86,19 +95,43 @@ export function LibraryHealth({
   error,
   loading,
   generatingThumbnails,
+  changingThumbnailSpeed,
+  thumbnailProgress,
+  generatingMetadata,
+  metadataProgress,
+  onGenerateMetadata,
   onRefresh,
   onGenerateThumbnails,
   onGenerateThumbnailsBoost,
+  onSetThumbnailBoost,
   onOpenRecycleBin,
   onOpenOrganizePreview,
 }: LibraryHealthProps) {
   const hasResult = health != null && !error;
+  const [showFailures, setShowFailures] = useState(false);
+  const [failures, setFailures] = useState<Array<{ time: number; path: string; reason: string; detail: string }>>([]);
+  const [failureError, setFailureError] = useState('');
+  useEffect(() => {
+    if (!showFailures) return;
+    let disposed = false;
+    const refresh = async () => {
+      try {
+        const rows = await api.getThumbnailFailures();
+        if (!disposed) { setFailures(rows); setFailureError(''); }
+      } catch (error) { if (!disposed) setFailureError(String(error)); }
+    };
+    void refresh();
+    const timer = setInterval(() => { void refresh(); }, 2000);
+    return () => { disposed = true; clearInterval(timer); };
+  }, [showFailures]);
   const missing = health?.missingFiles ?? 0;
   const offline = health?.unmountedDrives.length ?? 0;
   const structureIssues = (health?.orphanVideoRecords ?? 0) + (health?.emptyFolders ?? 0);
   const issueCount = missing + (health?.missingThumbnails ?? 0) + (health?.markedForDeletion ?? 0) + (health?.organizePending ?? 0) + structureIssues + offline;
   const healthy = hasResult && !loading && issueCount === 0;
   const pendingValue = (value: number | undefined) => hasResult ? (value ?? 0).toLocaleString() : loading ? '…' : '—';
+  const processedMetadata = metadataProgress ? metadataProgress.completed + metadataProgress.failed : 0;
+  const metadataPercent = metadataProgress && metadataProgress.total > 0 ? Math.round(processedMetadata / metadataProgress.total * 100) : metadataProgress?.done ? 100 : 0;
 
   return (
     <div className="health-page">
@@ -136,8 +169,18 @@ export function LibraryHealth({
       <section className="health-section">
         <div className="health-section-heading"><div><span className="health-section-kicker">ACTION ITEMS</span><h2>需要留意</h2></div><span className="health-section-note">共 {hasResult ? issueCount.toLocaleString() : '—'} 项</span></div>
         <div className="health-issue-list">
+          <IssueCard icon={<Database size={17} />} title="视频编码信息" description={generatingMetadata ? (metadataProgress?.paused ? '播放期间暂停，退出播放后继续。' : '正在并行获取视频编码信息，同时补齐时长与分辨率。') : '仅在此手动生成编码、位深和音轨信息，不再空闲时自动扫描。'} count={metadataProgress ? `${processedMetadata.toLocaleString()} / ${metadataProgress.total.toLocaleString()}` : generatingMetadata ? '准备中…' : '手动生成'} action={generatingMetadata ? undefined : '生成视频编码信息'} onAction={generatingMetadata ? undefined : onGenerateMetadata} tone="neutral" />
+          {metadataProgress && <div className="health-metadata-progress" role="status">
+            <div className="health-metadata-progress-summary"><strong>{metadataProgress.error ? '获取失败' : metadataProgress.done && metadataProgress.total === 0 ? '没有需要补充编码信息的视频' : metadataProgress.done ? '处理完成' : metadataProgress.paused ? '已暂停，等待播放结束' : '编码信息获取中'} · {metadataPercent}%</strong><span>成功 {metadataProgress.completed.toLocaleString()} · 失败 {metadataProgress.failed.toLocaleString()} · 正在处理 {metadataProgress.active}</span></div>
+            <progress aria-label="视频编码信息获取进度" max={metadataProgress.total || 1} value={metadataProgress.total === 0 && metadataProgress.done ? 1 : processedMetadata} />
+          </div>}
           <IssueCard icon={<AlertTriangle size={17} />} title="文件无法访问" description={offline > 0 ? '包含离线盘符；连接后重新检查。' : '数据库中有记录，但当前路径不可访问。'} count={pendingValue(missing) === '0' ? '0 个' : pendingValue(missing) + ' 个'} action={missing > 0 ? '连接后重检' : undefined} onAction={missing > 0 ? onRefresh : undefined} tone={missing > 0 ? 'danger' : 'neutral'} />
-          <IssueCard icon={<ImageOff size={17} />} title="缺少预览缩略图" description="不影响播放，可以后台重新生成预览。" count={`${pendingValue(health?.missingThumbnails)} 个`} action={health?.missingThumbnails ? (generatingThumbnails ? '生成中…' : '生成预览') : undefined} onAction={health?.missingThumbnails && !generatingThumbnails ? onGenerateThumbnails : undefined} secondaryAction={health?.missingThumbnails && !generatingThumbnails ? '全速生成' : undefined} onSecondaryAction={health?.missingThumbnails && !generatingThumbnails ? onGenerateThumbnailsBoost : undefined} tone={health?.missingThumbnails ? 'warning' : 'neutral'} />
+          <IssueCard icon={<ImageOff size={17} />} title="缺少预览缩略图" description="单个视频最多处理 30 秒，超时移出本轮队列并记录失败。" count={`${pendingValue(health?.missingThumbnails)} 个`} action={health?.missingThumbnails && !generatingThumbnails ? '生成预览' : undefined} onAction={health?.missingThumbnails && !generatingThumbnails ? onGenerateThumbnails : undefined} secondaryAction={generatingThumbnails ? (changingThumbnailSpeed ? '切换中…' : thumbnailProgress?.boosted ? '恢复普通速度' : '切换全速') : health?.missingThumbnails ? '全速生成' : undefined} onSecondaryAction={generatingThumbnails ? () => onSetThumbnailBoost(!thumbnailProgress?.boosted) : health?.missingThumbnails ? onGenerateThumbnailsBoost : undefined} secondaryActionDisabled={changingThumbnailSpeed} tone={health?.missingThumbnails ? 'warning' : 'neutral'} />
+          {thumbnailProgress && thumbnailProgress.total > 0 && <div className="health-metadata-progress" role="status">
+            <div className="health-metadata-progress-summary"><strong>缩略图{thumbnailProgress.finished ? '处理结束' : thumbnailProgress.paused ? '已暂停' : thumbnailProgress.active > 0 ? '生成中' : '排队中'}{!thumbnailProgress.finished ? ` · ${thumbnailProgress.boosted ? '全速' : '普通速度'}` : ''} · {Math.round(thumbnailProgress.done / thumbnailProgress.total * 100)}%</strong><span>已处理 {thumbnailProgress.done.toLocaleString()} / {thumbnailProgress.total.toLocaleString()} · 成功 {thumbnailProgress.completed} · 失败 {thumbnailProgress.failed}{thumbnailProgress.skipped > 0 ? ` · 跳过 ${thumbnailProgress.skipped}` : ''} · 正在处理 {thumbnailProgress.active} · 排队 {thumbnailProgress.pending}</span></div>
+            <progress aria-label="缩略图生成进度" max={thumbnailProgress.total} value={Math.min(thumbnailProgress.done, thumbnailProgress.total)} />
+            {thumbnailProgress.failed > 0 && <div className="health-task-warning" role="status"><span>{thumbnailProgress.finished ? '本轮部分生成失败' : '本轮已有生成失败'}：{thumbnailProgress.failed} 个。可查看文件路径、超时或解码原因，处理后重新生成。</span><button type="button" onClick={() => { setShowFailures(true); document.getElementById('health-thumbnail-failures')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>查看失败日志<ChevronRight size={14} /></button></div>}
+          </div>}
           <IssueCard icon={<Tags size={17} />} title="待整理分类" description="已经标记分类，等待执行整理操作。" count={`${pendingValue(health?.organizePending)} 个`} action={health?.organizePending ? '打开整理预览' : undefined} onAction={health?.organizePending ? onOpenOrganizePreview : undefined} tone={health?.organizePending ? 'warning' : 'neutral'} />
           <IssueCard icon={<Trash2 size={17} />} title="回收站" description="可恢复已标记删除的文件，也可永久删除。" count={`${pendingValue(health?.markedForDeletion)} 个`} action={health?.markedForDeletion ? '打开回收站' : undefined} onAction={health?.markedForDeletion ? onOpenRecycleBin : undefined} tone={health?.markedForDeletion ? 'warning' : 'neutral'} />
           <IssueCard icon={<Sparkles size={17} />} title="目录结构" description="孤立记录或空目录建议刷新媒体库后再处理。" count={`${hasResult ? structureIssues : '—'} 项`} action={structureIssues > 0 ? '重新检查' : undefined} onAction={structureIssues > 0 ? onRefresh : undefined} tone={structureIssues > 0 ? 'warning' : 'neutral'} />
@@ -158,6 +201,15 @@ export function LibraryHealth({
         {health && (health.orphanVideoRecords > 0 || health.emptyFolders > 0) && <div className="health-secondary-note"><Sparkles size={14} />发现 {health.orphanVideoRecords + health.emptyFolders} 条目录结构待清理，建议先刷新媒体库后再处理。</div>}
       </section>
 
+      <section className="health-section" id="health-thumbnail-failures">
+        <div className="health-section-heading"><div><h2>缩略图失败日志</h2><span className="health-section-note">保留最近 200 条，展开后每 2 秒刷新；成功重试后仍保留历史记录。</span></div><button type="button" className="health-refresh-button" onClick={() => setShowFailures(value => !value)}>{showFailures ? '收起日志' : '查看失败日志'}</button></div>
+        {showFailures && <div className="health-failure-list">
+          {failureError ? <p role="alert">读取失败：{failureError}</p> : failures.length === 0 ? <p>尚无失败记录。请重新尝试生成缩略图；旧版本没有保存的错误无法追溯。</p> : failures.map((failure, index) => <details key={`${failure.time}-${index}`} className="health-failure-entry">
+            <summary><time>{new Date(failure.time).toLocaleString('zh-CN')}</time><strong>{failure.path}</strong><span>{failure.reason}</span></summary>
+            <pre>{failure.detail}</pre>
+          </details>)}
+        </div>}
+      </section>
       <div className="health-footer-note"><FolderOpen size={14} /><span>健康检查不会修改文件；“刷新媒体库”才会同步磁盘变化。</span></div>
     </div>
   );

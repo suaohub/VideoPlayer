@@ -42,7 +42,7 @@ export interface FolderRecord {
 let db: Database.Database;
 
 // 初始化数据库
-export function initDatabase() {
+export function initDatabase(): Database.Database {
   const dbPath = join(app.getPath('userData'), 'videoplayer.db');
   console.log('[db] Database path:', dbPath);
 
@@ -236,7 +236,7 @@ export function initDatabase() {
   return db;
 }
 
-export function getDb() {
+export function getDb(): Database.Database {
   if (!db) throw new Error('Database not initialized');
   return db;
 }

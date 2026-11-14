@@ -194,9 +194,28 @@ export const api = {
     }
     return window.electronAPI.getLibraryHealth();
   },
-  async generateThumbnails(boost = false): Promise<{ success: boolean }> {
-    if (USE_MOCK) return { success: true };
-    return window.electronAPI.generateThumbnails(boost);
+  async generateThumbnails(boost = false): Promise<{ success: boolean; progress: import('./types').ThumbnailProgress }> {
+    if (USE_MOCK) return { success: true, progress: await this.getThumbnailProgress() };
+    return window.electronAPI.generateThumbnails(Boolean(boost));
+  },
+  async setThumbnailGenerationBoost(boost: boolean): Promise<{ success: boolean; progress: import('./types').ThumbnailProgress }> {
+    if (USE_MOCK) return { success: true, progress: { ...await this.getThumbnailProgress(), boosted: Boolean(boost) } };
+    return window.electronAPI.setThumbnailGenerationBoost(Boolean(boost));
+  },
+  async getThumbnailProgress(): Promise<import('./types').ThumbnailProgress> {
+    if (USE_MOCK) return { batchId: 0, done: 0, completed: 0, failed: 0, skipped: 0, total: 0, active: 0, pending: 0, paused: false, boosted: false, finished: false };
+    return window.electronAPI.getThumbnailProgress();
+  },
+  async waitForPlaybackIdle(): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI.waitForPlaybackIdle();
+  },
+  async getThumbnailFailures(): Promise<Array<{ time: number; path: string; reason: string; detail: string }>> {
+    if (USE_MOCK) return [];
+    return window.electronAPI.getThumbnailFailures();
+  },
+  async generateMetadataFullSpeed(): Promise<{ total: number }> {
+    if (USE_MOCK) return { total: 0 };
+    return window.electronAPI.generateMetadataFullSpeed();
   },
   async regenerateThumbnail(videoId: number): Promise<{ success: boolean; error?: string; timestamp?: number; thumbnail_path?: string }> {
     if (USE_MOCK) return { success: true };
@@ -487,8 +506,9 @@ export const api = {
     if (!USE_MOCK && window.electronAPI) return window.electronAPI.onMediaMetadataReady(cb);
     return () => undefined;
   },
-  setMediaMetadataForegroundActivity(isActive: boolean) {
-    window.electronAPI?.setMediaMetadataForegroundActivity?.(isActive);
+  onMetadataGenerationProgress(cb: (data: import('./types').MetadataGenerationProgress) => void) {
+    if (!USE_MOCK && window.electronAPI) return window.electronAPI.onMetadataGenerationProgress(cb);
+    return () => undefined;
   },
   onOperationProgress(cb: (data: import('./types').OperationProgress) => void) {
     if (!USE_MOCK && window.electronAPI) return window.electronAPI.onOperationProgress(cb);

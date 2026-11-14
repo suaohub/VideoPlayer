@@ -1,8 +1,9 @@
 import { spawn } from 'child_process';
 import { setPriority, constants as osConstants } from 'os';
-import { resolveBinary } from './thumbnail';
+import { resolveBinary } from './mediaTools';
 
 export interface MediaMetadata {
+  duration: number | null;
   width: number | null;
   height: number | null;
   aspect_ratio: number | null;
@@ -28,6 +29,7 @@ interface ProbeStream {
 
 function emptyMetadata(): MediaMetadata {
   return {
+    duration: null,
     width: null,
     height: null,
     aspect_ratio: null,
@@ -59,7 +61,7 @@ function readBitDepth(stream: ProbeStream): number | null {
 
 function parseProbeOutput(stdout: string): MediaMetadata | null {
   try {
-    const data = JSON.parse(stdout) as { streams?: ProbeStream[] };
+    const data = JSON.parse(stdout) as { streams?: ProbeStream[]; format?: { duration?: string | number } };
     const streams = Array.isArray(data.streams) ? data.streams : [];
     const videoCandidates = streams
       .map((stream, index) => ({ stream, index }))
@@ -75,6 +77,7 @@ function parseProbeOutput(stdout: string): MediaMetadata | null {
     const width = positiveNumber(video?.width);
     const height = positiveNumber(video?.height);
     return {
+      duration: positiveNumber(data.format?.duration),
       width,
       height,
       aspect_ratio: width && height ? width / height : null,
@@ -89,17 +92,29 @@ function parseProbeOutput(stdout: string): MediaMetadata | null {
   }
 }
 
-function runProbe(videoPath: string, signal?: AbortSignal): Promise<{ code: number | null; stdout: string; aborted: boolean }> {
+interface ProbeOptions { basicOnly?: boolean; timeoutMs?: number; }
+
+function runProbe(videoPath: string, signal: AbortSignal | undefined, options: ProbeOptions): Promise<{ code: number | null; stdout: string; aborted: boolean }> {
   return new Promise((resolve) => {
     let stdout = '';
     let failed = false;
     let timedOut = false;
+    let settled = false;
+    let timeout: ReturnType<typeof setTimeout>;
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', onAbort);
+      resolve({ code: failed || timedOut ? null : code, stdout, aborted: Boolean(signal?.aborted) });
+    };
     const child = spawn(resolveBinary('ffprobe'), [
       '-v', 'error',
-      '-probesize', '524288',
-      '-analyzeduration', '500000',
+      ...(options.basicOnly ? [] : ['-probesize', '524288', '-analyzeduration', '500000']),
       '-threads', '1',
-      '-show_entries', 'stream=codec_type,codec_name,width,height,pix_fmt,bits_per_raw_sample,channels,channel_layout:stream_disposition=attached_pic,default',
+      '-show_entries', options.basicOnly
+        ? 'stream=codec_type,width,height:stream_disposition=attached_pic,default:format=duration'
+        : 'stream=codec_type,codec_name,width,height,pix_fmt,bits_per_raw_sample,channels,channel_layout:stream_disposition=attached_pic,default:format=duration',
       '-of', 'json',
       videoPath,
     ], { windowsHide: true });
@@ -108,26 +123,25 @@ function runProbe(videoPath: string, signal?: AbortSignal): Promise<{ code: numb
     }
     child.stdout?.on('data', (data) => {
       if (stdout.length < 256 * 1024) stdout += data.toString();
-      else { failed = true; child.kill(); }
+      else { failed = true; child.kill(); finish(null); }
     });
     child.stderr?.resume();
-    child.on('error', () => { failed = true; });
-    // 等 close 才允许队列启动下一个文件，取消时也不短暂出现两个 ffprobe。
-    const onAbort = () => { child.kill(); };
+    child.on('error', () => { failed = true; finish(null); });
+    // Abort/timeout settles immediately after requesting termination so one bad file cannot block the queue.
+    const onAbort = () => { child.kill(); finish(null); };
     if (signal?.aborted) onAbort();
     else signal?.addEventListener('abort', onAbort, { once: true });
-    const timeout = setTimeout(() => { timedOut = true; child.kill(); }, 6000);
+    timeout = setTimeout(() => { timedOut = true; child.kill(); finish(null); }, options.timeoutMs ?? 6000);
+    if (settled) clearTimeout(timeout);
     child.on('close', (code) => {
-      clearTimeout(timeout);
-      signal?.removeEventListener('abort', onAbort);
-      resolve({ code: failed || timedOut ? null : code, stdout, aborted: Boolean(signal?.aborted) });
+      finish(code);
     });
   });
 }
 
-export async function probeMediaMetadata(videoPath: string, signal?: AbortSignal): Promise<MediaMetadata | null> {
+export async function probeMediaMetadata(videoPath: string, signal?: AbortSignal, options: ProbeOptions = {}): Promise<MediaMetadata | null> {
   if (signal?.aborted) return null;
-  const result = await runProbe(videoPath, signal);
+  const result = await runProbe(videoPath, signal, options);
   if (result.aborted || result.code !== 0 || !result.stdout) return null;
   return parseProbeOutput(result.stdout);
 }

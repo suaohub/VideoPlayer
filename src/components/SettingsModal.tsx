@@ -1,14 +1,16 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  Settings, X, FolderPlus, Loader2, Trash2, Image as ImageIcon, FolderKanban, Plus, FolderOpen, EyeOff, Eye, SlidersHorizontal, RefreshCw, Sun, Moon, GripVertical, Film, type LucideIcon,
+  Settings, X, Search, FolderPlus, Loader2, Trash2, Image as ImageIcon, FolderKanban, Plus, FolderOpen, EyeOff, SlidersHorizontal, RefreshCw, GripVertical, Film, Zap, Info, type LucideIcon,
 } from 'lucide-react';
 import { Folder, ImportProgress, OrganizeCategory, Theme } from '../types';
 import { api } from '../api';
 import './SettingsModal.css';
 import { useAppFeedback } from './AppFeedback';
 import type { TransparencyAreas } from '../App';
+import { AppearanceSettingsPanel, HiddenFoldersSettingsPanel, LibrarySettingsPanel } from './SettingsPanels';
+import './SettingsPanels.css';
 
-interface SettingsModalProps {
+export interface SettingsModalProps {
   onClose: () => void;
   // 媒体库
   onImport: () => void;
@@ -19,7 +21,8 @@ interface SettingsModalProps {
   onRefreshLibrary: () => void;
   refreshing: boolean;
   hiddenFolders: Folder[];
-  onRestoreHiddenFolder: (folder: Folder) => void;
+  onRestoreHiddenFolder: (folder: Folder) => void | Promise<void>;
+  onHideFolder: (folder: Folder) => void | Promise<void>;
   // 外观
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
@@ -57,35 +60,72 @@ const SETTINGS_TAB_ICONS: Record<SettingsSection, LucideIcon> = {
 };
 
 function organizeFolderName(outputPath: string | null): string {
-  if (!outputPath) return 'MediaNest整理';
+  if (!outputPath) return '整理';
   const normalized = outputPath.replace(/\//g, '\\').replace(/[\\]+$/, '');
   const segments = normalized.split('\\').filter(Boolean);
   const name = segments[segments.length - 1] ?? '';
-  return /^[A-Za-z]:$/.test(name) ? 'MediaNest整理' : name || 'MediaNest整理';
+  return /^[A-Za-z]:$/.test(name) ? '整理' : name || '整理';
+}
+
+function matchesCategorySearch(name: string, terms: string[]): boolean {
+  const normalized = name.normalize('NFKC').toLowerCase();
+  return terms.every(term => {
+    let position = 0;
+    for (const character of term) {
+      const index = normalized.indexOf(character, position);
+      if (index < 0) return false;
+      position = index + character.length;
+    }
+    return true;
+  });
 }
 
 export function SettingsModal(props: SettingsModalProps) {
-  const { confirm: confirmDialog } = useAppFeedback();
+  const { confirm: confirmDialog, notify } = useAppFeedback();
   const {
-    onClose, onImport, importing, importProgress, thumbnailBusy, onClearCache, onRefreshLibrary, refreshing,
-    hiddenFolders, onRestoreHiddenFolder,
-    theme, onThemeChange,
-    backgroundImagePath, backgroundOpacity, onSelectBackground, onClearBackground,
-    onBackgroundOpacityChange,
-    settingsBackdropBlur, onSettingsBackdropBlurChange,
-    transparencyAreas, onTransparencyAreasChange,
+    onClose, importing, thumbnailBusy, refreshing, hiddenFolders, settingsBackdropBlur,
     organizeCategories,
     onCreateOrganizeCategory, onDeleteOrganizeCategory, onToggleOrganizeCategory,
     onReorderOrganizeCategories,
     organizeOutputPath, onSelectOrganizeOutputFolder, onClearOrganizeOutputFolder,
-    onOrganizeFolder, organizing, categoryTooltipEnabled, onCategoryTooltipEnabledChange,
+    onOrganizeFolder, organizing,
   } = props;
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [categorySearch, setCategorySearch] = useState('');
+  const categorySearchRef = useRef<HTMLInputElement>(null);
   const [activeSection, setActiveSection] = useState<SettingsSection>('library');
   const [tabOrder, setTabOrder] = useState<SettingsSection[]>(DEFAULT_SETTINGS_TAB_ORDER);
   const [draggingTab, setDraggingTab] = useState<SettingsSection | null>(null);
   const [draggingCategoryId, setDraggingCategoryId] = useState<number | null>(null);
   const [dropCategoryId, setDropCategoryId] = useState<number | null>(null);
+  const [settingsFolders, setSettingsFolders] = useState<Folder[]>([]);
+  const [settingsFoldersLoading, setSettingsFoldersLoading] = useState(true);
+  const [settingsFoldersError, setSettingsFoldersError] = useState<string | null>(null);
+  const categorySearchTerms = categorySearch.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const visibleCategories = categorySearchTerms.length
+    ? organizeCategories.filter(category => matchesCategorySearch(category.name, categorySearchTerms))
+    : organizeCategories;
+
+  useEffect(() => {
+    let disposed = false;
+    setSettingsFoldersLoading(true);
+    setSettingsFoldersError(null);
+    void api.getFolderTree().then(folders => {
+      if (!disposed) setSettingsFolders(folders);
+    }).catch(() => {
+      if (!disposed) setSettingsFoldersError('暂时无法读取媒体来源，请关闭设置后重试。');
+    }).finally(() => {
+      if (!disposed) setSettingsFoldersLoading(false);
+    });
+    return () => { disposed = true; };
+  }, [importing, refreshing, hiddenFolders]);
+
+  const openSourceFolder = async (folder: Folder) => {
+    try {
+      const result = await api.openFolderDirectory(folder.path);
+      if (!result.success) notify(result.missing ? '目录暂不可用，请检查磁盘是否连接。' : result.error ?? '无法打开目录。', 'warning');
+    } catch { notify('无法打开目录，请稍后重试。', 'warning'); }
+  };
 
   useEffect(() => {
     void api.getSetting('settingsTabOrder').then((saved) => {
@@ -156,7 +196,7 @@ export function SettingsModal(props: SettingsModalProps) {
       role="presentation"
     >
       <aside
-        className="settings-drawer"
+        className="settings-drawer settings-window"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
@@ -178,12 +218,14 @@ export function SettingsModal(props: SettingsModalProps) {
 
         <div className="settings-layout">
           <nav className="settings-nav" aria-label="设置分类">
+            <div className="settings-module-label">模块分类</div>
             {tabOrder.map((section) => (
               <button
                 key={section}
                 type="button"
                 draggable
                 className={`settings-nav-item${activeSection === section ? ' is-active' : ''}${draggingTab === section ? ' is-dragging' : ''}`}
+                aria-current={activeSection === section ? 'page' : undefined}
                 onClick={() => selectSection(section)}
                 onDragStart={(event) => {
                   setDraggingTab(section);
@@ -201,136 +243,33 @@ export function SettingsModal(props: SettingsModalProps) {
               >
                 {(() => { const TabIcon = SETTINGS_TAB_ICONS[section]; return <TabIcon size={17} strokeWidth={1.8} />; })()}
                 <span>{SETTINGS_TAB_LABELS[section]}</span>
+                {section === 'organize' && <b className="settings-module-count">{organizeCategories.length}</b>}
               </button>
             ))}
-            <div className="settings-nav-footer"><SlidersHorizontal {...ICON} /> 偏好设置会自动保存</div>
+            <div className="settings-nav-footer"><SlidersHorizontal {...ICON} /> 拖动调整导航顺序</div>
           </nav>
 
           <div className={`settings-content settings-content-${activeSection}`}>
 
-        {/* 隐藏目录 */}
-        <div className="settings-section settings-panel-hidden">
-          <div className="settings-section-heading">
-            <div className="settings-section-icon"><EyeOff size={16} /></div>
-            <div>
-              <div className="settings-section-title">隐藏目录</div>
-              <div className="settings-section-description">从日常浏览中收起，不删除任何媒体文件。</div>
-            </div>
-          </div>
-          <div className="settings-callout">
-            <EyeOff size={14} />
-            <span>隐藏目录不会出现在目录树、文件列表和统计中，导入记录、收藏、分类及缩略图都会保留。</span>
-          </div>
-          {hiddenFolders.length === 0 ? (
-            <div className="settings-hint">暂无隐藏目录。可在左侧目录上右键，选择“隐藏目录及子目录”。</div>
-          ) : (
-            <div className="settings-hidden-folder-list">
-              {hiddenFolders.map((folder) => (
-                <div className="settings-hidden-folder-item" key={folder.id}>
-                  <EyeOff {...ICON} />
-                  <div className="settings-hidden-folder-info">
-                    <span className="settings-hidden-folder-name">{folder.name}</span>
-                    <span className="settings-hidden-folder-path" title={folder.path}>{folder.path}</span>
-                  </div>
-                  <button
-                    className="settings-mini-btn"
-                    onClick={() => onRestoreHiddenFolder(folder)}
-                    title="恢复显示目录"
-                  >
-                    <Eye size={14} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <HiddenFoldersSettingsPanel {...props} folders={settingsFolders} foldersLoading={settingsFoldersLoading} />
 
-        {/* 媒体库 */}
-        <div className="settings-section settings-panel-library">
-          <div className="settings-section-heading">
-            <div className="settings-section-icon"><FolderPlus size={16} /></div>
-            <div>
-              <div className="settings-section-title">媒体库</div>
-              <div className="settings-section-description">导入来源、索引和本地缓存。</div>
-            </div>
-          </div>
-          <div className="settings-action-group">
-            <div className="settings-action-card">
-              <div className="settings-action-copy">
-                <strong>添加媒体来源</strong>
-                <span>支持视频、音频、小说和漫画图片文件夹</span>
-              </div>
-              <button
-                className="settings-btn settings-btn-primary"
-                onClick={onImport}
-                disabled={importing}
-              >
-                {importing
-                  ? <><Loader2 {...ICON} className="spin" /> 导入中...</>
-                  : <><FolderPlus {...ICON} /> 导入文件夹</>}
-              </button>
-            </div>
-            {importing && importProgress && (
-              <div className="settings-action-progress">
-                <div className="settings-hint">
-                  扫描中: {importProgress.current} / {importProgress.total} — {importProgress.file}
-                </div>
-                <div className="settings-progress-track">
-                  <div
-                    className="settings-progress-fill"
-                    style={{ width: `${(importProgress.current / importProgress.total) * 100}%` }}
-                  />
-                </div>
-              </div>
-            )}
-            <div className="settings-action-card settings-action-card-danger">
-              <div className="settings-action-copy">
-                <strong>清理媒体库缓存</strong>
-                <span>删除索引、目录、标签和缩略图，源文件不会受影响</span>
-              </div>
-              <button className="settings-btn settings-btn-danger" onClick={onClearCache}>
-                <Trash2 {...ICON} /> 清除缓存
-              </button>
-            </div>
-            <div className="settings-action-card">
-              <div className="settings-action-copy">
-                <strong>检查失效媒体</strong>
-                <span>扫描磁盘并清理已被其他程序删除的媒体记录</span>
-              </div>
-              <button className="settings-btn" onClick={onRefreshLibrary} disabled={refreshing || importing}>
-                <RefreshCw {...ICON} className={refreshing ? 'spin' : undefined} /> {refreshing ? '检查中…' : '开始检查'}
-              </button>
-            </div>
-            <div className="settings-action-card">
-              <div className="settings-action-copy">
-                <strong>悬浮快捷分类</strong>
-                <span>鼠标悬停媒体卡片时显示快速分类浮层</span>
-              </div>
-              <button
-                type="button"
-                className={`settings-switch${categoryTooltipEnabled ? ' is-on' : ''}`}
-                onClick={() => onCategoryTooltipEnabledChange(!categoryTooltipEnabled)}
-                role="switch"
-                aria-checked={categoryTooltipEnabled}
-                aria-label="悬浮快捷分类"
-                title={categoryTooltipEnabled ? '关闭悬浮快捷分类' : '开启悬浮快捷分类'}
-              >
-                <span className="settings-switch-thumb" />
-              </button>
-            </div>
-          </div>
-        </div>
+        <LibrarySettingsPanel {...props} folders={settingsFolders} foldersLoading={settingsFoldersLoading} foldersError={settingsFoldersError} onOpenFolder={openSourceFolder} />
 
         {/* 整理分类 */}
         <div className="settings-section settings-panel-organize">
           <div className="settings-section-heading">
             <div className="settings-section-icon"><FolderKanban size={16} /></div>
             <div>
-              <div className="settings-section-title">视频整理</div>
+              <div className="settings-section-title">视频整理 <span className="organize-core-badge">CORE</span></div>
               <div className="settings-section-description">用分类建立清晰的目标目录，停用分类不会清除已有标记。</div>
             </div>
           </div>
-          <div className="settings-row settings-organize-action">
+          <div className="organize-hero">
+            <div className="organize-hero-icon"><Zap size={24} /></div>
+            <div className="organize-hero-copy">
+              <div><strong>{organizing ? '正在整理媒体文件' : '智能归档就绪'}</strong><span>{organizeCategories.filter(category => category.enabled !== 0).length} 个有效分类</span></div>
+              <p>按当前分类记录整理全部视频，未分类视频保持原位。</p>
+            </div>
             <button
               className="settings-btn settings-btn-primary"
               disabled={organizing || organizeCategories.length === 0}
@@ -338,11 +277,9 @@ export function SettingsModal(props: SettingsModalProps) {
             >
               {organizing ? <><Loader2 {...ICON} className="spin" /> 整理中...</> : <><FolderKanban {...ICON} /> 整理全部已分类视频</>}
             </button>
-            <span className="settings-hint">
-              按当前分类记录整理全部视频；未分类视频不会移动
-            </span>
           </div>
-          <div className="settings-subsection-label">整理位置</div>
+          <div className="organize-location">
+          <div className="organize-location-head"><div><strong>整理位置</strong><span>设置归档目标路径</span></div>
           <div className="settings-row settings-organize-output">
             <button className="settings-btn" onClick={onSelectOrganizeOutputFolder}>
               <FolderOpen {...ICON} /> {organizeOutputPath ? '更换整理位置' : '选择整理位置'}
@@ -353,20 +290,20 @@ export function SettingsModal(props: SettingsModalProps) {
                 onClick={onClearOrganizeOutputFolder}
                 title="清除集中整理位置"
               >
-                <X {...ICON} /> 使用当前目录
+                <RefreshCw {...ICON} /> 按盘符整理
               </button>
             )}
           </div>
+          </div>
           <div className="settings-path-card" title={organizeOutputPath ?? undefined}>
             <FolderOpen size={14} />
-            <span>
-            {organizeOutputPath
-              ? `集中整理位置：${organizeOutputPath}；不同盘符会在各自盘符根目录的「${organizeFolderName(organizeOutputPath)}」下整理，避免跨盘复制。`
-              : '未设置集中位置，将按文件所在盘符在盘符根目录的「MediaNest整理」下创建分类文件夹。'}
-            </span>
+            <div><div className="organize-path-line"><span className="organize-path-label">{organizeOutputPath ? '集中整理位置' : '按文件所在盘符整理'}</span><code>{organizeOutputPath || '盘符 / 整理 / 分类名称'}</code></div>
+            <p>{organizeOutputPath ? `其他盘符优先复用已有的「整理」，否则使用「${organizeFolderName(organizeOutputPath)}」目录。` : '优先复用盘符下已有的「整理」及同名分类文件夹，不跨盘复制。'}</p></div>
           </div>
-          <div className="settings-hint settings-note">同名目标文件会直接覆盖；跨盘文件会按盘符分别处理。</div>
-          <div className="settings-subsection-label">分类</div>
+          <div className="organize-warning"><Info size={14} /><span>同名目标文件会覆盖，执行前会提示确认；不同盘符分别处理。</span></div>
+          </div>
+          <div className="organize-categories">
+          <div className="organize-category-heading"><div><strong>分类管理</strong><span>{organizeCategories.length} 个分类</span></div><small>拖动调整顺序 · 停用后保留已有标记</small></div>
           <div className="settings-row settings-category-create">
             <input
               className="settings-text-input"
@@ -378,7 +315,7 @@ export function SettingsModal(props: SettingsModalProps) {
                   setNewCategoryName('');
                 }
               }}
-              placeholder="输入分类名称"
+              placeholder="输入新分类名称…"
               aria-label="新分类名称"
             />
             <button
@@ -392,11 +329,44 @@ export function SettingsModal(props: SettingsModalProps) {
               <Plus {...ICON} /> 新建分类
             </button>
           </div>
-          <div className="settings-category-list">
+          <div className="organize-category-filter">
+            <div className="organize-category-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                ref={categorySearchRef}
+                type="text"
+                role="searchbox"
+                value={categorySearch}
+                onChange={event => setCategorySearch(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === 'Escape' && categorySearch && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setCategorySearch('');
+                  }
+                }}
+                placeholder="搜索分类名称…"
+                aria-label="搜索整理分类"
+                aria-controls="settings-organize-categories"
+                title="支持部分名称、间隔字和多个关键词，忽略英文大小写"
+              />
+              {categorySearch && <button type="button" aria-label="清空分类搜索" title="清空搜索" onClick={() => {
+                setCategorySearch('');
+                categorySearchRef.current?.focus();
+              }}><X size={13} /></button>}
+            </div>
+            <span className="organize-category-search-count" role="status" aria-live="polite" aria-atomic="true">
+              {categorySearchTerms.length ? `匹配 ${visibleCategories.length} / ${organizeCategories.length}` : `${organizeCategories.length} 个分类`}
+            </span>
+          </div>
+          <div className="settings-category-list" id="settings-organize-categories">
             {organizeCategories.length === 0 && (
               <div className="settings-hint">还没有预设分类。</div>
             )}
-            {organizeCategories.map((category) => (
+            {organizeCategories.length > 0 && visibleCategories.length === 0 && (
+              <div className="organize-category-empty" role="status">没有匹配的分类，试试其他关键词。</div>
+            )}
+            {visibleCategories.map((category) => (
               <div
                 className={`settings-category-item${category.enabled === 0 ? ' is-disabled' : ''}${draggingCategoryId === category.id ? ' is-dragging' : ''}${dropCategoryId === category.id ? ' is-drop-target' : ''}`}
                 key={category.id}
@@ -440,7 +410,7 @@ export function SettingsModal(props: SettingsModalProps) {
                 >
                   <GripVertical size={16} strokeWidth={2} />
                 </span>
-                <FolderKanban {...ICON} />
+                <span className="organize-category-icon"><FolderOpen {...ICON} /></span>
                 <span className="settings-category-name">{category.name}</span>
                 <span className="settings-category-count" title={`${category.count ?? 0} 个视频`}><Film size={12} strokeWidth={2} />{category.count ?? 0}</span>
                 <button
@@ -472,131 +442,13 @@ export function SettingsModal(props: SettingsModalProps) {
               </div>
             ))}
           </div>
-        </div>
-
-        {/* 外观 */}
-        <div className="settings-section settings-panel-appearance">
-          <div className="settings-section-heading">
-            <div className="settings-section-icon"><ImageIcon size={16} /></div>
-            <div>
-              <div className="settings-section-title">外观</div>
-              <div className="settings-section-description">调整背景、透明度与界面层次感。</div>
-            </div>
-          </div>
-          <div className="settings-row">
-            <button className={`settings-btn${theme === 'day' ? ' is-active' : ''}`} onClick={() => onThemeChange('day')}>
-              <Sun {...ICON} /> 日间主题
-            </button>
-            <button className={`settings-btn${theme === 'night' ? ' is-active' : ''}`} onClick={() => onThemeChange('night')}>
-              <Moon {...ICON} /> 夜间主题
-            </button>
-          </div>
-          <div className="settings-row">
-            <button className="settings-btn" onClick={onSelectBackground}>
-              <ImageIcon {...ICON} /> {backgroundImagePath ? '更换壁纸' : '选择壁纸'}
-            </button>
-            {backgroundImagePath && (
-              <button className="settings-btn" onClick={onClearBackground}>
-                <X {...ICON} /> 清除壁纸
-              </button>
-            )}
-          </div>
-
-          {backgroundImagePath && (
-            <div className="settings-slider-row">
-              <span>壁纸显示强度</span>
-              <input
-                className="settings-range app-range"
-                type="range"
-                min={0}
-                max={100}
-                value={backgroundOpacity}
-                style={{ '--range-progress': `${backgroundOpacity}%` } as CSSProperties}
-                onChange={(e) => onBackgroundOpacityChange(Number(e.target.value))}
-                title="调整壁纸显示强度，100% 为完全显示"
-              />
-              <span className="settings-slider-val">{backgroundOpacity}%</span>
-            </div>
-          )}
-
-          <div className="settings-slider-row">
-            <span>背景模糊</span>
-            <input
-              className="settings-range app-range"
-              type="range"
-              min={0}
-              max={30}
-              step={1}
-              value={settingsBackdropBlur}
-              style={{ '--range-progress': `${(settingsBackdropBlur / 30) * 100}%` } as CSSProperties}
-              onChange={(e) => onSettingsBackdropBlurChange(Number(e.target.value))}
-              title="调整设置中心后方遮罩的背景模糊程度"
-            />
-            <span className="settings-slider-val">{settingsBackdropBlur}px</span>
-          </div>
-
-          <div className="settings-transparency-group">
-            <div className="settings-transparency-heading">
-              <span>透明效果使用范围</span>
-              <small>分别控制壁纸透出的位置</small>
-            </div>
-            <div className="settings-transparency-options">
-              {([
-                ['toolbar', '顶部工具栏'],
-                ['sidebar', '左侧目录'],
-                ['content', '内容卡片'],
-              ] as const).map(([key, label]) => (
-                <label className="settings-transparency-option" key={key}>
-                  <input
-                    type="checkbox"
-                    checked={transparencyAreas[key]}
-                    onChange={(event) => onTransparencyAreasChange({
-                      ...transparencyAreas,
-                      [key]: event.target.checked,
-                    })}
-                  />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <details className="settings-help">
-            <summary>使用说明与快捷键</summary>
-            <div className="settings-help-grid">
-              <div>
-                <strong>媒体库</strong>
-                <p>点击“导入媒体”添加文件或文件夹；左侧目录可筛选内容，顶部搜索支持名称和路径。卡片上的心形用于收藏，分类按钮用于标记整理分类。</p>
-              </div>
-              <div>
-                <strong>整理与删除</strong>
-                <p>在“整理预览”中给视频分组后，可在设置中心执行整理。删除标记会先进入“回收站”，确认后才会从磁盘删除。</p>
-              </div>
-              <div>
-                <strong>健康中心</strong>
-                <p>可检查失效媒体、缺少缩略图、离线磁盘和待整理内容；“全速生成”会调用全部逻辑线程生成预览。</p>
-              </div>
-              <div>
-                <strong>外观</strong>
-                <p>日间/夜间主题会自动保存；可设置壁纸显示强度、模糊程度和透明效果使用范围。</p>
-              </div>
-              <div>
-                <strong>播放快捷键</strong>
-                <p><kbd>Space</kbd> 播放/暂停　<kbd>←</kbd>/<kbd>→</kbd> 后退/前进 5 秒　<kbd>Enter</kbd> 退出播放器　<kbd>Esc</kbd> 关闭播放界面</p>
-              </div>
-              <div>
-                <strong>画面快捷键</strong>
-                <p><kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> 旋转 90°　<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> 水平镜像　<kbd>B</kbd> 截取当前画面设为壁纸</p>
-              </div>
-              <div>
-                <strong>界面快捷键</strong>
-                <p><kbd>Ctrl</kbd> + <kbd>K</kbd> 聚焦搜索框　<kbd>Esc</kbd> 关闭弹窗或菜单　鼠标滚轮可调整卡片大小。</p>
-              </div>
-            </div>
-          </details>
-        </div>
           </div>
         </div>
+
+        <AppearanceSettingsPanel {...props} />
+          </div>
+        </div>
+        <footer className="settings-statusbar"><span><i />偏好设置自动保存至本地</span><span>按 Esc 关闭</span></footer>
       </aside>
     </div>
   );

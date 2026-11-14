@@ -1,8 +1,12 @@
 import { app } from 'electron';
 import { spawnSync, spawn } from 'child_process';
-import { createHash } from 'crypto';
+import { setPriority, constants as osConstants } from 'os';
+import { createHash, randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { resolveBinary } from './mediaTools';
+import { probeMediaMetadata } from './mediaMetadata';
+export { resolveBinary } from './mediaTools';
 
 // ---- GPU 硬件加速检测 ----
 // Windows 上的优先级：d3d11va（NVIDIA/AMD/Intel 通用）> dxva2（旧版兼容）> 纯 CPU
@@ -70,24 +74,20 @@ export interface VideoMetadata {
 
 export interface ThumbnailResult extends VideoMetadata {
   thumbnail_path: string | null;
+  timestamp?: number;
 }
 
 export interface ThumbnailGenerationOptions {
   force?: boolean;
   timestamp?: number;
+  signal?: AbortSignal;
+  randomTimestamp?: boolean;
 }
 
-const WINDOWS_FFMPEG_DIR = 'C:\\Users\\sususu\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\\ffmpeg-8.1.2-full_build\\bin';
+export const THUMBNAIL_TIMEOUT_MS = 30000;
 
-export function resolveBinary(name: 'ffmpeg' | 'ffprobe'): string {
-  const envName = name === 'ffmpeg' ? 'FFMPEG_BIN' : 'FFPROBE_BIN';
-  const fromEnv = process.env[envName];
-  if (fromEnv && fs.existsSync(fromEnv)) return fromEnv;
-
-  const exe = path.join(WINDOWS_FFMPEG_DIR, `${name}.exe`);
-  if (fs.existsSync(exe)) return exe;
-
-  return name;
+export class ThumbnailTimeoutError extends Error {
+  constructor() { super('缩略图生成超时：单个视频处理超过 30 秒，已终止并移出本轮队列。'); this.name = 'ThumbnailTimeoutError'; }
 }
 
 function getThumbPath(videoPath: string): string {
@@ -100,6 +100,15 @@ function getThumbPath(videoPath: string): string {
 
 export function getThumbnailDir(): string {
   return path.join(app.getPath('userData'), 'thumbnails');
+}
+
+export function isValidThumbnailFile(filePath: string): boolean {
+  try {
+    const info = fs.statSync(filePath);
+    return info.isFile() && info.size > 0;
+  } catch {
+    return false;
+  }
 }
 
 function toThumbUrl(filePath: string): string {
@@ -149,7 +158,7 @@ export function probeVideo(videoPath: string): VideoMetadata {
 
 export function generateThumbnail(videoPath: string, metadata: VideoMetadata): string | null {
   const outputPath = getThumbPath(videoPath);
-  if (fs.existsSync(outputPath)) return toThumbUrl(outputPath);
+  if (isValidThumbnailFile(outputPath)) return toThumbUrl(outputPath);
 
   const ffmpeg = resolveBinary('ffmpeg');
   const ss = chooseThumbnailTimestamp(videoPath, metadata.duration);
@@ -162,7 +171,7 @@ export function generateThumbnail(videoPath: string, metadata: VideoMetadata): s
       '-ss', String(ss), '-i', videoPath,
       '-frames:v', '1', '-vf', vf, '-q:v', '3', outputPath,
     ], { encoding: 'utf8' });
-    return r.status === 0 && fs.existsSync(outputPath);
+    return r.status === 0 && isValidThumbnailFile(outputPath);
   }
 
   if (hwaccel === 'cuda') {
@@ -210,58 +219,49 @@ export function buildThumbnail(videoPath: string): ThumbnailResult {
 function runProcess(
   bin: string,
   args: string[],
-  timeoutMs = 30000
-): Promise<{ code: number | null; stdout: string }> {
+  timeoutMs = 30000,
+  signal?: AbortSignal,
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
+    if (signal?.aborted) { resolve({ code: null, stdout: '', stderr: '' }); return; }
     let stdout = '';
+    let stderr = '';
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const child = spawn(bin, args, { windowsHide: true });
+    if (child.pid != null) {
+      try { setPriority(child.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* best effort */ }
+    }
+    const onAbort = () => { child.kill(); done(null); };
+    signal?.addEventListener('abort', onAbort, { once: true });
 
     const done = (code: number | null) => {
       if (settled) return;
       settled = true;
-      resolve({ code, stdout });
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      resolve({ code, stdout, stderr });
     };
 
     child.stdout?.on('data', (d) => { stdout += d.toString(); });
-    child.on('error', () => done(null));
+    child.stderr?.on('data', (d) => { stderr = (stderr + d.toString()).slice(-12000); });
+    child.on('error', (error) => { stderr += error.message; done(null); });
     child.on('close', (code) => done(code));
 
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
+      stderr += '\nProcess timeout after ' + timeoutMs + 'ms';
       child.kill();
       done(null);
     }, timeoutMs);
-    child.on('close', () => clearTimeout(timer));
+    if (settled) clearTimeout(timer);
   });
 }
 
-export async function probeVideoAsync(videoPath: string): Promise<VideoMetadata> {
-  const ffprobe = resolveBinary('ffprobe');
-  const { code, stdout } = await runProcess(ffprobe, [
-    '-v', 'error',
-    '-select_streams', 'v:0',
-    '-show_entries', 'stream=codec_type,width,height:format=duration',
-    '-of', 'json',
-    videoPath,
-  ]);
-
-  if (code !== 0 || !stdout) {
-    console.warn('[thumbnail] ffprobe failed:', videoPath);
-    return { duration: null, width: null, height: null, aspect_ratio: null };
-  }
-
-  try {
-    const data = JSON.parse(stdout);
-    const stream = data.streams?.find((item: any) => item.codec_type === 'video');
-    const width = Number.isFinite(Number(stream?.width)) ? Number(stream.width) : null;
-    const height = Number.isFinite(Number(stream?.height)) ? Number(stream.height) : null;
-    const duration = Number.isFinite(Number(data.format?.duration)) ? Number(data.format.duration) : null;
-    const aspect_ratio = width && height ? width / height : null;
-    return { duration, width, height, aspect_ratio };
-  } catch (error) {
-    console.warn('[thumbnail] ffprobe parse failed:', videoPath, error);
-    return { duration: null, width: null, height: null, aspect_ratio: null };
-  }
+export async function probeVideoAsync(videoPath: string, signal?: AbortSignal): Promise<VideoMetadata> {
+  // Import/thumbnail work reads basic fields only. Codec generation is an explicit health-center action.
+  const metadata = await probeMediaMetadata(videoPath, signal, { basicOnly: true, timeoutMs: THUMBNAIL_TIMEOUT_MS });
+  return { duration: metadata?.duration ?? null, width: metadata?.width ?? null,
+    height: metadata?.height ?? null, aspect_ratio: metadata?.aspect_ratio ?? null };
 }
 
 export async function generateThumbnailAsync(
@@ -269,58 +269,114 @@ export async function generateThumbnailAsync(
   metadata: VideoMetadata,
   options: ThumbnailGenerationOptions = {},
 ): Promise<string | null> {
-  const outputPath = getThumbPath(videoPath);
-  if (!options.force && fs.existsSync(outputPath)) return toThumbUrl(outputPath);
+  options.signal?.throwIfAborted();
+  const finalPath = getThumbPath(videoPath);
+  if (!options.force && isValidThumbnailFile(finalPath)) return toThumbUrl(finalPath);
+  // Publish only a complete frame. A timed-out worker must never leave a cache hit for the next attempt.
+  const outputPath = `${finalPath}.${randomUUID()}.tmp.jpg`;
 
   const ffmpeg = resolveBinary('ffmpeg');
   const ss = options.timestamp ?? chooseThumbnailTimestamp(videoPath, metadata.duration);
   const hwaccel = await detectHwAccelAsync();
 
+  const attempts: string[] = [];
+  const publish = () => {
+    options.signal?.throwIfAborted();
+    fs.renameSync(outputPath, finalPath);
+    return toThumbUrl(finalPath);
+  };
   async function run(hwArgs: string[], vf: string): Promise<boolean> {
-    const { code } = await runProcess(ffmpeg, [
+    options.signal?.throwIfAborted();
+    const { code, stderr } = await runProcess(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin',
       ...hwArgs, '-y',
       '-ss', String(ss), '-i', videoPath,
       '-map', '0:v:0', '-an', '-sn', '-dn',
       '-frames:v', '1', '-vf', vf, '-q:v', '3', outputPath,
-    ]);
-    return code === 0 && fs.existsSync(outputPath);
+    ], 30000, options.signal);
+    if (options.signal?.aborted) {
+      // 被中断的单帧输出可能不完整，不能在恢复任务时误当缓存命中。
+      try { fs.unlinkSync(outputPath); } catch { /* no output yet */ }
+      options.signal.throwIfAborted();
+    }
+    const success = code === 0 && isValidThumbnailFile(outputPath);
+    if (!success) attempts.push(`${hwArgs.join(' ') || 'CPU'}: exit=${code}; ${stderr || '未输出有效图片'}`);
+    return success;
   }
 
-  if (hwaccel === 'cuda') {
-    // ① 完整 CUDA 管线：NVDEC → 帧留在 GPU → scale_cuda → hwdownload
-    if (_cudaPipelineSupported !== false) {
-      if (await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12')) {
-        _cudaPipelineSupported = true;
-        _cudaDecodeSupported = true;
-        return toThumbUrl(outputPath);
+  try {
+    if (hwaccel === 'cuda') {
+      // ① 完整 CUDA 管线：NVDEC → 帧留在 GPU → scale_cuda → hwdownload
+      if (_cudaPipelineSupported !== false) {
+        if (await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12')) {
+          _cudaPipelineSupported = true;
+          _cudaDecodeSupported = true;
+          return publish();
+        }
+        _cudaPipelineSupported = false;
       }
-      _cudaPipelineSupported = false;
-    }
-    // ② NVDEC + CPU scale（不支持 scale_cuda 的格式/编解码器）
-    if (_cudaDecodeSupported !== false) {
-      if (await run(['-hwaccel', 'cuda'], 'scale=480:-1')) {
-        _cudaDecodeSupported = true;
-        return toThumbUrl(outputPath);
+      // ② NVDEC + CPU scale（不支持 scale_cuda 的格式/编解码器）
+      if (_cudaDecodeSupported !== false) {
+        if (await run(['-hwaccel', 'cuda'], 'scale=480:-1')) {
+          _cudaDecodeSupported = true;
+          return publish();
+        }
+        // 当前驱动/设备无法完成 CUDA 解码，后续视频直接使用 d3d11va。
+        _cudaDecodeSupported = false;
       }
-      // 当前驱动/设备无法完成 CUDA 解码，后续视频直接使用 d3d11va。
-      _cudaDecodeSupported = false;
+      console.warn('[thumbnail] CUDA failed, trying d3d11va:', path.basename(videoPath));
+      if (await run(['-hwaccel', 'd3d11va'], 'scale=480:-1')) return publish();
+    } else if (hwaccel) {
+      if (await run(['-hwaccel', hwaccel], 'scale=480:-1')) return publish();
+      console.warn(`[thumbnail] GPU(${hwaccel}) failed, retrying CPU:`, path.basename(videoPath));
     }
-    console.warn('[thumbnail] CUDA failed, trying d3d11va:', path.basename(videoPath));
-    if (await run(['-hwaccel', 'd3d11va'], 'scale=480:-1')) return toThumbUrl(outputPath);
-  } else if (hwaccel) {
-    if (await run(['-hwaccel', hwaccel], 'scale=480:-1')) return toThumbUrl(outputPath);
-    console.warn(`[thumbnail] GPU(${hwaccel}) failed, retrying CPU:`, path.basename(videoPath));
-  }
 
-  // CPU 兜底
-  if (await run([], 'scale=480:-1')) return toThumbUrl(outputPath);
-  console.warn('[thumbnail] ffmpeg failed:', videoPath);
-  return null;
+    // CPU 兜底
+    if (await run([], 'scale=480:-1')) return publish();
+    console.warn('[thumbnail] ffmpeg failed:', videoPath);
+    throw new Error(`FFmpeg: ${ffmpeg}\n输出: ${finalPath}\n截帧: ${ss}s\n${attempts.join('\n')}`);
+  } finally {
+    try { fs.unlinkSync(outputPath); } catch { /* already published or no output */ }
+  }
 }
 
-export async function buildThumbnailAsync(videoPath: string): Promise<ThumbnailResult> {
-  const metadata = await probeVideoAsync(videoPath);
-  const thumbnail_path = await generateThumbnailAsync(videoPath, metadata);
-  return { ...metadata, thumbnail_path };
+export async function buildThumbnailAsync(
+  videoPath: string,
+  stored?: VideoMetadata,
+  options: ThumbnailGenerationOptions = {},
+): Promise<ThumbnailResult> {
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(options.signal?.reason);
+  options.signal?.addEventListener('abort', onAbort, { once: true });
+  if (options.signal?.aborted) onAbort();
+  const cancelled = new Promise<never>((_resolve, reject) => {
+    const rejectAbort = () => reject(controller.signal.reason ?? new Error('Thumbnail generation cancelled'));
+    if (controller.signal.aborted) rejectAbort();
+    else controller.signal.addEventListener('abort', rejectAbort, { once: true });
+  });
+  const timer = setTimeout(() => controller.abort(new ThumbnailTimeoutError()), THUMBNAIL_TIMEOUT_MS);
+  try {
+    return await Promise.race([cancelled, (async () => {
+      controller.signal.throwIfAborted();
+      const probed = stored?.duration != null && stored.width != null && stored.height != null
+        ? stored : await probeVideoAsync(videoPath, controller.signal);
+      controller.signal.throwIfAborted();
+      const metadata: VideoMetadata = {
+        duration: probed.duration ?? stored?.duration ?? null,
+        width: probed.width ?? stored?.width ?? null,
+        height: probed.height ?? stored?.height ?? null,
+        aspect_ratio: probed.aspect_ratio ?? stored?.aspect_ratio ?? null,
+      };
+      const duration = metadata.duration ?? 1;
+      const min = duration > 2 ? duration * .05 : .1;
+      const max = duration > 2 ? Math.max(min, duration * .9) : Math.max(min, duration * .5);
+      const timestamp = options.randomTimestamp ? min + Math.random() * (max - min) : options.timestamp;
+      const thumbnail_path = await generateThumbnailAsync(videoPath, metadata, { ...options, timestamp, signal: controller.signal });
+      controller.signal.throwIfAborted();
+      return { ...metadata, thumbnail_path, timestamp };
+    })()]);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', onAbort);
+  }
 }

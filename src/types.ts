@@ -198,6 +198,16 @@ export interface MediaLibraryHealth {
   }>;
 }
 
+export interface MetadataGenerationProgress {
+  total: number;
+  completed: number;
+  failed: number;
+  active: number;
+  done: boolean;
+  paused: boolean;
+  error?: string;
+}
+
 // Electron API 类型
 export interface ElectronAPI {
   playVideo: (videoPath: string, playlistPaths?: string[]) => Promise<{ success: boolean; error?: string }>;
@@ -249,7 +259,13 @@ export interface ElectronAPI {
   getVideos: (filter: VideoFilter) => Promise<Video[]>;
   getVideoCount: (mediaType?: MediaType) => Promise<number>;
   getLibraryHealth: () => Promise<MediaLibraryHealth>;
-  generateThumbnails: (boost?: boolean) => Promise<{ success: boolean }>;
+  generateMetadataFullSpeed: () => Promise<{ total: number }>;
+  onMetadataGenerationProgress: (cb: (data: MetadataGenerationProgress) => void) => (() => void) | void;
+  generateThumbnails: (boost?: boolean) => Promise<{ success: boolean; progress: ThumbnailProgress }>;
+  setThumbnailGenerationBoost: (boost: boolean) => Promise<{ success: boolean; progress: ThumbnailProgress }>;
+  getThumbnailProgress: () => Promise<ThumbnailProgress>;
+  waitForPlaybackIdle: () => Promise<void>;
+  getThumbnailFailures: () => Promise<Array<{ time: number; path: string; reason: string; detail: string }>>;
   regenerateThumbnail: (videoId: number) => Promise<{ success: boolean; error?: string; timestamp?: number; thumbnail_path?: string }>;
   getSetting: (key: string) => Promise<string | null>;
   setSetting: (key: string, value: string) => Promise<{ success: boolean }>;
@@ -258,7 +274,6 @@ export interface ElectronAPI {
   onThumbnailReady: (cb: (data: ThumbnailReady) => void) => (() => void) | void;
   onThumbnailProgress: (cb: (data: ThumbnailProgress) => void) => (() => void) | void;
   onMediaMetadataReady: (cb: (data: MediaMetadataReady) => void) => (() => void) | void;
-  setMediaMetadataForegroundActivity: (isActive: boolean) => void;
   onOperationProgress: (cb: (data: OperationProgress) => void) => (() => void) | void;
   clearCache: () => Promise<{ success: boolean; count?: number; error?: string }>;
   deleteFolder: (folderId: number) => Promise<{ success: boolean; videoCount?: number; thumbCount?: number; error?: string }>;
@@ -342,12 +357,22 @@ export interface ThumbnailReady {
 }
 
 export interface ThumbnailProgress {
+  batchId: number;
   done: number;
+  completed: number;
+  failed: number;
+  skipped: number;
   total: number;
+  active: number;
+  pending: number;
+  paused: boolean;
+  boosted: boolean;
+  finished: boolean;
 }
 
 export interface MediaMetadataReady {
   id: number;
+  duration: number | null;
   width: number | null;
   height: number | null;
   aspect_ratio: number | null;

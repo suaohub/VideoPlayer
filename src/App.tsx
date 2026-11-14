@@ -1,6 +1,8 @@
 import { startTransition, useState, useEffect, useCallback, useRef } from 'react';
 import './themes.css';
-import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode } from './types';
+import { revealApplication, setBootStage } from './bootTransition';
+import { SIDEBAR_MIN_WIDTH, CONTENT_MIN_WIDTH, clampSidebarWidth } from './layout';
+import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress } from './types';
 import { api, IS_MOCK } from './api';
 import { Toolbar } from './components/Toolbar';
 import { LibraryToolbar } from './components/LibraryToolbar';
@@ -183,7 +185,7 @@ function App() {
   }, [theme]);
   // 桌面端媒体库默认保留导航侧栏，用户仍可用顶栏按钮收起。
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(220);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_MIN_WIDTH);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const sidebarResizeRef = useRef<{ startX: number; startWidth: number; currentWidth: number } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -192,7 +194,9 @@ function App() {
   const [importing, setImporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
-  const [thumbProgress, setThumbProgress] = useState<{ done: number; total: number } | null>(null);
+  const [thumbProgress, setThumbProgress] = useState<ThumbnailProgress | null>(null);
+  const [healthThumbProgress, setHealthThumbProgress] = useState<ThumbnailProgress | null>(null);
+  const thumbnailSummaryBatchRef = useRef(0);
   const [operationProgress, setOperationProgress] = useState<OperationProgress | null>(null);
   // 卡片大小（即瀑布流列宽，px）。越大卡片越大、每行越少。
   const [cardSize, setCardSize] = useState(220);
@@ -255,6 +259,11 @@ function App() {
   const [healthLoading, setHealthLoading] = useState(false);
   const [healthError, setHealthError] = useState<string | null>(null);
   const [generatingHealthThumbnails, setGeneratingHealthThumbnails] = useState(false);
+  const [changingHealthThumbnailSpeed, setChangingHealthThumbnailSpeed] = useState(false);
+  const thumbnailSpeedChangingRef = useRef(false);
+  const [generatingHealthMetadata, setGeneratingHealthMetadata] = useState(false);
+  const [metadataProgress, setMetadataProgress] = useState<MetadataGenerationProgress | null>(null);
+  const metadataGenerationRef = useRef(false);
   const overviewRequestId = useRef(0);
   const videosRequestId = useRef(0);
   const loadedVideosFilterKeyRef = useRef<string | null>(null);
@@ -568,21 +577,20 @@ function App() {
   useEffect(() => {
     if (initializationStarted.current) return;
     initializationStarted.current = true;
-    const splashStartedAt = performance.now();
+    const splashStartedAt = performance.getEntriesByName('medianest-boot-start')[0]?.startTime ?? performance.now();
     let splashFinished = false;
-    const finishSplash = () => {
+    const finishSplash = (initializationFailed = false) => {
       if (splashFinished) return;
       splashFinished = true;
-      // 给品牌动画留出完整的入场和呼吸段；数据更慢时仍以数据准备完成为准。
-      const minimumSplashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 720 : 1500;
+      setBootStage('ready', initializationFailed ? '部分内容暂未载入，正在进入主界面' : undefined);
+      // Count from the first HTML paint, so loading the bundle does not add another forced wait.
+      const minimumSplashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100;
       const remaining = Math.max(0, minimumSplashDuration - (performance.now() - splashStartedAt));
       window.setTimeout(() => {
         // 等待 React 提交首屏数据后再显示根节点，避免闪过“无数据”状态。
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
-            document.getElementById('root')?.classList.add('app-ready');
-            document.getElementById('boot-splash')?.classList.add('is-exiting');
-            window.setTimeout(() => document.getElementById('boot-splash')?.remove(), 420);
+            revealApplication();
           });
         });
       }, remaining);
@@ -601,7 +609,7 @@ function App() {
       if (savedSidebarWidth) {
         const parsedWidth = Number(savedSidebarWidth);
         if (Number.isFinite(parsedWidth)) {
-          setSidebarWidth(Math.min(360, Math.max(180, parsedWidth)));
+          setSidebarWidth(clampSidebarWidth(parsedWidth));
         }
       }
       const savedCategoryTooltip = await api.getSetting('categoryTooltipEnabled');
@@ -662,6 +670,7 @@ function App() {
         setOrganizeOutputPath(savedOrganizeOutputPath);
       }
       setPreferencesLoaded(true);
+      setBootStage('library');
       // 首屏所需请求全部完成后再退出开屏；单个模块失败也不能提前露出空壳界面。
       await Promise.allSettled([
         refreshOrganizeCategories(),
@@ -672,7 +681,7 @@ function App() {
       finishSplash();
     })().catch((error) => {
       console.error('[startup] initialization failed', error);
-      finishSplash();
+      finishSplash(true);
     });
   }, [refreshAll, loadVideos, loadOverview, refreshOrganizeCategories, loadOrganizePreview]);
 
@@ -681,7 +690,7 @@ function App() {
     const handlePointerMove = (event: PointerEvent) => {
       const resize = sidebarResizeRef.current;
       if (!resize) return;
-      const nextWidth = Math.min(360, Math.max(180, resize.startWidth + event.clientX - resize.startX));
+      const nextWidth = clampSidebarWidth(resize.startWidth + event.clientX - resize.startX);
       resize.currentWidth = nextWidth;
       setSidebarWidth(nextWidth);
     };
@@ -727,52 +736,6 @@ function App() {
     const offStopped = api.onStopped(() => { void loadOverview(); });
     return () => { offStopped?.(); };
   }, [loadOverview]);
-
-  // 规格探测只趁界面短暂无操作时运行；输入、滚动和窗口切换都会推迟任务。
-  useEffect(() => {
-    let idleTimer = 0;
-    let foregroundSignaled = false;
-    const markActive = () => {
-      if (!foregroundSignaled) {
-        foregroundSignaled = true;
-        api.setMediaMetadataForegroundActivity(true);
-      }
-      window.clearTimeout(idleTimer);
-      idleTimer = window.setTimeout(() => {
-        if (document.visibilityState === 'visible' && !playingAudio && !readingText && !readingComic && !feedVideos) {
-          foregroundSignaled = false;
-          api.setMediaMetadataForegroundActivity(false);
-        }
-      }, 3500);
-    };
-    const onVisibility = () => {
-      if (document.visibilityState !== 'visible') {
-        window.clearTimeout(idleTimer);
-        foregroundSignaled = true;
-        api.setMediaMetadataForegroundActivity(true);
-      } else markActive();
-    };
-    const onWindowBlur = () => {
-      window.clearTimeout(idleTimer);
-      foregroundSignaled = true;
-      api.setMediaMetadataForegroundActivity(true);
-    };
-    const onWindowFocus = () => markActive();
-    const events: Array<keyof WindowEventMap> = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
-    for (const name of events) window.addEventListener(name, markActive, { passive: true });
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('focus', onWindowFocus);
-    markActive();
-    return () => {
-      window.clearTimeout(idleTimer);
-      for (const name of events) window.removeEventListener(name, markActive);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('blur', onWindowBlur);
-      window.removeEventListener('focus', onWindowFocus);
-      api.setMediaMetadataForegroundActivity(true);
-    };
-  }, [playingAudio, readingText, readingComic, feedVideos]);
 
   // 导入进度监听
   useEffect(() => {
@@ -827,16 +790,34 @@ function App() {
           return next;
         }));
     });
+    let receivedProgress = false;
     const offProgress = api.onThumbnailProgress((data) => {
+      receivedProgress = true;
+      setHealthThumbProgress(data);
+      setGeneratingHealthThumbnails(data.active > 0 || data.pending > 0);
+      if (data.finished && data.batchId !== thumbnailSummaryBatchRef.current) {
+        thumbnailSummaryBatchRef.current = data.batchId;
+        if (data.failed > 0) notify(`缩略图生成结束：成功 ${data.completed} 个，部分生成失败（${data.failed} 个）。请到健康中心查看失败日志。`, 'warning');
+        void loadLibraryHealth();
+      }
       if (settingsOpenRef.current) return;
       // done === total 视为一轮结束，清掉进度条
       setThumbProgress(data.total > 0 && data.done < data.total ? data : null);
     });
+    let disposed = false;
+    void api.getThumbnailProgress().then(data => {
+      if (disposed || receivedProgress) return;
+      setHealthThumbProgress(data);
+      setGeneratingHealthThumbnails(data.active > 0 || data.pending > 0);
+      setThumbProgress(data.total > 0 && !data.finished ? data : null);
+      if (data.finished) thumbnailSummaryBatchRef.current = data.batchId;
+    }).catch(error => console.warn('[thumbnail] could not restore progress:', error));
     return () => {
+      disposed = true;
       offReady?.();
       offProgress?.();
     };
-  }, []);
+  }, [loadLibraryHealth, notify]);
 
   // 删除和整理由主进程执行，显示逐项进度，避免长操作看起来像卡死。
   useEffect(() => {
@@ -1105,16 +1086,71 @@ function App() {
     try {
       const result = await api.generateThumbnails(boost);
       if (!result.success) {
+        setGeneratingHealthThumbnails(false);
         notify('缩略图生成任务启动失败。', 'danger');
-      } else if (boost) {
-        notify('全速生成已启动，将调用全部 CPU 线程处理缩略图。', 'info');
+      } else {
+        setHealthThumbProgress(result.progress);
+        const running = result.progress.active > 0 || result.progress.pending > 0;
+        setGeneratingHealthThumbnails(running);
+        if (boost && running) notify('全速生成已启动，最多同时处理 8 个缩略图任务。', 'info');
       }
     } catch (error) {
+      setGeneratingHealthThumbnails(false);
       notify(`缩略图生成失败：${error instanceof Error ? error.message : String(error)}`, 'danger');
     } finally {
-      // 生成队列在主进程后台运行；健康中心会在下一次检查时显示最新结果。
-      setGeneratingHealthThumbnails(false);
       await loadLibraryHealth();
+    }
+  };
+
+  const handleSetHealthThumbnailBoost = async (boost: boolean) => {
+    if (thumbnailSpeedChangingRef.current) return;
+    thumbnailSpeedChangingRef.current = true;
+    setChangingHealthThumbnailSpeed(true);
+    try {
+      const result = await api.setThumbnailGenerationBoost(boost);
+      if (!result.success) throw new Error('任务速度切换失败');
+      setHealthThumbProgress(result.progress);
+      const running = result.progress.active > 0 || result.progress.pending > 0;
+      setGeneratingHealthThumbnails(running);
+      if (running) notify(boost ? '已切换为全速生成，继续当前队列。' : '已恢复普通速度，正在处理的视频会继续完成。', 'info');
+    } catch (error) {
+      notify(`切换生成速度失败：${error instanceof Error ? error.message : String(error)}`, 'danger');
+    } finally {
+      thumbnailSpeedChangingRef.current = false;
+      setChangingHealthThumbnailSpeed(false);
+    }
+  };
+
+  useEffect(() => {
+    const off = api.onMetadataGenerationProgress((progress) => {
+      setMetadataProgress(progress);
+      setGeneratingHealthMetadata(!progress.done);
+      metadataGenerationRef.current = !progress.done;
+      if (progress.done) {
+        if (progress.error) notify(`编码信息获取失败：${progress.error}`, 'danger');
+        else notify(progress.total === 0 ? '没有需要补充编码信息的视频。' : `编码信息获取完成：成功 ${progress.completed} 个，未获取 ${progress.failed} 个。`, progress.failed ? 'info' : 'success');
+        void loadLibraryHealth();
+      }
+    });
+    return () => { off?.(); };
+  }, [loadLibraryHealth]);
+
+  const handleGenerateHealthMetadata = async () => {
+    if (metadataGenerationRef.current) return;
+    metadataGenerationRef.current = true;
+    setGeneratingHealthMetadata(true);
+    setMetadataProgress(null);
+    try {
+      const result = await api.generateMetadataFullSpeed();
+      if (result.total === 0) {
+        metadataGenerationRef.current = false;
+        setGeneratingHealthMetadata(false);
+        setMetadataProgress({ total: 0, completed: 0, failed: 0, active: 0, done: true, paused: false });
+      }
+    } catch (error) {
+      notify(`编码信息获取失败：${error instanceof Error ? error.message : String(error)}`, 'danger');
+      metadataGenerationRef.current = false;
+      setGeneratingHealthMetadata(false);
     }
   };
 
@@ -1784,7 +1820,9 @@ function App() {
           if (canceled) { setMergeTaskState('canceled'); return; }
           setMergeTaskState('error');
           if (completedVideos.length > 0) {
+            await api.waitForPlaybackIdle();
             const removeCompleted = await confirmDialog({
+              explicitChoice: true,
               title: '清理已完成组合的原视频？',
               message: `已有 ${completedVideos.length} 个视频完成合并，但第 ${index + 1} 组失败。是否删除已完成组合对应的原视频？失败组会保留。`,
               tone: 'warning',
@@ -1805,7 +1843,9 @@ function App() {
         if (result.warning) notify(result.warning, 'warning');
         setMergeTaskGroups((groups) => groups.map((group) => group.id === index ? { ...group, status: 'success', progress: 1, outputPath: result.path } : group));
       }
+      await api.waitForPlaybackIdle();
       const removeOriginals = await confirmDialog({
+        explicitChoice: true,
         title: '删除原视频？',
         message: `已生成 ${batches.length} 个分组合并视频。是否删除已参与合并的原视频文件？此操作无法撤销。`,
         tone: 'warning',
@@ -1916,7 +1956,7 @@ function App() {
           {sidebarOpen && (
             <aside
               className={`library-sidebar${sidebarResizing ? ' is-resizing' : ''}`}
-              style={{ width: sidebarWidth, flexBasis: sidebarWidth }}
+              style={{ width: sidebarWidth, flexBasis: sidebarWidth, minWidth: SIDEBAR_MIN_WIDTH }}
             >
               <nav className="sidebar-nav" aria-label="媒体库导航">
                 <div className="sidebar-nav-heading">
@@ -2097,7 +2137,7 @@ function App() {
             </aside>
           )}
 
-          <main className="library-main">
+          <main className="library-main" style={{ minWidth: CONTENT_MIN_WIDTH }}>
             {activePage === 'overview' ? (
               <Overview
                 recentAdded={overviewRecentAdded}
@@ -2119,9 +2159,15 @@ function App() {
                 error={healthError}
                 loading={healthLoading}
                 generatingThumbnails={generatingHealthThumbnails}
+                changingThumbnailSpeed={changingHealthThumbnailSpeed}
+                thumbnailProgress={healthThumbProgress}
+                generatingMetadata={generatingHealthMetadata}
+                metadataProgress={metadataProgress}
+                onGenerateMetadata={() => { void handleGenerateHealthMetadata(); }}
                 onRefresh={loadLibraryHealth}
-                onGenerateThumbnails={handleGenerateHealthThumbnails}
+                onGenerateThumbnails={() => { void handleGenerateHealthThumbnails(false); }}
                 onGenerateThumbnailsBoost={() => { void handleGenerateHealthThumbnails(true); }}
+                onSetThumbnailBoost={(boost) => { void handleSetHealthThumbnailBoost(boost); }}
                 onOpenRecycleBin={openHealthRecycleBin}
                 onOpenOrganizePreview={openHealthOrganizePreview}
               />
@@ -2305,6 +2351,7 @@ function App() {
           refreshing={refreshing}
           hiddenFolders={hiddenFolders}
           onRestoreHiddenFolder={handleRestoreHiddenFolder}
+          onHideFolder={handleHideFolder}
           theme={theme}
           onThemeChange={changeTheme}
           backgroundImagePath={wallpaperPath}

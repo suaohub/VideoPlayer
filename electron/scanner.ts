@@ -842,7 +842,7 @@ export function importFiles(filePaths: string[], onProgress?: ProgressCallback):
     results.push(result);
   }
 
-  const last = results.at(-1);
+  const last = results[results.length - 1];
   return last ?? {
     importRootPath: process.cwd(),
     totalVideos: 0,

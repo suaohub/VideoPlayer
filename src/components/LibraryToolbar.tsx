@@ -137,77 +137,79 @@ export function LibraryToolbar({
 
   return (
     <div className="secondary-toolbar-row library-content-toolbar">
-      <nav className="media-tabs" aria-label="媒体类型" ref={mediaTabsRef}>
-        <span
-          className="media-tab-slider"
-          aria-hidden="true"
-          style={{ width: mediaSlider.width, transform: `translateX(${mediaSlider.left}px)` }}
-        />
-        {MEDIA_TABS.map(({ value, label, Icon }) => (
-          <button key={value} className={`media-tab${mediaType === value ? ' is-active' : ''}`} onClick={() => onMediaTypeChange(value)}>
-            <Icon size={15} strokeWidth={1.85} /><span>{label}</span>
-          </button>
-        ))}
-      </nav>
-      <div className="secondary-toolbar-spacer" />
-      <span className="toolbar-count"><strong>{filteredCount.toLocaleString()}</strong><span> / {videoCount.toLocaleString()} 项</span><span className="toolbar-count-size">• {currentSizeLabel}</span></span>
-      <div className="toolbar-divider" />
-      <div className="sort-control" ref={sortRef}>
-        <button className={`toolbar-quiet-button${sortOpen ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => { setMoreOpen(false); setSortOpen((open) => !open); }}>
-          <ArrowDownUp {...ICON} /><span>{currentSort.label}</span><ChevronDown size={14} className={sortOpen ? 'rotate-180' : undefined} />
-        </button>
-        {sortOpen && <ToolbarMenu anchorRef={sortRef} onClose={() => setSortOpen(false)}>
-          {sortOptions.map(({ value, label, Icon }) => (
-            <button key={value} className={`toolbar-menu-item${sortBy === value ? ' is-active' : ''}`} onClick={() => { onSortByChange(value); setSortOpen(false); }}>
-              <Icon {...ICON} /><span>{label}</span>{sortBy === value && <span className="menu-check">✓</span>}
+      <div className="library-toolbar-summary">
+        <nav className="media-tabs" aria-label="媒体类型" ref={mediaTabsRef}>
+          <span
+            className="media-tab-slider"
+            aria-hidden="true"
+            style={{ width: mediaSlider.width, transform: `translateX(${mediaSlider.left}px)` }}
+          />
+          {MEDIA_TABS.map(({ value, label, Icon }) => (
+            <button key={value} className={`media-tab${mediaType === value ? ' is-active' : ''}`} aria-pressed={mediaType === value} onClick={() => onMediaTypeChange(value)}>
+              <Icon size={15} strokeWidth={1.85} /><span>{label}</span>
             </button>
           ))}
-        </ToolbarMenu>}
+        </nav>
+        <span className="toolbar-count"><strong>{filteredCount.toLocaleString()}</strong><span> / {videoCount.toLocaleString()} 项</span><span className="toolbar-count-size">• {currentSizeLabel}</span></span>
       </div>
-      <div className="toolbar-divider" />
-      {sortBy !== 'random' && <button className="toolbar-icon-button quiet" onClick={() => onSortDirChange(sortDir === 'asc' ? 'desc' : 'asc')} title={sortDir === 'asc' ? '升序' : '降序'}>
-        {sortDir === 'asc' ? <ArrowUp {...ICON} /> : <ArrowDown {...ICON} />}
-      </button>}
-      <button className={`toolbar-icon-button quiet${showFavorited ? ' is-active' : ''}`} onClick={() => onShowFavoritedChange(!showFavorited)} title={showFavorited ? '显示全部媒体' : `只看收藏${favoritedCount ? `（${favoritedCount}）` : ''}`}>
-        <Heart {...ICON} fill={showFavorited ? 'currentColor' : 'none'} />
-      </button>
-      <div className="view-mode-toggle" role="group" aria-label="视图模式">
-        <button className={`view-mode-option${viewMode === 'grid' ? ' is-active' : ''}`} onClick={() => onViewModeChange('grid')} title="网格视图" aria-label="网格视图" aria-pressed={viewMode === 'grid'}>
-          <Grid2x2 {...ICON} />
-        </button>
-        <button className={`view-mode-option${viewMode === 'list' ? ' is-active' : ''}`} onClick={() => onViewModeChange('list')} title="列表视图" aria-label="列表视图" aria-pressed={viewMode === 'list'}>
-          <List {...ICON} />
-        </button>
+      <div className="library-toolbar-actions" role="group" aria-label="媒体显示与操作">
+        <div className="library-toolbar-sort">
+          <div className="sort-control" ref={sortRef}>
+            <button className={`toolbar-quiet-button${sortOpen ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => { setMoreOpen(false); setSortOpen((open) => !open); }}>
+              <ArrowDownUp {...ICON} /><span>{currentSort.label}</span><ChevronDown size={14} className={sortOpen ? 'rotate-180' : undefined} />
+            </button>
+            {sortOpen && <ToolbarMenu anchorRef={sortRef} onClose={() => setSortOpen(false)}>
+              {sortOptions.map(({ value, label, Icon }) => (
+                <button key={value} className={`toolbar-menu-item${sortBy === value ? ' is-active' : ''}`} onClick={() => { onSortByChange(value); setSortOpen(false); }}>
+                  <Icon {...ICON} /><span>{label}</span>{sortBy === value && <span className="menu-check">✓</span>}
+                </button>
+              ))}
+            </ToolbarMenu>}
+          </div>
+          {sortBy !== 'random' && <button className="toolbar-icon-button quiet" onClick={() => onSortDirChange(sortDir === 'asc' ? 'desc' : 'asc')} title={sortDir === 'asc' ? '升序' : '降序'}>
+            {sortDir === 'asc' ? <ArrowUp {...ICON} /> : <ArrowDown {...ICON} />}
+          </button>}
+        </div>
+        <div className="library-toolbar-view">
+          <button className={`toolbar-icon-button quiet${showFavorited ? ' is-active' : ''}`} onClick={() => onShowFavoritedChange(!showFavorited)} title={showFavorited ? '显示全部媒体' : `只看收藏${favoritedCount ? `（${favoritedCount}）` : ''}`}>
+            <Heart {...ICON} fill={showFavorited ? 'currentColor' : 'none'} />
+          </button>
+          <div className="view-mode-toggle" role="group" aria-label="视图模式">
+            <button className={`view-mode-option${viewMode === 'grid' ? ' is-active' : ''}`} onClick={() => onViewModeChange('grid')} title="网格视图" aria-label="网格视图" aria-pressed={viewMode === 'grid'}>
+              <Grid2x2 {...ICON} />
+            </button>
+            <button className={`view-mode-option${viewMode === 'list' ? ' is-active' : ''}`} onClick={() => onViewModeChange('list')} title="列表视图" aria-label="列表视图" aria-pressed={viewMode === 'list'}>
+              <List {...ICON} />
+            </button>
+          </div>
+        </div>
+        <div className="more-control" ref={moreRef}>
+          <button className={`toolbar-quiet-button${moreOpen ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => { setSortOpen(false); setMoreOpen((open) => !open); }}>
+            <span>更多</span><ChevronDown size={14} className={moreOpen ? 'rotate-180' : undefined} />
+          </button>
+          {moreOpen && <ToolbarMenu anchorRef={moreRef} align="right" onClose={() => setMoreOpen(false)}>
+            <button className="toolbar-menu-item" onClick={() => { onOpenFeed(); setMoreOpen(false); }}><Clapperboard {...ICON} /><span>沉浸式刷视频</span></button>
+            <button className="toolbar-menu-item" onClick={() => { onShuffle(); setMoreOpen(false); }}><Dices {...ICON} /><span>随机排列</span></button>
+            <button className="toolbar-menu-item" onClick={() => { onClearFilter(); setMoreOpen(false); }}><FilterX {...ICON} /><span>清除筛选</span></button>
+            <div className="toolbar-menu-separator" />
+            <label className="toolbar-menu-toggle"><span>在列表中显示收藏</span><input type="checkbox" checked={showFavoritedInList} onChange={(event) => onShowFavoritedInListChange(event.target.checked)} /></label>
+            <label className="toolbar-menu-toggle"><span>固定列表布局</span><input type="checkbox" checked={fixedLayoutMode} onChange={(event) => { void onFixedLayoutModeChange(event.target.checked); }} /></label>
+            <div className="toolbar-menu-separator" />
+            <div className="toolbar-menu-label"><Grid2x2 {...ICON} /><span>卡片大小</span><span className="toolbar-menu-value">{cardSize}px</span></div>
+            <input className="card-size-range app-range" type="range" min={120} max={420} value={cardSize} style={{ ['--range-progress' as string]: `${((cardSize - 120) / 300) * 100}%` }} onChange={(event) => onCardSizeChange(Number(event.target.value))} />
+          </ToolbarMenu>}
+        </div>
+        {batchActionAvailable && !batchSelectionMode && (
+          <button className="library-batch-button" onClick={onEnterBatchSelection} title="批量整理当前列表中的媒体">
+            <ListChecks size={15} strokeWidth={1.9} /><span>批量整理</span>
+          </button>
+        )}
+        {mergeActionAvailable && !batchSelectionMode && !mergeSelectionMode && onEnterMergeSelection && (
+          <button className="library-batch-button merge-toolbar-button" onClick={onEnterMergeSelection} title="选择视频合并">
+            <Combine size={15} strokeWidth={1.9} /><span>视频合并</span>
+          </button>
+        )}
       </div>
-      <div className="toolbar-divider" />
-      <div className="more-control" ref={moreRef}>
-        <button className={`toolbar-quiet-button${moreOpen ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={moreOpen} onClick={() => { setSortOpen(false); setMoreOpen((open) => !open); }}>
-          <span>更多</span><ChevronDown size={14} className={moreOpen ? 'rotate-180' : undefined} />
-        </button>
-        {moreOpen && <ToolbarMenu anchorRef={moreRef} align="right" onClose={() => setMoreOpen(false)}>
-          <button className="toolbar-menu-item" onClick={() => { onOpenFeed(); setMoreOpen(false); }}><Clapperboard {...ICON} /><span>沉浸式刷视频</span></button>
-          <button className="toolbar-menu-item" onClick={() => { onShuffle(); setMoreOpen(false); }}><Dices {...ICON} /><span>随机排列</span></button>
-          <button className="toolbar-menu-item" onClick={() => { onClearFilter(); setMoreOpen(false); }}><FilterX {...ICON} /><span>清除筛选</span></button>
-          <div className="toolbar-menu-separator" />
-          <label className="toolbar-menu-toggle"><span>在列表中显示收藏</span><input type="checkbox" checked={showFavoritedInList} onChange={(event) => onShowFavoritedInListChange(event.target.checked)} /></label>
-          <label className="toolbar-menu-toggle"><span>固定列表布局</span><input type="checkbox" checked={fixedLayoutMode} onChange={(event) => { void onFixedLayoutModeChange(event.target.checked); }} /></label>
-          <div className="toolbar-menu-separator" />
-          <div className="toolbar-menu-label"><Grid2x2 {...ICON} /><span>卡片大小</span><span className="toolbar-menu-value">{cardSize}px</span></div>
-          <input className="card-size-range app-range" type="range" min={120} max={420} value={cardSize} style={{ ['--range-progress' as string]: `${((cardSize - 120) / 300) * 100}%` }} onChange={(event) => onCardSizeChange(Number(event.target.value))} />
-        </ToolbarMenu>}
-      </div>
-      {batchActionAvailable && !batchSelectionMode && <>
-        <div className="toolbar-divider" />
-        <button className="library-batch-button" onClick={onEnterBatchSelection} title="批量整理当前列表中的媒体">
-        <ListChecks size={15} strokeWidth={1.9} /><span>批量整理</span>
-        </button>
-      </>}
-      {mergeActionAvailable && !batchSelectionMode && !mergeSelectionMode && onEnterMergeSelection && <>
-        <div className="toolbar-divider" />
-        <button className="library-batch-button merge-toolbar-button" onClick={onEnterMergeSelection} title="选择视频合并">
-          <Combine size={15} strokeWidth={1.9} /><span>视频合并</span>
-        </button>
-      </>}
     </div>
   );
 }

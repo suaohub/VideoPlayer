@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unl
 import { join } from 'path';
 import * as net from 'net';
 import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress } from './queries';
-import { setThumbnailGenerationPaused } from './thumbnailQueue';
+import { setPlaybackIoActive } from './thumbnailQueue';
 import { isAudioFile } from './media';
 import { ensureMpvInputConfig } from './mpvInput';
 
@@ -47,6 +47,13 @@ export function initMpv(getWindow: () => BrowserWindow | null) {
 }
 
 let mpvProcess: ChildProcess | null = null;
+export async function waitForPlaybackIdle(): Promise<void> {
+  do {
+    while (mpvProcess) await new Promise(resolve => setTimeout(resolve, 250));
+    // Allow the key that closed the native player to be released.
+    await new Promise(resolve => setTimeout(resolve, 700));
+  } while (mpvProcess);
+}
 let videoRotation = 0;
 let videoMirrored = false;
 let ipcSocket: net.Socket | null = null;
@@ -397,7 +404,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
     } catch {
       previousProgress = null;
     }
-    setThumbnailGenerationPaused(true);
+    setPlaybackIoActive(true);
 
     const audioOnly = isAudioFile(videoPath);
     videoRotation = 0;
@@ -441,9 +448,19 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       '--border=no',
       '--show-in-taskbar=no',
       '--taskbar-progress=no',
-      // 镜像滤镜需要稳定经过视频帧处理；Windows 某些硬解路径下
-      // hflip 不会作用到最终输出，因此沿用远程播放器分支的软件解码。
-      '--hwdec=no',
+      // 优先使用显卡解码，损坏/不兼容时安全回退到软件解码。
+      // hflip 会让 mpv 在不支持该滤镜的硬件帧路径上自动回退，不必关闭所有视频的硬解。
+      '--hwdec=auto-safe',
+      // 本地文件默认可能不使用缓存。给 USB 磁盘上下载/写入造成的短时
+      // 读取延迟留出内存缓冲，限制前读和回看缓存，避免无限占用内存。
+      '--cache=yes',
+      '--cache-on-disk=no',
+      '--cache-secs=30',
+      '--demuxer-readahead-secs=30',
+      '--demuxer-max-bytes=128MiB',
+      '--demuxer-max-back-bytes=32MiB',
+      '--cache-pause=yes',
+      '--cache-pause-wait=3',
       ...(audioOnly
         ? ['--no-video', '--force-window=no']
         // 先以普通无边框窗口创建，再由 Windows SetParent 嵌入 Electron。
@@ -488,7 +505,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       persistCurrentPlayback(true);
       mpvProcess = null;
       resetCurrentPlayback();
-      setThumbnailGenerationPaused(false);
+      setPlaybackIoActive(false);
       if (mpvPlacementTimer) {
         clearTimeout(mpvPlacementTimer);
         mpvPlacementTimer = null;
@@ -505,7 +522,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       console.error('[mpv] error:', err);
       writeRuntimeLog(`[mpv-error] ${String(err)}`);
       if (mpvProcess !== currentProcess) return;
-      setThumbnailGenerationPaused(false);
+      setPlaybackIoActive(false);
       // spawn 失败不会可靠触发 exit；主动清理状态并通知播放器关闭等待层。
       if (ipcSocket) {
         ipcSocket.destroy();
@@ -535,7 +552,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
     return { success: true };
   } catch (error) {
     console.error('[mpv] Failed to start:', error);
-    setThumbnailGenerationPaused(false);
+    setPlaybackIoActive(false);
     resetCurrentPlayback();
     return { success: false, error: String(error) };
   }
@@ -719,7 +736,7 @@ function setupIpcListeners(sock: net.Socket, expectedProcess: ChildProcess, expe
     unregisterMpvWallpaperShortcut();
     mpvProcess = null;
     resetCurrentPlayback();
-    setThumbnailGenerationPaused(false);
+    setPlaybackIoActive(false);
     getWin()?.webContents.send('mpv-stopped');
     void terminateProcessTree(expectedProcess).catch((error) => {
       console.warn('[mpv] failed to stop process after IPC disconnect:', error);
@@ -1025,7 +1042,7 @@ async function stopMpvInternal() {
     console.log('[mpv] Stopping...');
     await terminateProcessTree(processToStop);
   }
-  setThumbnailGenerationPaused(false);
+  setPlaybackIoActive(false);
 }
 
 export function stopMpv(): Promise<void> {

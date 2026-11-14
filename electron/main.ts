@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, dialog, protocol, shell, globalShortcut, nativeTheme } from 'electron';
+import { WINDOW_MIN_WIDTH } from '../src/layout';
 import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync, mkdirSync, renameSync, copyFileSync, rmSync, rmdirSync, statSync } from 'fs';
 import { readFile as readFileAsync, rm as rmAsync, unlink as unlinkAsync } from 'fs/promises';
 import { isAbsolute, join, parse, relative, resolve, sep } from 'path';
@@ -8,9 +9,12 @@ import {
   syncMpvWindowBounds, hideMpvWindow, writeWallpaperJpeg, rotateVideo, toggleVideoMirror,
 } from './mpv';
 import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, refreshImportedFolders, refreshImportedSubfolders } from './scanner';
-import { thumbnailFilePathFromUrl, getThumbnailDir, generateThumbnailAsync, probeVideoAsync, resolveBinary } from './thumbnail';
-import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, startBackgroundMetadataQueue, setMetadataForegroundActivity, beginThumbnailWork } from './thumbnailQueue';
+import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
+import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
+import { generateMetadataFullSpeed } from './thumbnailQueue';
+import { waitForPlaybackIdle } from './mpv';
+import { getThumbnailFailures, recordThumbnailFailure } from './thumbnailFailures';
 import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolderLocked, isFolderLocked, getVideos, getVideoCount, getSetting, setSetting, deleteFolderCascade, getFolderDeleteTargets, deleteTag, toggleFavorite, getFavoritedCount, batchUnfavorite, toggleMarkedForDeletion, getMarkedForDeletionCount, batchUnmarkForDeletion, exportMarkedForDeletionList, getUnfavoritedFileCandidatesInFolder, deleteVideoRecords, getVideoDeleteTargets, getOrganizeCategories, createOrganizeCategory, renameOrganizeCategory, deleteOrganizeCategory, reorderOrganizeCategories, setOrganizeCategoryEnabled, setVideoOrganizeCategory, batchSetVideoOrganizeCategory, getAllOrganizeCandidates, getOrganizeCandidatesInFolders, getOrCreateOrganizeFolder, updateVideoPath, getPlaybackProgress, getPlaybackProgressForVideo, savePlaybackProgress, savePlaybackProgressForVideo, clearPlaybackProgress, clearPlaybackProgressForVideo, getRecentPlayback, VideoFilter } from './queries';
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
 import { createReadStream } from 'fs';
@@ -59,11 +63,12 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 720,
+    minWidth: WINDOW_MIN_WIDTH,
     frame: false,
     title: 'MediaNest — Local Media Library',
     autoHideMenuBar: true,
     hasShadow: true,
-    backgroundColor: '#f4f5f8',
+    backgroundColor: bootTheme === 'day' ? '#f2f4f8' : '#111318',
     icon: join(app.getAppPath(), 'assets', 'icon.ico'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -103,9 +108,6 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  ipcMain.on('media-metadata-activity', (event, isActive: boolean) => {
-    if (event.sender === mainWindow?.webContents) setMetadataForegroundActivity(Boolean(isActive));
-  });
   console.log('[shortcut] rotate registered:', globalShortcut.register('CommandOrControl+Alt+R', () => rotateVideo()));
   console.log('[shortcut] mirror registered:', globalShortcut.register('CommandOrControl+Alt+M', () => toggleVideoMirror()));
   protocol.handle('thumb', async (request) => {
@@ -200,7 +202,6 @@ app.whenReady().then(() => {
 
   initMpv(() => mainWindow);
   createWindow();
-  startBackgroundMetadataQueue();
   // 不在启动时自动扫描历史缺图，避免单个异常文件让每次启动都显示补图进度。
   // 新导入或内容发生变化的文件会在扫描时入队；历史缺图通过健康中心手动生成。
 });
@@ -544,17 +545,12 @@ ipcMain.handle('merge-videos', async (_event, videoPaths: string[], _totalDurati
 
 // 导入文件夹（扫描 + 入库），带进度推送
 ipcMain.handle('import-folders', async (event, folderPaths: string[]) => {
-  const releaseMetadata = beginThumbnailWork();
   const results = [];
-  try {
-    for (const folderPath of folderPaths) {
-      const result = importFolder(folderPath, (current, total, file) => {
-        mainWindow?.webContents.send('import-progress', { current, total, file, folderPath });
-      });
-      results.push(result);
-    }
-  } finally {
-    releaseMetadata();
+  for (const folderPath of folderPaths) {
+    const result = importFolder(folderPath, (current, total, file) => {
+      mainWindow?.webContents.send('import-progress', { current, total, file, folderPath });
+    });
+    results.push(result);
   }
   mainWindow?.webContents.send('import-done');
   return results;
@@ -597,15 +593,9 @@ ipcMain.handle('refresh-imported-folders', async () => {
 
 // 导入直接选择的视频文件，带进度推送
 ipcMain.handle('import-video-files', async (event, filePaths: string[]) => {
-  const releaseMetadata = beginThumbnailWork();
-  let result;
-  try {
-    result = importFiles(filePaths, (current, total, file) => {
-      mainWindow?.webContents.send('import-progress', { current, total, file, folderPath: '' });
-    });
-  } finally {
-    releaseMetadata();
-  }
+  const result = importFiles(filePaths, (current, total, file) => {
+    mainWindow?.webContents.send('import-progress', { current, total, file, folderPath: '' });
+  });
   mainWindow?.webContents.send('import-done');
   return [result];
 });
@@ -696,7 +686,7 @@ function pathVolumeRoot(filePath: string): string {
   return parse(resolve(filePath)).root;
 }
 
-const DRIVE_ORGANIZE_FOLDER_NAME = 'MediaNest整理';
+const DRIVE_ORGANIZE_FOLDER_NAME = '整理';
 
 function isSamePath(firstPath: string, secondPath: string): boolean {
   const first = resolve(firstPath);
@@ -711,6 +701,8 @@ function isSamePath(firstPath: string, secondPath: string): boolean {
  * 这样每个盘符中的整理入口名称一致，也避免用户还要记住一个额外的目录名。
  */
 function getDriveOrganizeRoot(sourcePath: string, configuredDestinationRoot?: string): string {
+  const existingRoot = join(pathVolumeRoot(sourcePath), DRIVE_ORGANIZE_FOLDER_NAME);
+  if (existsSync(existingRoot) && statSync(existingRoot).isDirectory()) return existingRoot;
   const configuredBaseName = configuredDestinationRoot
     ? parse(configuredDestinationRoot).base.trim()
     : '';
@@ -858,10 +850,8 @@ ipcMain.handle('organize-folders', async (event, folderIds: number[], destinatio
           ? { id: candidate.folder_id, path: candidate.folder_path }
           : sourceFolders.find((folder) => isPathWithin(candidate.folder_path, folder.path));
         if (!sourceFolder) continue;
-        const sameVolumeAsDestination = Boolean(
-          configuredDestinationRoot
-          && configuredDestinationVolume === pathVolumeKey(candidate.path),
-        );
+        const sameVolumeAsDestination = configuredDestinationRoot !== undefined
+          && configuredDestinationVolume === pathVolumeKey(candidate.path);
         const effectiveDestinationRoot = sameVolumeAsDestination
           ? configuredDestinationRoot
           : getDriveOrganizeRoot(candidate.path, configuredDestinationRoot);
@@ -913,10 +903,8 @@ ipcMain.handle('organize-folders', async (event, folderIds: number[], destinatio
       try {
         // 集中位置只接收同盘文件；跨盘文件自动在源盘根目录下创建
         // 与集中目录同名的整理目录，避免跨盘复制 + 删除，长时间占用外接硬盘。
-        const sameVolumeAsDestination = Boolean(
-          configuredDestinationRoot
-          && configuredDestinationVolume === pathVolumeKey(candidate.path),
-        );
+        const sameVolumeAsDestination = configuredDestinationRoot !== undefined
+          && configuredDestinationVolume === pathVolumeKey(candidate.path);
         const effectiveDestinationRoot = sameVolumeAsDestination
           ? configuredDestinationRoot
           : getDriveOrganizeRoot(candidate.path, configuredDestinationRoot);
@@ -1115,33 +1103,51 @@ ipcMain.handle('get-library-health', async () => {
   }
 });
 
+ipcMain.handle('generate-metadata-full-speed', (event) => {
+  const sender = event.sender;
+  const batch = generateMetadataFullSpeed((progress) => {
+    if (!sender.isDestroyed()) sender.send('metadata-generation-progress', progress);
+  });
+  void batch.completion.catch((error) => {
+    if (!sender.isDestroyed()) sender.send('metadata-generation-progress', {
+      total: batch.total, completed: 0, failed: batch.total, active: 0, done: true, paused: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+  return { total: batch.total };
+});
+
+ipcMain.handle('get-thumbnail-failures', () => getThumbnailFailures());
+ipcMain.handle('get-thumbnail-progress', () => getThumbnailProgress());
+ipcMain.handle('set-thumbnail-generation-boost', (_event, boost: boolean) => {
+  setThumbnailGenerationBoost(Boolean(boost));
+  return { success: true, progress: getThumbnailProgress() };
+});
+ipcMain.handle('wait-for-playback-idle', () => waitForPlaybackIdle());
+
 ipcMain.handle('generate-thumbnails', async (event, boost = false) => {
   // 健康中心的“生成预览”同时修复已存在但文件已丢失的 thumb:// 记录。
   setThumbnailGenerationBoost(Boolean(boost));
   backfillMissingThumbnails(true);
-  return { success: true };
+  return { success: true, progress: getThumbnailProgress() };
 });
 
 ipcMain.handle('regenerate-thumbnail', async (event, videoId: number) => {
   const db = getDb();
   const row = db
-    .prepare('SELECT path, duration FROM videos WHERE id = ?')
-    .get(videoId) as { path: string; duration: number | null } | undefined;
+    .prepare('SELECT path, duration, width, height, aspect_ratio FROM videos WHERE id = ?')
+    .get(videoId) as { path: string; duration: number | null; width: number | null; height: number | null; aspect_ratio: number | null } | undefined;
 
   if (!row) return { success: false, error: '视频记录不存在' };
   if (!existsSync(row.path)) return { success: false, error: '视频文件当前不可用' };
   if (isAudioFile(row.path)) return { success: false, error: '音频文件不需要生成缩略图' };
 
   try {
-    const metadata = await probeVideoAsync(row.path);
-    const duration = metadata.duration ?? row.duration ?? 1;
-    const minTime = duration > 2 ? duration * 0.05 : 0.1;
-    const maxTime = duration > 2 ? Math.max(minTime, duration * 0.9) : Math.max(minTime, duration * 0.5);
-    const timestamp = minTime + Math.random() * (maxTime - minTime);
-    const thumbnailPath = await generateThumbnailAsync(row.path, metadata, {
-      force: true,
-      timestamp,
-    });
+    const metadata = await buildThumbnailAsync(row.path,
+      { duration: row.duration, width: row.width, height: row.height, aspect_ratio: row.aspect_ratio },
+      { force: true, randomTimestamp: true });
+    const thumbnailPath = metadata.thumbnail_path;
+    const timestamp = metadata.timestamp;
 
     if (!thumbnailPath) return { success: false, error: '缩略图生成失败' };
 
@@ -1175,6 +1181,7 @@ ipcMain.handle('regenerate-thumbnail', async (event, videoId: number) => {
     return { success: true, timestamp, thumbnail_path: refreshedThumbnailPath };
   } catch (error) {
     console.error('[regenerate-thumbnail] failed:', error);
+    recordThumbnailFailure(row.path, error instanceof Error ? error.message : String(error));
     return { success: false, error: String(error) };
   }
 });

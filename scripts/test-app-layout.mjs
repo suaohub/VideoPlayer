@@ -1,0 +1,55 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+import { build } from 'esbuild';
+import electronPath from 'electron';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const temporaryRoot = resolve(tmpdir());
+const directory = await mkdtemp(join(temporaryRoot, 'medianest-app-layout-'));
+try {
+  const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  await build({
+    absWorkingDir: root, entryPoints: ['src/main.tsx'], bundle: true,
+    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl' },
+    define: { __APP_VERSION__: JSON.stringify(version) },
+    outfile: join(directory, 'fixture.js'),
+  });
+  await build({
+    absWorkingDir: root, entryPoints: ['src/layout.ts'], bundle: true,
+    platform: 'node', format: 'cjs', outfile: join(directory, 'layout.cjs'),
+  });
+  // No preload/IPC: the real App uses its synthetic browser data and isolated localStorage.
+  await writeFile(join(directory, 'index.html'), `<!doctype html><html data-theme="day">
+    <head><meta charset="utf-8"><link rel="stylesheet" href="fixture.css">
+    <style>html,body,#root{height:100%;margin:0;overflow:hidden}#root{visibility:visible!important;opacity:1!important}</style></head>
+    <body><div id="root"></div><script>
+    localStorage.setItem('setting:sidebarWidth', '360');
+    localStorage.setItem('setting:libraryViewMode', 'list');
+    localStorage.setItem('setting:theme', 'day');
+    </script><script src="fixture.js"></script></body></html>`);
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  let diagnostics = '';
+  const code = await new Promise((done, reject) => {
+    const child = spawn(electronPath, [join(root, 'tests/appLayout.electron.cjs'), directory], {
+      env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const timer = setTimeout(() => { child.kill(); reject(new Error('Application layout test timed out')); }, 90000);
+    child.stdout.on('data', data => { diagnostics += data; });
+    child.stderr.on('data', data => { diagnostics += data; });
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('exit', exitCode => { clearTimeout(timer); done(exitCode); });
+  });
+  const result = JSON.parse(await readFile(join(directory, 'results.json'), 'utf8'));
+  if (code !== 0 || !result.success) throw new Error(result.error || diagnostics);
+  for (const check of result.results) console.log('PASS ' + check);
+  if (env.MEDIANEST_APP_SCREENSHOTS) console.log('Screenshots: ' + env.MEDIANEST_APP_SCREENSHOTS);
+} finally {
+  const target = relative(temporaryRoot, resolve(directory));
+  if (!target || isAbsolute(target) || target.startsWith('..')
+      || !basename(directory).startsWith('medianest-app-layout-')) throw new Error('Unexpected layout cleanup target');
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}

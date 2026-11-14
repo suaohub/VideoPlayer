@@ -1425,20 +1425,46 @@ textarea:focus-visible,
   font-size: 12px;
 }
 
-/* 工具栏控件共用同一条 32px 控制线，避免窄窗口下右侧按钮撑高并挤压分类滑块。 */
+/* 按内容区的可用宽度换行，侧栏展开或拖宽时仍能完整显示每个操作。 */
 .library-list-header .library-content-toolbar {
   min-width: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  overflow: visible;
 }
 
-.library-list-header .library-content-toolbar::-webkit-scrollbar {
-  display: none;
-}
-
-.library-list-header .library-content-toolbar .secondary-toolbar-spacer {
+.library-toolbar-summary {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   min-width: 0;
+}
+
+.library-toolbar-summary .toolbar-count {
+  margin-left: auto;
+}
+
+.library-toolbar-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.library-toolbar-sort,
+.library-toolbar-view {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
 }
 
 .library-list-header .library-content-toolbar .media-tabs,
@@ -1494,18 +1520,9 @@ textarea:focus-visible,
 }
 
 .library-list-header .library-content-toolbar .library-batch-button {
+  flex-shrink: 0;
   padding-inline: 12px;
   border-radius: 8px;
-}
-
-@media (max-width: 1120px) {
-  .library-list-header .library-content-toolbar {
-    gap: 6px;
-  }
-
-  .library-list-header .library-content-toolbar .toolbar-count-size {
-    display: none;
-  }
 }
 
 @media (max-width: 520px) {
@@ -1656,6 +1673,7 @@ textarea:focus-visible,
   flex: 0 0 auto;
   width: 100%;
   margin: 0 0 12px;
+  container: library-header / inline-size;
 }
 
 .library-list-header .library-content-toolbar {
@@ -1665,6 +1683,33 @@ textarea:focus-visible,
   border-bottom: 1px solid color-mix(in srgb, var(--line-subtle) 58%, transparent);
   border-radius: 0;
   background: transparent;
+}
+
+@container library-header (max-width: 560px) {
+  .library-list-header .library-content-toolbar {
+    padding-inline: 12px;
+  }
+
+  .library-toolbar-summary {
+    flex-basis: 100%;
+  }
+
+  .library-list-header .library-content-toolbar .media-tabs {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .library-list-header .library-content-toolbar .media-tab {
+    flex: 1 1 0;
+    justify-content: center;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .library-toolbar-actions {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
 }
 
 .library-list-header .content-heading {
@@ -3801,9 +3846,13 @@ button[aria-busy='true'] {
   filter: none;
 }
 
+.video-grid-content-list {
+  container: media-list / inline-size;
+}
+
 .video-list {
   position: relative;
-  min-width: 760px;
+  min-width: 0;
 }
 
 .video-list-row {
@@ -3945,13 +3994,13 @@ button[aria-busy='true'] {
   background: var(--accent);
 }
 
-@media (max-width: 900px) {
+@container media-list (max-width: 900px) {
   .video-list-row {
-    grid-template-columns: 96px minmax(220px, 1fr) 58px 80px 34px;
+    grid-template-columns: 96px minmax(0, 1fr) 58px 80px 34px;
   }
 
   .video-list-row.is-selection-mode {
-    grid-template-columns: 32px 96px minmax(220px, 1fr) 58px 80px 34px;
+    grid-template-columns: 32px 96px minmax(0, 1fr) 58px 80px 34px;
     padding-left: 12px;
   }
 
@@ -4613,6 +4662,18 @@ button[aria-busy='true'] {
 /* Keep the wallpaper in the content area; give toolbar controls a steadier surface. */
 .app-topbar .search-field {
   background: color-mix(in srgb, var(--surface-2) 94%, transparent) !important;
+}
+
+.app-topbar .search-field:focus-within {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--line-default)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent) !important;
+}
+
+/* The wrapper provides the focus indicator; avoid a second rectangular ring inside it. */
+.app-topbar .search-field input:focus {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .app-topbar .media-tabs {

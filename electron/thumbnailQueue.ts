@@ -1,8 +1,9 @@
 import { getDb } from './db';
-import { generateThumbnailAsync, probeVideoAsync, thumbnailFilePathFromUrl, VideoMetadata } from './thumbnail';
+import { recordThumbnailFailure } from './thumbnailFailures';
+import { buildThumbnailAsync, isValidThumbnailFile, thumbnailFilePathFromUrl, VideoMetadata } from './thumbnail';
 import * as fs from 'fs';
 import * as os from 'os';
-import { isAudioFile, isTextFile, isComicExt, VIDEO_EXTS, AUDIO_EXTS } from './media';
+import { isAudioFile, isTextFile, isComicExt, VIDEO_EXTS } from './media';
 import { probeMediaMetadata, MediaMetadata } from './mediaMetadata';
 
 // 缩略图后台生成队列：限并发、非阻塞，逐个生成后更新 DB 并通过事件通知渲染进程。
@@ -17,8 +18,17 @@ export interface ThumbnailReadyPayload {
 }
 
 export interface ThumbnailProgress {
+  batchId: number;
   done: number;
+  completed: number;
+  failed: number;
+  skipped: number;
   total: number;
+  active: number;
+  pending: number;
+  paused: boolean;
+  boosted: boolean;
+  finished: boolean;
 }
 
 // 事件回调由 main.ts 注册（解耦，队列不直接依赖 BrowserWindow）
@@ -35,7 +45,6 @@ export function setThumbnailListeners(ready: ReadyListener, progress: ProgressLi
   onReady = ready;
   onProgress = progress;
   onMetadataReady = metadataReady ?? null;
-  scheduleMetadataProbe();
 }
 
 // 缩略图属于后台任务，不能与 mpv 播放争抢磁盘、CPU 和解码器。
@@ -46,8 +55,9 @@ let boostMode = false;
 
 export function setThumbnailGenerationBoost(value: boolean) {
   boostMode = value;
-  notifyActivity();
-  if (!value) pump();
+  // Apply the new limit to the existing queue immediately, without re-enqueuing failed items.
+  pump();
+  emitProgress();
 }
 
 // 待处理队列（去重：已在队列或处理中的 id 不重复加入）
@@ -58,107 +68,95 @@ const queued = new Set<number>();
 const blocked = new Map<number, 'missing' | 'failed' | 'skip'>();
 let active = 0;
 let paused = false;
-let foregroundWork = 0;
-let metadataTimer: ReturnType<typeof setTimeout> | null = null;
-let metadataAbort: AbortController | null = null;
-let metadataActive = false;
-let metadataUserIdle = false;
-let metadataStarted = false;
-const METADATA_EXTS = [...VIDEO_EXTS, ...AUDIO_EXTS];
+let playbackActive = false;
+const thumbnailControllers = new Set<AbortController>();
+const batchControllers = new Set<AbortController>();
 
-function notifyActivity() {
-  const busy = paused || foregroundWork > 0 || active > 0 || pending.length > 0 || !metadataUserIdle;
-  if (busy) {
-    if (metadataTimer) clearTimeout(metadataTimer);
-    metadataTimer = null;
-    metadataAbort?.abort();
-  } else {
-    scheduleMetadataProbe();
+// 与导入等操作的 paused 独立，避免其他任务结束时意外解除播放保护。
+export function setPlaybackIoActive(value: boolean) {
+  playbackActive = value;
+  if (value) {
+    for (const controller of thumbnailControllers) controller.abort();
+    for (const controller of batchControllers) controller.abort();
   }
+  emitProgress();
+  metadataBatch?.emit();
+  if (!value) pump();
 }
+export interface MetadataGenerationProgress { total: number; completed: number; failed: number; active: number; done: boolean; paused: boolean; }
+interface MetadataBatch { total: number; completion: Promise<{ total: number; completed: number; failed: number }>; listeners: Set<(progress: MetadataGenerationProgress) => void>; emit: () => void; }
+let metadataBatch: MetadataBatch | null = null;
 
-export function startBackgroundMetadataQueue() {
-  metadataStarted = true;
-  scheduleMetadataProbe();
-}
 
-export function stopBackgroundMetadataQueue() {
-  metadataStarted = false;
-  if (metadataTimer) clearTimeout(metadataTimer);
-  metadataTimer = null;
-  metadataAbort?.abort();
-}
-
-export function setMetadataForegroundActivity(isActive: boolean) {
-  metadataUserIdle = !isActive;
-  notifyActivity();
-}
-
-// 供同步的扫描/补图操作声明前台工作，低优先级规格探测会立即让路。
-export function beginThumbnailWork(): () => void {
-  foregroundWork++;
-  notifyActivity();
-  let released = false;
-  return () => {
-    if (released) return;
-    released = true;
-    foregroundWork = Math.max(0, foregroundWork - 1);
-    notifyActivity();
-  };
-}
-
-// 深度规格只在缩略图队列空闲时后台读取，一次一个文件；任务前留出空闲间隔，
-// 活跃的缩略图、导入扫描或播放会立即取消尚在进行的低优先级探测。
-function scheduleMetadataProbe() {
-  if (!metadataStarted || !metadataUserIdle || metadataTimer || metadataActive || paused || foregroundWork > 0 || active > 0 || pending.length > 0) return;
-  metadataTimer = setTimeout(() => {
-    metadataTimer = null;
-    void processOneMetadata().catch(() => { /* 后台失败不能影响主界面 */ });
-  }, 1800);
-}
-
-async function processOneMetadata() {
-  if (metadataActive || !metadataUserIdle || paused || foregroundWork > 0 || active > 0 || pending.length > 0) return;
+// Explicit health-center action: retry missing video codecs without idle delays.
+export function generateMetadataFullSpeed(onProgress?: (progress: MetadataGenerationProgress) => void) {
+  if (metadataBatch) {
+    if (onProgress) metadataBatch.listeners.add(onProgress);
+    return metadataBatch;
+  }
   const db = getDb();
-  const row = db.prepare(`SELECT id, path, size, mtime FROM videos
-    WHERE metadata_scanned_at IS NULL AND LOWER(ext) IN (${METADATA_EXTS.map(() => '?').join(',')})
-    ORDER BY added_at DESC, id DESC LIMIT 1`).get(...METADATA_EXTS) as { id: number; path: string; size: number; mtime: number } | undefined;
-  if (!row) return;
-  metadataActive = true;
-  metadataAbort = new AbortController();
-  const probeController = metadataAbort;
-  try {
-    const metadata = await probeMediaMetadata(row.path, probeController.signal);
-    if (probeController.signal.aborted) return;
-    if (!metadata) {
-      // 结果为空也缓存这次尝试，避免坏文件每次启动都反复读取。
-      db.prepare('UPDATE videos SET metadata_scanned_at = ? WHERE id = ? AND path = ? AND size IS ? AND mtime IS ?')
-        .run(Date.now(), row.id, row.path, row.size, row.mtime);
-      return;
-    }
-    const result = db.prepare(`UPDATE videos SET video_codec = ?, video_bit_depth = ?, audio_codec = ?,
+  const rows = db.prepare(`SELECT id, path, size, mtime FROM videos
+    WHERE (metadata_scanned_at IS NULL OR video_codec IS NULL OR video_codec = '' OR duration IS NULL OR width IS NULL OR height IS NULL)
+      AND LOWER(ext) IN (${[...VIDEO_EXTS].map(() => '?').join(',')})`)
+    .all(...VIDEO_EXTS) as Array<{ id: number; path: string; size: number; mtime: number }>;
+  let index = 0;
+  const retryRows: typeof rows = [];
+  let completed = 0;
+  let failed = 0;
+  let active = 0;
+  const listeners = new Set(onProgress ? [onProgress] : []);
+  const emit = (done = false) => {
+    const progress = { total: rows.length, completed, failed, active, done, paused: playbackActive && !done };
+    for (const listener of listeners) listener(progress);
+  };
+  emit(rows.length === 0);
+  const completion = Promise.resolve().then(async () => {
+    const update = db.prepare(`UPDATE videos SET video_codec = ?, video_bit_depth = ?, audio_codec = ?,
       audio_channels = ?, audio_channel_layout = ?, metadata_scanned_at = ?,
-      width = COALESCE(?, width), height = COALESCE(?, height), aspect_ratio = COALESCE(?, aspect_ratio)
-      WHERE id = ? AND path = ? AND size IS ? AND mtime IS ?`)
-      .run(metadata.video_codec, metadata.video_bit_depth, metadata.audio_codec, metadata.audio_channels,
-        metadata.audio_channel_layout, Date.now(), metadata.width, metadata.height, metadata.aspect_ratio,
-        row.id, row.path, row.size, row.mtime);
-    if (result.changes > 0) onMetadataReady?.({ id: row.id, ...metadata });
-  } catch {
-    if (!probeController.signal.aborted) {
-      db.prepare('UPDATE videos SET metadata_scanned_at = ? WHERE id = ? AND path = ? AND size IS ? AND mtime IS ?')
-        .run(Date.now(), row.id, row.path, row.size, row.mtime);
-    }
-  } finally {
-    metadataActive = false;
-    if (metadataAbort === probeController) metadataAbort = null;
-    scheduleMetadataProbe();
-  }
+      duration = COALESCE(?, duration), width = COALESCE(?, width), height = COALESCE(?, height), aspect_ratio = COALESCE(?, aspect_ratio)
+      WHERE id = ? AND path = ? AND size IS ? AND mtime IS ?`);
+    await Promise.all(Array.from({ length: Math.min(rows.length, Math.max(1, Math.min(8, os.cpus().length))) }, async () => {
+      while (index < rows.length || retryRows.length > 0) {
+        while (playbackActive) await new Promise(resolve => setTimeout(resolve, 250));
+        const row = retryRows.shift() ?? rows[index++];
+        if (!row) break;
+        const controller = new AbortController();
+        batchControllers.add(controller);
+        active++;
+        emit();
+        try {
+          const metadata = await probeMediaMetadata(row.path, controller.signal);
+          if (controller.signal.aborted) { retryRows.push(row); continue; }
+          if (!metadata?.video_codec) { failed++; continue; }
+          const result = update.run(metadata.video_codec, metadata.video_bit_depth, metadata.audio_codec,
+            metadata.audio_channels, metadata.audio_channel_layout, Date.now(), metadata.duration, metadata.width, metadata.height,
+            metadata.aspect_ratio, row.id, row.path, row.size, row.mtime);
+          if (!result.changes) { failed++; continue; }
+          completed++;
+          onMetadataReady?.({ id: row.id, ...metadata });
+        } catch {
+          if (controller.signal.aborted) retryRows.push(row);
+          else failed++;
+        }
+        finally { batchControllers.delete(controller); active--; emit(); }
+      }
+    }));
+    return { total: rows.length, completed, failed };
+  }).finally(() => {
+    emit(true);
+    metadataBatch = null;
+  });
+  metadataBatch = { total: rows.length, completion, listeners, emit };
+  return metadataBatch;
 }
 
 // 进度统计（一轮批次内累计）
 let doneCount = 0;
 let totalCount = 0;
+let batchId = 0;
+let completedCount = 0;
+let failedCount = 0;
+let skippedCount = 0;
 
 // 把一批视频 id 加入队列。priorityIds 里的排到最前（首屏优先出图）。
 export function enqueueThumbnails(ids: number[], priorityIds: number[] = []) {
@@ -172,63 +170,79 @@ export function enqueueThumbnails(ids: number[], priorityIds: number[] = []) {
   for (const id of ordered) {
     if (queued.has(id)) continue;
     if (blocked.has(id)) continue;
+    if (active === 0 && pending.length === 0 && doneCount === totalCount) {
+      batchId++;
+      doneCount = totalCount = completedCount = failedCount = skippedCount = 0;
+    }
     queued.add(id);
     pending.push(id);
     totalCount++;
   }
 
   emitProgress();
-  notifyActivity();
   pump();
 }
 
-function emitProgress() {
-  onProgress?.({ done: doneCount, total: totalCount });
+export function getThumbnailProgress(): ThumbnailProgress {
+  return { batchId, done: doneCount, completed: completedCount, failed: failedCount, skipped: skippedCount,
+    total: totalCount, active, pending: pending.length, paused: paused || playbackActive, boosted: boostMode,
+    finished: totalCount > 0 && doneCount === totalCount && active === 0 && pending.length === 0 };
 }
 
-// 队列跑空后重置计数，下一批重新从 0 计
-function maybeResetCounters() {
-  if (active === 0 && pending.length === 0) {
-    doneCount = 0;
-    totalCount = 0;
-    boostMode = false;
-  }
+function emitProgress() {
+  onProgress?.(getThumbnailProgress());
 }
 
 function pump() {
-  if (paused) return;
-  const concurrency = boostMode ? Math.max(1, os.cpus().length || CONCURRENCY) : CONCURRENCY;
-  while (!paused && active < concurrency && pending.length > 0) {
+  if (paused || playbackActive) return;
+  const concurrency = boostMode ? Math.min(8, Math.max(1, os.cpus().length || CONCURRENCY)) : CONCURRENCY;
+  while (!paused && !playbackActive && active < concurrency && pending.length > 0) {
     const id = pending.shift()!;
+    const controller = new AbortController();
+    thumbnailControllers.add(controller);
     active++;
-    processOne(id).finally(() => {
+    let outcome: ThumbnailOutcome = 'failed';
+    processOne(id, controller.signal).then((result) => { outcome = result; }).catch((error) => {
+      console.warn('[thumbnailQueue] unexpected failure:', id, error);
+    }).finally(() => {
       active--;
-      queued.delete(id);
-      doneCount++;
+      thumbnailControllers.delete(controller);
+      if (controller.signal.aborted) pending.unshift(id);
+      else {
+        queued.delete(id);
+        doneCount++;
+        if (outcome === 'completed') completedCount++;
+        else if (outcome === 'failed') failedCount++;
+        else skippedCount++;
+      }
+      if (active === 0 && pending.length === 0) boostMode = false;
       emitProgress();
-      maybeResetCounters();
-      notifyActivity();
       pump();
     });
   }
+  emitProgress();
 }
 
 // 播放期间暂停启动新的缩略图任务，已运行任务会自然结束。
 export function setThumbnailGenerationPaused(value: boolean) {
   paused = value;
-  notifyActivity();
+  emitProgress();
   if (!paused) pump();
 }
 
-async function processOne(id: number) {
+type ThumbnailOutcome = 'completed' | 'failed' | 'skipped';
+
+async function processOne(id: number, signal: AbortSignal): Promise<ThumbnailOutcome> {
   const db = getDb();
   const row = db
     .prepare(`
-      SELECT path, ext, thumbnail_path, duration, width, height, aspect_ratio
+      SELECT path, size, mtime, ext, thumbnail_path, duration, width, height, aspect_ratio
       FROM videos WHERE id = ?
     `)
     .get(id) as {
       path: string;
+      size: number | null;
+      mtime: number | null;
       ext: string | null;
       thumbnail_path: string | null;
       duration: number | null;
@@ -236,27 +250,28 @@ async function processOne(id: number) {
       height: number | null;
       aspect_ratio: number | null;
     } | undefined;
-  if (!row) return;
+  if (!row) return 'skipped';
 
   // 音频/文本没有视频画面，漫画缩略图直接指向首图，都不启动 ffmpeg 生成缩略图。
   // 记录为 skip，避免刷新扫描时每次都把这些记录重新计入缩略图队列。
   if (isAudioFile(row.path) || isTextFile(row.path) || isComicExt(row.ext)) {
     blocked.set(id, 'skip');
-    return;
+    return 'skipped';
   }
 
   // 已有缩略图且文件仍在磁盘上：跳过（不重跑 ffprobe/ffmpeg，也不重复发事件）。
   // 覆盖重开补图 + 重新导入已导入文件夹两种场景。
   if (row.thumbnail_path) {
     const file = thumbnailFilePathFromUrl(row.thumbnail_path);
-    if (file && fs.existsSync(file)) return;
+    if (file && isValidThumbnailFile(file)) return 'skipped';
   }
 
   // 源视频当前够不着（比如所在磁盘/移动硬盘没挂载）：跳过，不 probe、不跑 ffmpeg。
   // 这类视频 thumbnail_path 仍为 NULL，下次盘插回来重启时会自然重试生成。
   if (!fs.existsSync(row.path)) {
     blocked.set(id, 'missing');
-    return;
+    recordThumbnailFailure(row.path, '源文件不存在或无法访问，请检查文件路径及磁盘连接。');
+    return 'failed';
   }
 
   try {
@@ -268,24 +283,23 @@ async function processOne(id: number) {
       height: row.height,
       aspect_ratio: row.aspect_ratio,
     };
-    const metadata = row.duration != null && row.width != null && row.height != null
-      ? storedMetadata
-      : await probeVideoAsync(row.path);
-    const thumbnail_path = await generateThumbnailAsync(row.path, metadata);
-    if (!thumbnail_path) {
+    const thumb = await buildThumbnailAsync(row.path, storedMetadata, { signal });
+    signal.throwIfAborted();
+    if (!thumb.thumbnail_path) {
       blocked.set(id, 'failed');
-      return;
+      recordThumbnailFailure(row.path, '未能生成有效的缩略图。');
+      return 'failed';
     }
-    const thumb = { ...metadata, thumbnail_path };
-    db.prepare(`
+    const updated = db.prepare(`
       UPDATE videos
       SET thumbnail_path = COALESCE(?, thumbnail_path),
           duration = COALESCE(?, duration),
           width = COALESCE(?, width),
           height = COALESCE(?, height),
           aspect_ratio = COALESCE(?, aspect_ratio)
-      WHERE id = ?
-    `).run(thumb.thumbnail_path, thumb.duration, thumb.width, thumb.height, thumb.aspect_ratio, id);
+      WHERE id = ? AND path = ? AND size IS ? AND mtime IS ?
+    `).run(thumb.thumbnail_path, thumb.duration, thumb.width, thumb.height, thumb.aspect_ratio, id, row.path, row.size, row.mtime);
+    if (!updated.changes) return 'skipped';
 
     onReady?.({
       id,
@@ -296,9 +310,13 @@ async function processOne(id: number) {
       aspect_ratio: thumb.aspect_ratio,
     });
     blocked.delete(id);
+    return 'completed';
   } catch (error) {
+    if (signal.aborted) return 'skipped';
     blocked.set(id, 'failed');
     console.warn('[thumbnailQueue] failed for id', id, error);
+    recordThumbnailFailure(row.path, error instanceof Error ? error.message : String(error));
+    return 'failed';
   }
 }
 
@@ -310,14 +328,14 @@ export function enqueueMissingThumbnails(priorityIds: number[] = [], includeBrok
   const db = getDb();
   const rows = db.prepare(`
     SELECT id, path, ext, thumbnail_path FROM videos
-    WHERE thumbnail_path IS NULL
+    WHERE thumbnail_path IS NULL OR thumbnail_path = ''
       OR ${includeBroken ? "(thumbnail_path LIKE 'thumb://%' OR thumbnail_path LIKE 'file:///%')" : '0'}
   `).all() as { id: number; path: string; ext: string | null; thumbnail_path: string | null }[];
   const missing = rows.filter((row) => {
     if (!row.thumbnail_path) return true;
     if (!includeBroken) return false;
     const file = thumbnailFilePathFromUrl(row.thumbnail_path);
-    return Boolean(file && !fs.existsSync(file));
+    return Boolean(file && !isValidThumbnailFile(file));
   });
   if (includeBroken) {
     for (const row of missing) blocked.delete(row.id);

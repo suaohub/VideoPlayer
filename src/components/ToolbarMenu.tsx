@@ -34,8 +34,10 @@ export function ToolbarMenu({ anchorRef, align = 'left', onClose, children }: To
     const observer = new ResizeObserver(updatePosition);
     observer.observe(anchor);
     observer.observe(menu);
+    const toolbar = anchor.closest('.library-content-toolbar');
+    if (toolbar) observer.observe(toolbar);
     window.addEventListener('resize', updatePosition);
-    // Capture scroll events from the horizontal toolbar and other ancestors.
+    // Follow scrolling ancestors as well as toolbar reflow during sidebar resizing.
     document.addEventListener('scroll', updatePosition, true);
     return () => {
       observer.disconnect();
@@ -64,7 +66,7 @@ export function ToolbarMenu({ anchorRef, align = 'left', onClose, children }: To
     };
   }, [anchorRef, onClose]);
 
-  // The toolbar scrolls horizontally, so its overflow also clips inline dropdowns.
+  // Keep menus above scrolling content and independent of the toolbar's wrapped rows.
   return createPortal(
     <div ref={menuRef} className={`toolbar-menu toolbar-menu-floating${align === 'right' ? ' toolbar-menu-right' : ''}`} role="menu">
       {children}

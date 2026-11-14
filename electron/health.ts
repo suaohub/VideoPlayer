@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'fs';
 import { parse, resolve } from 'path';
-import { thumbnailFilePathFromUrl } from './thumbnail';
+import { fileURLToPath } from 'url';
+import { isValidThumbnailFile, thumbnailFilePathFromUrl } from './thumbnail';
 import { getLibraryHealthDatabaseSnapshot } from './queries';
 import { isComicExt, isVideoFile } from './media';
 
@@ -31,14 +32,6 @@ function driveRoot(filePath: string): string | null {
   return root && root !== '.' ? root : null;
 }
 
-function fileExists(filePath: string): boolean {
-  try {
-    return existsSync(filePath) && statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
 function mediaPathExists(filePath: string, ext: string | null): boolean {
   try {
     const info = statSync(filePath);
@@ -53,13 +46,13 @@ function thumbnailExists(thumbnailPath: string | null): boolean {
   if (thumbnailPath.startsWith('thumb://')) {
     try {
       const localPath = thumbnailFilePathFromUrl(thumbnailPath);
-      return Boolean(localPath && fileExists(localPath));
+      return Boolean(localPath && isValidThumbnailFile(localPath));
     } catch {
       return false;
     }
   }
   if (thumbnailPath.startsWith('file:///')) {
-    try { return fileExists(decodeURI(thumbnailPath.replace(/^file:\/\//, ''))); } catch { return false; }
+    try { return isValidThumbnailFile(fileURLToPath(thumbnailPath)); } catch { return false; }
   }
   // Mock/legacy thumbnails may be data URLs or another renderer URL. Those are
   // already self-contained and should not be reported as missing files.

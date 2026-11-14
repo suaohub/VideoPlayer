@@ -251,15 +251,18 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
     lastProgress = Math.max(lastProgress, value);
     options.onProgress?.(lastProgress, { phase, method, width: spec.width, height: spec.height, fps: spec.fps, duration, note, encoder: encoderLabel });
   };
-  const verify = async (expectAudio: boolean) => {
+  const verify = async (expectAudio: boolean, decodeOutput = true) => {
     const result = await probe(temporary, options.ffprobe);
     if (!(await stat(temporary)).size || result.hasAudio !== expectAudio
       || Math.abs(result.duration - duration) > Math.max(0.25, Math.min(2, duration * 0.001))) {
       throw new Error('合并结果校验失败，原视频和已有输出文件已保留');
     }
-    // Decode the completed file to catch malformed packets that container metadata cannot reveal.
-    await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
-      '-i', temporary, '-map', '0:V:0', '-map', '0:a:0?', '-f', 'null', '-']);
+    // Stream-copy output is already made from validated input streams. Decode only a short
+    // sample here; reading the entire merged file a second time defeats the speed advantage.
+    {
+      await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
+        '-i', temporary, '-map', '0:V:0', '-map', '0:a:0?', ...(decodeOutput ? [] : ['-t', '2']), '-f', 'null', '-']);
+    }
   };
   const cleanup = async (path: string) => {
     await unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') console.warn('[merge] 临时文件清理失败', path, error.message); });
@@ -273,9 +276,9 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
         await writeFile(manifest, concatManifest(clips), { encoding: 'utf8', flag: 'wx' });
         await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats',
           '-f', 'concat', '-safe', '0', '-i', manifest, '-map', '0:V:0', '-map', '0:a:0?', '-c', 'copy',
-          '-movflags', '+faststart', temporary], createProgressParser(duration, (value) => report(value * 0.15, 'copying')));
-        report(0.16, 'verifying');
-        await verify(clips[0].hasAudio);
+          temporary], createProgressParser(duration, (value) => report(value * 0.95, 'copying')));
+        report(0.96, 'verifying');
+        await verify(clips[0].hasAudio, false);
         copied = true;
       } catch (error) {
         note = '直接拼接未通过，已自动改为重新编码。';

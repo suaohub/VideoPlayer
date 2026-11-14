@@ -104,7 +104,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getVideos: (filter: VideoFilter) => ipcRenderer.invoke('get-videos', filter),
   getVideoCount: (mediaType?: string) => ipcRenderer.invoke('get-video-count', mediaType),
   getLibraryHealth: () => ipcRenderer.invoke('get-library-health'),
-  generateThumbnails: (boost = false) => ipcRenderer.invoke('generate-thumbnails', boost),
+  generateMetadataFullSpeed: () => ipcRenderer.invoke('generate-metadata-full-speed'),
+  onMetadataGenerationProgress: (callback: (data: any) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, data: any) => callback(data);
+    ipcRenderer.on('metadata-generation-progress', listener);
+    return () => ipcRenderer.removeListener('metadata-generation-progress', listener);
+  },
+  generateThumbnails: (boost = false) => ipcRenderer.invoke('generate-thumbnails', Boolean(boost)),
+  setThumbnailGenerationBoost: (boost: boolean) => ipcRenderer.invoke('set-thumbnail-generation-boost', Boolean(boost)),
+  getThumbnailFailures: () => ipcRenderer.invoke('get-thumbnail-failures'),
+  getThumbnailProgress: () => ipcRenderer.invoke('get-thumbnail-progress'),
+  waitForPlaybackIdle: () => ipcRenderer.invoke('wait-for-playback-idle'),
   regenerateThumbnail: (videoId: number) => ipcRenderer.invoke('regenerate-thumbnail', videoId),
   getSetting: (key: string) => ipcRenderer.invoke('get-setting', key),
   setSetting: (key: string, value: string) => ipcRenderer.invoke('set-setting', key, value),
@@ -162,13 +172,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('thumbnail-ready', listener);
     return () => ipcRenderer.removeListener('thumbnail-ready', listener);
   },
-  onThumbnailProgress: (callback: (data: { done: number; total: number }) => void) => {
-    const listener = (_: Electron.IpcRendererEvent, data: { done: number; total: number }) => callback(data);
+  onThumbnailProgress: (callback: (data: import('../src/types').ThumbnailProgress) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, data: import('../src/types').ThumbnailProgress) => callback(data);
     ipcRenderer.on('thumbnail-progress', listener);
     return () => ipcRenderer.removeListener('thumbnail-progress', listener);
   },
   onMediaMetadataReady: (callback: (data: {
     id: number;
+    duration: number | null;
     width: number | null;
     height: number | null;
     aspect_ratio: number | null;
@@ -182,7 +193,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('media-metadata-ready', listener);
     return () => ipcRenderer.removeListener('media-metadata-ready', listener);
   },
-  setMediaMetadataForegroundActivity: (isActive: boolean) => ipcRenderer.send('media-metadata-activity', isActive),
   onOperationProgress: (callback: (data: { kind: 'delete' | 'organize'; current: number; total: number; detail?: string }) => void) => {
     const listener = (_: Electron.IpcRendererEvent, data: { kind: 'delete' | 'organize'; current: number; total: number; detail?: string }) => callback(data);
     ipcRenderer.on('operation-progress', listener);
