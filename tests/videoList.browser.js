@@ -124,5 +124,56 @@
   fixture.switchDirectory(10000);
   await waitFor(() => rows().length > 0 && rows().length < 40, 'Large directory did not recover');
   results.push({ check: 'Empty, single-row and large-directory transitions' });
+
+  fixture.setMixedMedia(true);
+  fixture.setSelectionMode(true);
+  await waitFor(() => rows().length === 5 && document.querySelector('[aria-label="批量操作"]'), 'Mixed media did not mount');
+  row(2).click();
+  row(3).click();
+  row(4).click();
+  await pause(100);
+  assert(window.videoListFixture.getSelected().length === 0, 'Non-video records can be selected for categorization');
+  const selectAll = () => [...document.querySelectorAll('.batch-action-bar button')].find(button => button.textContent === '全选');
+  selectAll().click();
+  await waitFor(() => window.videoListFixture.getSelected().length === 2, 'Video-only select all failed');
+  assert(window.videoListFixture.getSelected().join(',') === '1,5', 'Select all included non-video records');
+  document.querySelector('.batch-action-bar-category').click();
+  await waitFor(() => fixture.events.batches.length === 1, 'Batch category did not run');
+  assert(fixture.events.batches[0].join(',') === '1,5', 'Mixed category submission included non-video records');
+  results.push({ check: 'Mixed-media selection and batch classification only target videos' });
+
+  fixture.setStampMode(true);
+  await pause(100);
+  for (const id of [2, 3, 4, 1]) row(id).click();
+  await pause(100);
+  assert(fixture.events.categories.join(',') === '1', 'List stamp mode classified a non-video record');
+  fixture.setViewMode('grid');
+  await waitFor(() => document.querySelectorAll('.video-card').length === 5, 'Mixed-media grid did not mount');
+  const card = id => document.querySelector(`.video-card[data-video-id="${id}"]`);
+  for (const id of [2, 3, 4, 5]) card(id).click();
+  await pause(100);
+  assert(fixture.events.categories.join(',') === '1,5', 'Grid stamp mode classified a non-video record');
+  fixture.setStampMode(false);
+  await pause(100);
+  card(1).dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  await waitFor(() => document.querySelector('.category-tooltip'), 'Video category tooltip failed to open');
+  card(1).dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: card(2) }));
+  await waitFor(() => !document.querySelector('.category-tooltip'), 'Non-video record retained category controls');
+  results.push({ check: 'Grid/list stamps and hover category controls exclude non-video media' });
+
+  fixture.setViewMode('list');
+  fixture.setShowFavorited(true);
+  fixture.setSelectionMode(true);
+  await waitFor(() => rows().length === 5 && selectAll(), 'Favorites selection did not mount');
+  selectAll().click();
+  await waitFor(() => window.videoListFixture.getSelected().length === 5, 'Favorites can no longer select all media types');
+  document.querySelector('.batch-action-bar-category').click();
+  await waitFor(() => fixture.events.batches.length === 2, 'Favorites lost video classification');
+  assert(fixture.events.batches[1].join(',') === '1,5', 'Favorites classified non-video records');
+  fixture.setSelectionMode(false);
+  fixture.setMixedMedia(false);
+  fixture.setShowFavorited(false);
+  await waitFor(() => rows().length > 5, 'Large-directory fixture did not recover after mixed-media checks');
+  results.push({ check: 'Favorites batch selection continues to support every media type' });
   return results;
 })()

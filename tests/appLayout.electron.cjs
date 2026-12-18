@@ -26,6 +26,12 @@ app.whenReady().then(async () => {
     if (WINDOW_MIN_WIDTH !== 960 || win.getMinimumSize()[0] !== WINDOW_MIN_WIDTH) throw new Error('Native minimum width was not reduced to 960px');
     await win.loadFile(path.join(directory, 'index.html'));
     await run(fs.readFileSync(path.join(__dirname, 'appLayout.browser.js'), 'utf8'));
+    if (process.env.MEDIANEST_TEST_AUDIO_CAPTIONS === '1') {
+      const captionResults = await run(fs.readFileSync(path.join(__dirname, 'audioCaptionTasks.browser.js'), 'utf8'));
+      fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: true, results: captionResults }));
+      app.exit(0);
+      return;
+    }
     if (process.env.MEDIANEST_TEST_MEDIA_UI === '1') {
       for (const width of [1280, 960]) {
         win.setSize(width, 800);

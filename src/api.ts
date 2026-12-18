@@ -3,6 +3,7 @@ import type { MergeInspection, MergeOutputSettings } from './mergeOutput';
 import { generateMockData } from './mock/mockData';
 import { DEFAULT_SHORTCUTS, readShortcuts, validateShortcuts, type ShortcutMap } from './shortcuts';
 import { isAudioFile, isTextFile, isComicExt } from './media';
+import type { AudioCaptionTask, AudioCaptionTaskRequest } from './types';
 
 // 浏览器预览没有 Electron preload 时自动使用 mock，Electron 窗口仍走真实 IPC。
 const USE_MOCK = typeof window === 'undefined' || !window.electronAPI;
@@ -399,6 +400,26 @@ export const api = {
   async cancelAudioTranscription(): Promise<boolean> {
     if (USE_MOCK) return false;
     return window.electronAPI.cancelAudioTranscription();
+  },
+  async startAudioCaptionTask(request: AudioCaptionTaskRequest): Promise<{ success: boolean; task?: AudioCaptionTask; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览无法运行本地语音识别' };
+    return window.electronAPI.startAudioCaptionTask(request);
+  },
+  async getAudioCaptionTask(): Promise<AudioCaptionTask | null> {
+    if (USE_MOCK) return null;
+    return window.electronAPI.getAudioCaptionTask();
+  },
+  async cancelAudioCaptionTask(taskId: string): Promise<boolean> {
+    if (USE_MOCK) return false;
+    return window.electronAPI.cancelAudioCaptionTask(taskId);
+  },
+  async dismissAudioCaptionTask(taskId: string): Promise<boolean> {
+    if (USE_MOCK) return false;
+    return window.electronAPI.dismissAudioCaptionTask(taskId);
+  },
+  onAudioCaptionTaskChanged(callback: (task: AudioCaptionTask | null) => void): (() => void) | void {
+    if (USE_MOCK) return undefined;
+    return window.electronAPI.onAudioCaptionTaskChanged(callback);
   },
   onAudioTranscriptionProgress(callback: (progress: AudioTranscriptionProgress) => void): (() => void) | void {
     if (USE_MOCK) return undefined;

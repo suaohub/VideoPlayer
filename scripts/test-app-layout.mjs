@@ -11,6 +11,8 @@ const temporaryRoot = resolve(tmpdir());
 const directory = await mkdtemp(join(temporaryRoot, 'medianest-app-layout-'));
 try {
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  const captionTaskFixture = process.env.MEDIANEST_TEST_AUDIO_CAPTIONS === '1'
+    ? await readFile(join(root, 'tests/audioCaptionTasks.fixture.js'), 'utf8') : '';
   await build({
     absWorkingDir: root, stdin: { contents: `import './src/main.tsx'; import { api } from './src/api';
       const metadata = new Set(), thumbnails = new Set();
@@ -20,7 +22,7 @@ try {
       window.emitTestThumbnails = data => { for (const cb of thumbnails) cb(data); };
       const ended = new Set();
       api.onEnded = cb => { ended.add(cb); return () => ended.delete(cb); };
-      window.emitTestAudioEnded = () => { for (const cb of [...ended]) cb(); };`, resolveDir: root, loader: 'tsx' }, bundle: true,
+      window.emitTestAudioEnded = () => { for (const cb of [...ended]) cb(); };` + captionTaskFixture, resolveDir: root, loader: 'tsx' }, bundle: true,
     platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file' },
     define: { __APP_VERSION__: JSON.stringify(version) },
     outfile: join(directory, 'fixture.js'),

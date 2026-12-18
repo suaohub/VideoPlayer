@@ -475,7 +475,8 @@
       await wait(() => !document.querySelector('.text-reader'));
     },
     collapsedSidebar: async () => {
-      await click(document.querySelector('.library-batch-button'));
+      await click([...document.querySelectorAll('.library-batch-button')]
+        .find(button => button.title === '批量整理当前列表中的媒体'));
       await wait(() => document.querySelector('.video-list-row.is-selection-mode'));
       noOverflow('.video-list-row.is-selection-mode');
       await click(document.querySelector('.primary-toolbar-row [aria-label="收起侧栏"]'));

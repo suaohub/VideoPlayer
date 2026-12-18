@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { MergeOutputSettings } from '../src/mergeOutput';
 import type { VideoFilter, MergeProgressInfo, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from '../src/types';
+import type { AudioCaptionTask, AudioCaptionTaskRequest } from '../src/types';
 import type { ShortcutMap } from '../src/shortcuts';
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -43,6 +44,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveAudioCaption: (filePath: string, format: AudioCaptionFormat, content: string, model?: AudioTranscriptionModel | null) => ipcRenderer.invoke('save-audio-caption', filePath, format, content, model),
   generateAudioCaptions: (filePath: string, language: AudioTranscriptionLanguage, overwriteSidecar?: boolean, model?: AudioTranscriptionModel) => ipcRenderer.invoke('generate-audio-captions', filePath, language, overwriteSidecar, model),
   cancelAudioTranscription: () => ipcRenderer.invoke('cancel-audio-transcription'),
+  startAudioCaptionTask: (request: AudioCaptionTaskRequest) => ipcRenderer.invoke('start-audio-caption-task', request),
+  getAudioCaptionTask: () => ipcRenderer.invoke('get-audio-caption-task'),
+  cancelAudioCaptionTask: (taskId: string) => ipcRenderer.invoke('cancel-audio-caption-task', taskId),
+  dismissAudioCaptionTask: (taskId: string) => ipcRenderer.invoke('dismiss-audio-caption-task', taskId),
+  onAudioCaptionTaskChanged: (callback: (task: AudioCaptionTask | null) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, task: AudioCaptionTask | null) => callback(task);
+    ipcRenderer.on('audio-caption-task-changed', listener);
+    return () => ipcRenderer.removeListener('audio-caption-task-changed', listener);
+  },
   onAudioTranscriptionProgress: (callback: (progress: AudioTranscriptionProgress) => void) => {
     const listener = (_: Electron.IpcRendererEvent, progress: AudioTranscriptionProgress) => callback(progress);
     ipcRenderer.on('audio-transcription-progress', listener);

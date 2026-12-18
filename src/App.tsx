@@ -12,6 +12,9 @@ import { OrganizePreviewTree } from './components/OrganizePreviewTree';
 import { SettingsModal } from './components/SettingsModal';
 import { VideoGrid } from './components/VideoGrid';
 import { MusicPlayer } from './components/MusicPlayer';
+import { AudioCaptionTaskPanel, AudioCaptionTaskStatus } from './components/AudioCaptionTaskPanel';
+import { audioCaptionTaskCounts } from './audioCaptionTasks';
+import type { AudioCaptionTask } from './types';
 import { TextReader } from './components/TextReader';
 import { ComicReader } from './components/ComicReader';
 import { ShortsFeed } from './components/ShortsFeed';
@@ -27,7 +30,7 @@ import { normalizeMergeName } from './mergeNaming';
 import { mergePathKey } from './mergeOutput';
 import { VideoMergeTaskPanel, type MergeTaskGroup } from './components/VideoMergeTaskPanel';
 import { useAppFeedback } from './components/AppFeedback';
-import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser } from './media';
+import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
@@ -250,6 +253,9 @@ function App() {
   const [mergeTaskState, setMergeTaskState] = useState<MergeTaskState>('idle');
   const [mergeTaskStatusDismissed, setMergeTaskStatusDismissed] = useState(false);
   const [mergeTaskOpen, setMergeTaskOpen] = useState(false);
+  const [audioCaptionTask, setAudioCaptionTask] = useState<AudioCaptionTask | null>(null);
+  const [captionTaskOpen, setCaptionTaskOpen] = useState(false);
+  const captionRefreshKeyRef = useRef('');
   const [mergeTaskGroups, setMergeTaskGroups] = useState<MergeTaskGroup[]>([]);
   const mergeTasksRef = useRef<MergeTaskGroup[]>([]);
   const nextMergeTaskId = useRef(0);
@@ -524,6 +530,28 @@ function App() {
       if (requestId === overviewRequestId.current) setOverviewLoading(false);
     }
   }, [isUnmountedPath]);
+
+  useEffect(() => {
+    let active = true;
+    let receivedEvent = false;
+    const receive = (task: AudioCaptionTask | null) => {
+      if (!active) return;
+      setAudioCaptionTask(task);
+      if (!task) { setCaptionTaskOpen(false); return; }
+      const completed = audioCaptionTaskCounts(task).completed;
+      const refreshKey = `${task.id}:${completed}`;
+      if (completed > 0 && captionRefreshKeyRef.current !== refreshKey) {
+        captionRefreshKeyRef.current = refreshKey;
+        void loadVideos();
+        void loadOverview();
+      }
+    };
+    const off = api.onAudioCaptionTaskChanged(task => { receivedEvent = true; receive(task); });
+    void api.getAudioCaptionTask().then(task => {
+      if (!receivedEvent) receive(task);
+    }).catch(error => console.error('[audio-captions] Failed to read background task:', error));
+    return () => { active = false; off?.(); };
+  }, [loadVideos, loadOverview]);
 
   const refreshWorkspace = useCallback(async () => {
     await refreshVisibleData();
@@ -1350,13 +1378,14 @@ function App() {
   };
 
   const handleSetOrganizeCategory = async (videoId: number, categoryId: number | null): Promise<boolean> => {
+    const currentVideo = videos.find((item) => item.id === videoId)
+      ?? organizePreviewVideos.find((item) => item.id === videoId);
+    if (categoryId != null && (!currentVideo || !isVideoFile(currentVideo.ext))) return false;
     const result = await api.setVideoOrganizeCategory(videoId, categoryId);
     if (!result.success) {
       notify(`设置整理分类失败：${result.error ?? '未知错误'}`, 'danger');
       return false;
     }
-    const currentVideo = videos.find((item) => item.id === videoId)
-      ?? organizePreviewVideos.find((item) => item.id === videoId);
     setVideos((prev) => prev.map((video) => (
       video.id === videoId ? { ...video, organize_category_id: categoryId } : video
     )));
@@ -1392,7 +1421,11 @@ function App() {
   };
 
   const handleBatchSetOrganizeCategory = async (videoIds: number[], categoryId: number | null): Promise<boolean> => {
-    const ids = Array.from(new Set(videoIds.filter((id) => Number.isInteger(id))));
+    const videoIdsInView = new Set([...videos, ...organizePreviewVideos]
+      .filter((video) => isVideoFile(video.ext)).map((video) => video.id));
+    const ids = Array.from(new Set(videoIds.filter((id) => (
+      Number.isInteger(id) && (categoryId == null || videoIdsInView.has(id))
+    ))));
     if (ids.length === 0) return false;
     const result = await api.batchSetVideoOrganizeCategory(ids, categoryId);
     if (!result.success) {
@@ -1653,7 +1686,7 @@ function App() {
 
   // 列表里实际可见的卡片：先过滤未挂载磁盘，再按“固定布局”隐藏已标记删除的本地卡片。
   const previewVideos = organizePreviewVideos.filter((video) => (
-    video.organize_category_id != null
+    isVideoFile(video.ext) && video.organize_category_id != null
     && (organizePreviewCategoryId == null || video.organize_category_id === organizePreviewCategoryId)
   ));
   // 原始目录视图只显示还未标记分类的视频；整理预览视图只显示已标记视频。
@@ -1661,7 +1694,8 @@ function App() {
     ? previewVideos
     : (!showFavorited
       ? videos.filter((video) => (
-        video.organize_category_id == null
+        !isVideoFile(video.ext)
+        || video.organize_category_id == null
         || isOrganizedVideo(video, organizeCategories, organizeOutputPath)
       ))
       : videos);
@@ -1669,7 +1703,7 @@ function App() {
   const visibleVideos = fixedLayoutMode
     ? layoutVideos.filter((video) => !locallyHiddenVideoIds.has(video.id))
     : layoutVideos;
-  const categorizedVideoCount = videos.filter((video) => video.organize_category_id != null).length;
+  const categorizedVideoCount = videos.filter((video) => isVideoFile(video.ext) && video.organize_category_id != null).length;
   const pendingOrganizeCount = organizePreviewVideos.filter((video) => (
     needsOrganizingVideo(video, organizeCategories, organizeOutputPath)
   )).length;
@@ -1798,7 +1832,7 @@ function App() {
     && sidebarFolderTab === 'source'
     && (mediaType === 'all' || mediaType === 'video')
     && !showFavorited
-    && visibleVideos.length > 0;
+    && visibleVideos.some((video) => isVideoFile(video.ext));
   const batchFavoritesAvailable = activePage === 'library'
     && showFavorited
     && visibleVideos.length > 0;
@@ -1839,13 +1873,15 @@ function App() {
   };
 
   const toggleBatchSelection = (videoId: number, event?: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>) => {
+    const selectableVideos = showFavorited ? visibleVideos : visibleVideos.filter((video) => isVideoFile(video.ext));
+    if (!selectableVideos.some((video) => video.id === videoId)) return;
     const anchorId = batchSelectionAnchorIdRef.current;
     if (event?.shiftKey && anchorId != null) {
-      const anchorIndex = visibleVideos.findIndex((video) => video.id === anchorId);
-      const currentIndex = visibleVideos.findIndex((video) => video.id === videoId);
+      const anchorIndex = selectableVideos.findIndex((video) => video.id === anchorId);
+      const currentIndex = selectableVideos.findIndex((video) => video.id === videoId);
       if (anchorIndex >= 0 && currentIndex >= 0) {
         const [start, end] = anchorIndex < currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
-        const range = visibleVideos.slice(start, end + 1).map((video) => video.id);
+        const range = selectableVideos.slice(start, end + 1).map((video) => video.id);
         setBatchSelectedIds((previous) => new Set([...previous, ...range]));
         return;
       }
@@ -2029,6 +2065,9 @@ function App() {
           </div>
         )}
         <Toolbar
+          captionTaskStatus={audioCaptionTask && <AudioCaptionTaskStatus task={audioCaptionTask}
+            onOpen={() => setCaptionTaskOpen(true)}
+            onDismiss={() => { void api.dismissAudioCaptionTask(audioCaptionTask.id); }} />}
           theme={theme}
           onThemeChange={changeTheme}
           onShuffle={shuffleVideos}
@@ -2471,11 +2510,19 @@ function App() {
       {playingAudio && (
         <MusicPlayer
           video={playingAudio}
+          captionTask={audioCaptionTask}
+          onOpenCaptionTask={() => setCaptionTaskOpen(true)}
           playlist={videos.filter(item => isAudioFile(item.path) && item.marked_for_deletion !== 1)}
           onSelectTrack={setPlayingAudio}
           onClose={() => { setPlayingAudio(null); void loadVideos(); void loadOverview(); }}
         />
       )}
+
+      {audioCaptionTask && captionTaskOpen && <AudioCaptionTaskPanel task={audioCaptionTask}
+        onClose={() => setCaptionTaskOpen(false)}
+        onCancel={() => { void api.cancelAudioCaptionTask(audioCaptionTask.id); }}
+        onDismiss={() => { void api.dismissAudioCaptionTask(audioCaptionTask.id); }}
+        onReveal={path => { void window.electronAPI?.openVideoDirectory(path); }} />}
 
 
       {mergeTaskOpen && <VideoMergeTaskPanel groups={mergeTaskGroups} progress={mergeProgress} busy={mergeBusy} onClose={closeMergeTask}

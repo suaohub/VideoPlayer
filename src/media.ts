@@ -1,3 +1,8 @@
+export const VIDEO_EXTS = new Set([
+  '.mp4', '.mkv', '.avi', '.mov', '.flv', '.wmv',
+  '.ts', '.webm', '.m4v', '.mpg', '.mpeg', '.rmvb', '.3gp',
+]);
+
 const AUDIO_EXTS = new Set([
   '.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wma',
 ]);
@@ -17,6 +22,10 @@ function extOf(filePath: string): string {
 
 export function isPlayableInBrowser(filePath: string): boolean {
   return PLAYABLE_VIDEO_EXTS.has(extOf(filePath));
+}
+
+export function isVideoFile(filePath: string): boolean {
+  return VIDEO_EXTS.has(extOf(filePath));
 }
 
 // 漫画在库里 ext 为合成值 .comic

@@ -8,7 +8,7 @@ import { formatBytes } from '../formatBytes';
 import { findTarget, keysToDir, Rect } from '../spatialNav';
 import { computeMasonry, CardLayout, CARD_INFO_HEIGHT } from '../masonry';
 import { computeListLayout, visibleListRange } from '../listLayout';
-import { isAudioFile, isTextFile, isComicExt } from '../media';
+import { isAudioFile, isTextFile, isComicExt, isVideoFile } from '../media';
 
 interface VideoGridProps {
   videos: Video[];
@@ -184,6 +184,7 @@ interface VideoCardProps {
   regenerating: boolean;
   cardRef: (el: HTMLDivElement | null) => void;
   selectionMode: boolean;
+  selectionDisabled: boolean;
   isSelected: boolean;
   onToggleSelect: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
   stampMode: boolean;
@@ -199,7 +200,7 @@ interface VideoCardProps {
   pointerFocusSuppressedUntilRef?: React.MutableRefObject<number>;
 }
 
-function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
+function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, selectionDisabled, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
   const [hover, setHover] = useState(false);
   const durLabel = formatDuration(video.duration);
   const comicItem = isComicExt(video.ext);
@@ -294,7 +295,7 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
             fontVariantNumeric: 'tabular-nums',
           }}>{durLabel}</span>
         )}
-        {video.organize_category_id != null && (() => {
+        {isVideoFile(video.ext) && video.organize_category_id != null && (() => {
           const category = organizeCategories.find((item) => item.id === video.organize_category_id);
           return category ? (
             <span
@@ -313,7 +314,7 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
           ) : null;
         })()}
         {/* 选择模式：显示复选框 */}
-        {selectionMode && (
+        {selectionMode && !selectionDisabled && (
           <div
             style={{
               position: 'absolute', top: 6, left: 6,
@@ -416,6 +417,7 @@ const VideoListRow = memo(function VideoListRow({
   focused,
   organizeCategories,
   selectionMode,
+  selectionDisabled,
   selected,
   stampMode,
   stampCategoryId,
@@ -432,6 +434,7 @@ const VideoListRow = memo(function VideoListRow({
   focused: boolean;
   organizeCategories: OrganizeCategory[];
   selectionMode: boolean;
+  selectionDisabled: boolean;
   selected: boolean;
   stampMode: boolean;
   stampCategoryId: number | null;
@@ -445,7 +448,7 @@ const VideoListRow = memo(function VideoListRow({
 }) {
   const video = layout.video;
   const setRowRef = useCallback((el: HTMLDivElement | null) => cardRef(video.id, el), [cardRef, video.id]);
-  const category = organizeCategories.find((item) => item.id === video.organize_category_id);
+  const category = isVideoFile(video.ext) ? organizeCategories.find((item) => item.id === video.organize_category_id) : undefined;
   const modified = video.mtime ? new Date(video.mtime).toLocaleDateString() : '—';
   const mediaSpecs = formatMediaSpecs(video);
   const stampMatched = stampMode && stampCategoryId != null && video.organize_category_id === stampCategoryId;
@@ -471,7 +474,7 @@ const VideoListRow = memo(function VideoListRow({
         }
       }}
     >
-      {selectionMode && <span className={`video-list-check${selected ? ' is-selected' : ''}`}>{selected ? '✓' : ''}</span>}
+      {selectionMode && <span className={selectionDisabled ? undefined : `video-list-check${selected ? ' is-selected' : ''}`}>{selected ? '✓' : ''}</span>}
       <div className="video-list-thumb"><Thumb video={video} height={64} /></div>
       <div className="video-list-main">
         <strong className="video-list-name" title={video.name}>{video.name}</strong>
@@ -543,6 +546,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
 
   // 使用外部传入的选择状态（如果有），否则使用内部状态
   const selectionMode = externalSelectionMode ?? internalSelectionMode;
+  const organizeSelection = Boolean(onBatchSetOrganizeCategory) && !showFavorited;
   const selectedIds = externalSelectedIds ?? internalSelectedIds;
   const updateSelectionMode = useCallback((next: boolean) => {
     if (onSelectionModeChange) {
@@ -583,6 +587,22 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const cardSizeFrame = useRef<number | null>(null);
   selectionModeRef.current = selectionMode;
   const hiddenIds = hiddenVideoIds ?? EMPTY_HIDDEN_IDS;
+  const selectableIds = useMemo(() => new Set(videos
+    .filter((video) => !hiddenIds.has(video.id) && (!organizeSelection || isVideoFile(video.ext)))
+    .map((video) => video.id)), [videos, hiddenIds, organizeSelection]);
+  const handleToggleSelect = useCallback((videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => {
+    if (!selectableIds.has(videoId)) return;
+    if (externalOnToggleSelect) {
+      externalOnToggleSelect(videoId, event);
+    } else {
+      updateSelectedIds((prev) => {
+        const next = new Set(prev);
+        if (next.has(videoId)) next.delete(videoId);
+        else next.add(videoId);
+        return next;
+      });
+    }
+  }, [externalOnToggleSelect, selectableIds, updateSelectedIds]);
   const lastPointerPos = useRef<{ x: number; y: number } | null>(null);
   // Enter 播放时记住原始卡片，mpv 退出后恢复到这张卡片，而不是恢复到鼠标最后经过的位置。
   const playbackFocusVideoIdRef = useRef<number | null>(null);
@@ -690,6 +710,11 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
 
   const showCategoryTooltip = useCallback((video: Video, element: HTMLDivElement) => {
     clearCategoryTooltipHideTimer();
+    if (!isVideoFile(video.ext)) {
+      stopCategoryTooltipSync();
+      setCategoryTooltipTarget(null);
+      return;
+    }
     const rect = element.getBoundingClientRect();
     setCategoryTooltipTarget({
       video,
@@ -705,7 +730,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       },
     });
     syncCategoryTooltip(video.id, element);
-  }, [clearCategoryTooltipHideTimer, syncCategoryTooltip]);
+  }, [clearCategoryTooltipHideTimer, stopCategoryTooltipSync, syncCategoryTooltip]);
 
   // 分类后卡片会从当前列表消失。沿用原卡片的位置寻找下一张卡片，
   // 让浮层自动接管，连续点击同一个分类时不需要反复移入移出。
@@ -732,6 +757,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
           .map(([videoId, element]) => ({ videoId, element }))
           .filter((item): item is { videoId: number; element: HTMLDivElement } => (
             item.videoId !== previousVideoId && Boolean(item.element?.isConnected)
+            && isVideoFile(videosRef.current.find((video) => video.id === item.videoId)?.ext ?? '')
           ))
           .map(({ videoId, element }) => {
             const rect = element.getBoundingClientRect();
@@ -773,7 +799,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     categoryId: number | null,
     targetRect: { left: number; top: number; width: number; height: number },
   ) => {
-    if (!onSetOrganizeCategory || categoryActionBusy) return;
+    if (!onSetOrganizeCategory || categoryActionBusy
+      || !isVideoFile(videosRef.current.find((video) => video.id === videoId)?.ext ?? '')) return;
     setCategoryActionBusy(true);
     try {
       const result = await onSetOrganizeCategory(videoId, categoryId);
@@ -857,7 +884,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   }, [stampMode]);
 
   const handleStampVideo = useCallback(async (video: Video) => {
-    if (!onSetOrganizeCategory || categoryActionBusy) return;
+    if (!isVideoFile(video.ext) || !onSetOrganizeCategory || categoryActionBusy) return;
     const armedId = stampCategoryIdRef.current;
     const nextCategoryId = armedId == null
       ? null
@@ -896,13 +923,12 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   // 文件离开当前筛选结果后，清掉残留选择，避免对不可见文件执行批量操作。
   useEffect(() => {
     if (externalSelectedIds && !onSelectedIdsChange) return;
-    const visibleIds = new Set(videos.filter((video) => !hiddenIds.has(video.id)).map((video) => video.id));
     updateSelectedIds((prev) => {
-      const next = new Set(Array.from(prev).filter((id) => visibleIds.has(id)));
+      const next = new Set(Array.from(prev).filter((id) => selectableIds.has(id)));
       if (next.size === prev.size && Array.from(next).every((id) => prev.has(id))) return prev;
       return next;
     });
-  }, [videos, hiddenIds, externalSelectedIds, onSelectedIdsChange, updateSelectedIds]);
+  }, [selectableIds, externalSelectedIds, onSelectedIdsChange, updateSelectedIds]);
 
   useEffect(() => {
     if (externalSelectionMode === false && !externalSelectedIds && internalSelectedIds.size > 0) {
@@ -1271,13 +1297,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
         const currentVideos = videosRef.current;
         if (current >= 0 && currentVideos[current]) {
           if (selectionModeRef.current) {
-            const videoId = currentVideos[current].id;
-            updateSelectedIds((prev) => {
-              const next = new Set(prev);
-              if (next.has(videoId)) next.delete(videoId);
-              else next.add(videoId);
-              return next;
-            });
+            handleToggleSelect(currentVideos[current].id);
           } else if (stampModeRef.current) {
             void handleStampVideoRef.current(currentVideos[current]);
           } else {
@@ -1314,26 +1334,15 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       }
       if (comboTimer.current != null) { clearTimeout(comboTimer.current); comboTimer.current = null; }
     };
-  }, [move, startVerticalRepeat, stopVerticalRepeat, updateSelectionMode, updateSelectedIds, canActivateKeyboard]);
-
-  const handleToggleSelect = useCallback((videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => {
-    if (externalOnToggleSelect) {
-      externalOnToggleSelect(videoId, event);
-    } else {
-      updateSelectedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(videoId)) next.delete(videoId);
-        else next.add(videoId);
-        return next;
-      });
-    }
-  }, [externalOnToggleSelect, updateSelectedIds]);
+  }, [move, startVerticalRepeat, stopVerticalRepeat, updateSelectionMode, updateSelectedIds, canActivateKeyboard, handleToggleSelect]);
 
   const handleBatchCategory = async (categoryId: number | null) => {
     if (!onBatchSetOrganizeCategory || selectedIds.size === 0 || batchActionBusy) return;
     setBatchActionBusy(true);
     try {
-      const success = await onBatchSetOrganizeCategory(Array.from(selectedIds), categoryId);
+      const ids = videos.filter((video) => selectedIds.has(video.id) && isVideoFile(video.ext)).map((video) => video.id);
+      if (ids.length === 0) return;
+      const success = await onBatchSetOrganizeCategory(ids, categoryId);
       if (!success) return;
       updateSelectedIds(new Set());
       updateSelectionMode(false);
@@ -1376,6 +1385,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const stampVisibleCategories = activeOrganizeCategories.slice(0, 6);
   const stampExtraCategories = activeOrganizeCategories.slice(6);
   const armedStampCategory = activeOrganizeCategories.find((category) => category.id === stampCategoryId) ?? null;
+  const hasSelectedVideo = videos.some((video) => selectedIds.has(video.id) && isVideoFile(video.ext));
 
   return (
     <div
@@ -1406,8 +1416,9 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               focused={index === focusedIndex}
               organizeCategories={organizeCategories}
               selectionMode={selectionMode}
+              selectionDisabled={organizeSelection && !isVideoFile(layout.video.ext)}
               selected={selectedIds.has(layout.video.id)}
-              stampMode={stampMode}
+              stampMode={stampMode && isVideoFile(layout.video.ext)}
               stampCategoryId={stampCategoryId}
               onPlay={handlePlayFromGrid}
               onToggleFavorite={onToggleFavorite}
@@ -1446,9 +1457,10 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                   else cardEls.current.delete(L.video.id);
                 }}
                 selectionMode={selectionMode}
+                selectionDisabled={organizeSelection && !isVideoFile(L.video.ext)}
                 isSelected={selectedIds.has(L.video.id)}
                 onToggleSelect={handleToggleSelect}
-                stampMode={stampMode}
+                stampMode={stampMode && isVideoFile(L.video.ext)}
                 stampCategoryId={stampCategoryId}
                 stampCategoryName={armedStampCategory?.name ?? null}
                 onStamp={handleStampVideo}
@@ -1616,12 +1628,12 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
           <span className="batch-action-bar-count">{selectedIds.size === 0 ? '先选择要整理的视频' : <>已选择 <strong>{selectedIds.size}</strong> 项</>}</span>
           <button
             className="batch-action-bar-secondary"
-            onClick={() => updateSelectedIds(new Set(videos.filter((video) => !hiddenIds.has(video.id)).map((video) => video.id)))}
+            onClick={() => updateSelectedIds(new Set(selectableIds))}
             disabled={batchActionBusy}
           >
             全选
           </button>
-          {onBatchSetOrganizeCategory && (
+          {onBatchSetOrganizeCategory && (!showFavorited || hasSelectedVideo) && (
             <>
               {visibleCategoryButtons.map((category) => (
                 <button

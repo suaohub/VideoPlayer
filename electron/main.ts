@@ -13,6 +13,8 @@ import { comicWorkPath, listComicBook } from './comics';
 import { getMusicArtwork } from './musicArtwork';
 import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, saveAudioCaption } from './audioTranscription';
 import type { AudioTranscriptionModel } from '../src/types';
+import type { AudioCaptionTaskRequest } from '../src/types';
+import { startAudioCaptionTask, getAudioCaptionTask, cancelAudioCaptionTask, dismissAudioCaptionTask, stopAudioCaptionTask } from './audioCaptionTasks';
 import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
@@ -240,7 +242,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (stopBeforeQuitStarted) return;
   stopBeforeQuitStarted = true;
-  void stopMpv().finally(() => {
+  void Promise.allSettled([stopMpv(), stopAudioCaptionTask()]).finally(() => {
     quittingAfterMpvStop = true;
     app.quit();
   });
@@ -537,6 +539,16 @@ ipcMain.handle('generate-audio-captions', (event, filePath: string, language: 'z
     if (!event.sender.isDestroyed()) event.sender.send('audio-transcription-progress', { ...progress, filePath });
   }, overwriteSidecar, model));
 ipcMain.handle('cancel-audio-transcription', () => cancelAudioTranscription());
+ipcMain.handle('start-audio-caption-task', (_event, request: AudioCaptionTaskRequest) => (
+  startAudioCaptionTask(app.getPath('userData'), request, task => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.webContents.isDestroyed()) window.webContents.send('audio-caption-task-changed', task);
+    }
+  })
+));
+ipcMain.handle('get-audio-caption-task', () => getAudioCaptionTask());
+ipcMain.handle('cancel-audio-caption-task', (_event, taskId: string) => cancelAudioCaptionTask(taskId));
+ipcMain.handle('dismiss-audio-caption-task', (_event, taskId: string) => dismissAudioCaptionTask(taskId));
 
 ipcMain.handle('list-comic-pages', async (event, comicDir: string) => {
   try {

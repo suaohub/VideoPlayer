@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { app } from 'electron';
 import { join } from 'path';
+import { VIDEO_EXTS } from './media';
 
 // 视频记录类型
 export interface VideoRecord {
@@ -134,6 +135,17 @@ export function initDatabase(): Database.Database {
       FOREIGN KEY (category_id) REFERENCES organize_categories(id) ON DELETE CASCADE
     );
   `);
+
+  // 早期版本允许给音频、小说和漫画打上视频整理分类，恢复这些记录的正常显示。
+  const videoExtensions = [...VIDEO_EXTS];
+  const clearedCategories = db.prepare(`
+    DELETE FROM video_organize_categories
+    WHERE video_id IN (
+      SELECT id FROM videos
+      WHERE LOWER(COALESCE(ext, '')) NOT IN (${videoExtensions.map(() => '?').join(',')})
+    )
+  `).run(...videoExtensions).changes;
+  if (clearedCategories > 0) console.log('[db] Cleared non-video organize categories:', clearedCategories);
 
   // 设置表（主题、全屏模式等偏好）
   db.exec(`

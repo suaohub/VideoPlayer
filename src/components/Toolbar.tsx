@@ -33,12 +33,13 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Theme, ImportProgress, ThumbnailProgress, OperationProgress, MediaType, SortBy, SortDir, LibraryViewMode } from '../types';
 import { MergeTaskStatus, type MergeTaskState } from './MergeTaskStatus';
 import brandMarkUrl from '../../assets/medianest-mark.svg';
 
 interface ToolbarProps {
+  captionTaskStatus?: ReactNode;
   theme: Theme;
   onThemeChange: (t: Theme) => void;
   onShuffle: () => void;
@@ -119,6 +120,7 @@ const SORT_OPTIONS: { value: SortBy; label: string; Icon: typeof LayoutGrid }[] 
 const ICON = { size: 16, strokeWidth: 1.8 } as const;
 
 function Toolbar({
+  captionTaskStatus,
   theme,
   onThemeChange,
   onShuffle,
@@ -230,6 +232,7 @@ function Toolbar({
           </div>
         </div>
         <div className="titlebar-spacer" />
+        {captionTaskStatus && <div className="caption-task-titlebar-slot">{captionTaskStatus}</div>}
         <div className="window-controls" style={{ WebkitAppRegion: 'no-drag' }}>
           <button className="window-control" onClick={onMinimize} title="最小化"><Minus size={16} /></button>
           <button className="window-control" onClick={onToggleMaximize} title={isMaximized ? '还原' : '最大化'}>

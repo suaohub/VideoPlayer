@@ -3,28 +3,22 @@ import {
   Clock3, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
   ChevronDown, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
 } from 'lucide-react';
-import { AudioCaptionData, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress, Video } from '../types';
+import { AudioCaptionData, AudioCaptionFormat, AudioCaptionTask, AudioTranscriptionLanguage, AudioTranscriptionModel, Video } from '../types';
 import { api } from '../api';
 import { getActiveCaptionIndex, parseAudioCaptionText } from '../audioCaptions';
+import { audioCaptionPathKey, audioCaptionTaskCounts, audioCaptionTaskLabels, audioCaptionTaskPercent, audioCaptionTaskSummary, isAudioCaptionTaskActive } from '../audioCaptionTasks';
 import './MusicPlayer.css';
 
 interface MusicPlayerProps {
   video: Video;
+  captionTask: AudioCaptionTask | null;
+  onOpenCaptionTask: () => void;
   playlist: Video[];
   onSelectTrack: (video: Video) => void;
   onClose: () => void;
 }
 
 type RepeatMode = 'off' | 'all' | 'one';
-type BatchCaptionProgress = {
-  total: number;
-  current: number;
-  trackName: string;
-  completed: number;
-  skipped: number;
-  failed: number;
-  fallback: number;
-};
 const SLEEP_OPTIONS = [0, 15, 30, 60];
 
 function formatTime(seconds: number): string {
@@ -44,7 +38,7 @@ function parseTitle(name: string) {
     : { title: parts[0], artist: '本地音乐' };
 }
 
-export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPlayerProps) {
+export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTask, onOpenCaptionTask }: MusicPlayerProps) {
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState('正在加载音频…');
   const [paused, setPaused] = useState(false);
@@ -72,10 +66,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const [captionEditing, setCaptionEditing] = useState(false);
   const [captionDraft, setCaptionDraft] = useState('');
   const [captionStatus, setCaptionStatus] = useState('');
-  const [transcribing, setTranscribing] = useState(false);
-  const [transcriptionProgress, setTranscriptionProgress] = useState<AudioTranscriptionProgress | null>(null);
-  const [batchTranscribing, setBatchTranscribing] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<BatchCaptionProgress | null>(null);
+  const [captionSubmitting, setCaptionSubmitting] = useState(false);
 
   const seekingRef = useRef(false);
   const initializingRef = useRef(true);
@@ -84,10 +75,8 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const captionMenuRef = useRef<HTMLDivElement>(null);
   const onEndedRef = useRef<() => void>(() => {});
   const endedRef = useRef(false);
-  const transcriptionPathRef = useRef<string | null>(null);
-  const batchCurrentPathRef = useRef<string | null>(null);
-  const transcriptionModeRef = useRef<'single' | 'batch' | null>(null);
-  const batchCancelRequestedRef = useRef(false);
+  const currentPathRef = useRef(video.path);
+  currentPathRef.current = video.path;
   const transcriptionModelTouchedRef = useRef(false);
   const activeCaptionElRef = useRef<HTMLButtonElement | null>(null);
   const closingRef = useRef(false);
@@ -111,12 +100,13 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const captionModelLabel = selectedCaptionModel === 'small' ? '高精度模型' : selectedCaptionModel === 'base' ? '标准模型' : '本地歌词';
   const captionLines = parseAudioCaptionText(captionFormat, selectedCaptionText);
   const hasAnyCaption = Boolean(captionData?.lrc?.trim() || captionData?.srt?.trim());
-  const showLyrics = captionLines.length > 0 || captionEditing || transcribing || batchTranscribing || Boolean(batchProgress) || Boolean(captionStatus);
+  const transcribing = captionSubmitting || isAudioCaptionTaskActive(captionTask);
+  const batchTranscribing = transcribing && captionTask?.mode === 'batch';
+  const showLyrics = captionLines.length > 0 || captionEditing || Boolean(captionTask) || Boolean(captionStatus);
   const activeCaptionIndex = getActiveCaptionIndex(captionLines, position);
-  const batchSettledCount = batchProgress ? batchProgress.completed + batchProgress.skipped + batchProgress.failed : 0;
-  const batchPercent = batchProgress?.total
-    ? Math.min(100, batchSettledCount / batchProgress.total * 100)
-    : 0;
+  const captionTaskCounts = captionTask ? audioCaptionTaskCounts(captionTask) : null;
+  const currentCaptionItem = captionTask?.items[captionTask.currentIndex];
+  const trackCaptionStatus = captionTask?.items.find(item => audioCaptionPathKey(item.path) === audioCaptionPathKey(video.path))?.status;
   const isPlaying = ready && !paused;
   const coverInitial = title.trim().slice(0, 1).toUpperCase() || 'M';
   const extTag = video.ext.replace('.', '').toUpperCase() || 'AUDIO';
@@ -202,8 +192,6 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
     setCaptionEditing(false);
     setCaptionMenuOpen(false);
     setCaptionStatus('');
-    if (transcriptionModeRef.current !== 'batch') setTranscribing(false);
-    setTranscriptionProgress(null);
     void api.getAudioCaptions(video.path).then(result => {
       if (!active) return;
       if (!result.success) {
@@ -215,170 +203,35 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
     }).catch(error => {
       if (active) setCaptionStatus(String(error));
     });
-    return () => {
-      active = false;
-      if (transcriptionModeRef.current === 'single' && transcriptionPathRef.current === video.path) {
-        transcriptionPathRef.current = null;
-        transcriptionModeRef.current = null;
-        void api.cancelAudioTranscription();
-      }
-    };
-  }, [video.path]);
+    return () => { active = false; };
+  }, [video.path, trackCaptionStatus]);
 
-  useEffect(() => api.onAudioTranscriptionProgress(progress => {
-    if (batchCurrentPathRef.current) {
-      if (progress.filePath === batchCurrentPathRef.current) setTranscriptionProgress(progress);
-      return;
-    }
-    if (progress.filePath !== video.path) return;
-    setTranscriptionProgress(progress);
-  }), [video.path]);
-
-  useEffect(() => () => {
-    if (transcriptionModeRef.current === 'batch') {
-      batchCancelRequestedRef.current = true;
-      void api.cancelAudioTranscription();
-    }
-  }, []);
-
-  const generateCaptions = async () => {
+  const submitCaptionTask = async (mode: 'single' | 'batch') => {
     setCaptionMenuOpen(false);
-    const overwriteSidecar = Boolean(captionData?.sidecarLrcExists);
-    if (overwriteSidecar && !window.confirm(`同一文件夹中已存在“${video.name.replace(/\.[^.]+$/, '')}.lrc”。重新生成会覆盖这份歌词，是否继续？`)) return;
+    if (transcribing || captionEditing) return;
+    const overwriteSidecar = mode === 'single' && Boolean(captionData?.sidecarLrcExists);
+    if (overwriteSidecar && !window.confirm('同一文件夹中已存在同名 LRC。重新生成将覆盖这份歌词，是否继续？')) return;
+    const requestPath = video.path;
     setCaptionStatus('');
-    setCaptionEditing(false);
-    setTranscribing(true);
-    setTranscriptionProgress({ phase: 'engine', percent: 0, message: '正在准备本地识别' });
-    transcriptionPathRef.current = video.path;
-    transcriptionModeRef.current = 'single';
-    let result: AudioCaptionData;
+    setCaptionSubmitting(true);
     try {
-      result = await api.generateAudioCaptions(video.path, captionLanguage, overwriteSidecar, transcriptionModel);
+      const tracks = mode === 'single' ? [video] : captionBatchTracks;
+      const result = await api.startAudioCaptionTask({
+        mode, tracks: tracks.map(track => ({ path: track.path, name: track.name })),
+        language: captionLanguage, model: transcriptionModel, overwriteSidecar,
+      });
+      if (!result.success && currentPathRef.current === requestPath) {
+        setCaptionStatus(result.error ?? '无法启动字幕后台任务');
+      }
     } catch (error) {
-      if (transcriptionPathRef.current !== video.path) return;
-      transcriptionPathRef.current = null;
-      transcriptionModeRef.current = null;
-      setTranscribing(false);
-      setTranscriptionProgress(null);
-      setCaptionStatus(error instanceof Error ? error.message : String(error));
-      return;
+      if (currentPathRef.current === requestPath) setCaptionStatus(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCaptionSubmitting(false);
     }
-    if (transcriptionPathRef.current !== video.path) return;
-    transcriptionPathRef.current = null;
-    transcriptionModeRef.current = null;
-    setTranscribing(false);
-    setTranscriptionProgress(null);
-    if (!result.success) {
-      setCaptionStatus(result.error ?? '语音识别失败');
-      return;
-    }
-    setCaptionData(result);
-    setCaptionFormat(result.lrc?.trim() ? 'lrc' : 'srt');
-    const status = result.lrc?.trim() || result.srt?.trim()
-      ? result.lrcLocation === 'sidecar' ? 'LRC 歌词已保存到音频同一文件夹。' : '音频文件夹不可写，LRC 歌词已保存在 MediaNest 数据目录。'
-      : '未识别到语音内容';
-    setCaptionStatus([status, result.warning].filter(Boolean).join(' '));
-  };
-
-  const generatePlaylistCaptions = async () => {
-    setCaptionMenuOpen(false);
-    if (batchTranscribing || transcribing || captionEditing || captionBatchTracks.length === 0) return;
-    batchCancelRequestedRef.current = false;
-    transcriptionModeRef.current = 'batch';
-    transcriptionPathRef.current = video.path;
-    setBatchTranscribing(true);
-    setTranscribing(false);
-    setTranscriptionProgress(null);
-    setCaptionStatus('');
-    setBatchProgress({ total: captionBatchTracks.length, current: 0, trackName: '', completed: 0, skipped: 0, failed: 0, fallback: 0 });
-
-    let completed = 0;
-    let skipped = 0;
-    let failed = 0;
-    let fallback = 0;
-    let firstError = '';
-    let cancelled = false;
-
-    for (let index = 0; index < captionBatchTracks.length; index += 1) {
-      if (batchCancelRequestedRef.current) {
-        cancelled = true;
-        break;
-      }
-      const track = captionBatchTracks[index];
-      setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
-      try {
-        const existing = await api.getAudioCaptions(track.path);
-        if (!existing.success) throw new Error(existing.error ?? '无法读取现有歌词');
-        if (batchCancelRequestedRef.current) {
-          cancelled = true;
-          break;
-        }
-        if (existing.sidecarLrcExists) {
-          skipped += 1;
-          setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
-          continue;
-        }
-        if (existing.lrc?.trim()) {
-          const saved = await api.saveAudioCaption(track.path, 'lrc', existing.lrc);
-          if (!saved.success) throw new Error(saved.error ?? '无法将已有歌词保存到音频文件夹');
-          if (saved.location === 'appdata') fallback += 1;
-          completed += 1;
-          setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
-          continue;
-        }
-
-        batchCurrentPathRef.current = track.path;
-        setTranscribing(true);
-        const result = await api.generateAudioCaptions(track.path, captionLanguage, false, transcriptionModel);
-        batchCurrentPathRef.current = null;
-        setTranscribing(false);
-        setTranscriptionProgress(null);
-        if (!result.success) {
-          if (batchCancelRequestedRef.current || result.error === '识别任务已取消') {
-            cancelled = true;
-            break;
-          }
-          throw new Error(result.error ?? '语音识别失败');
-        }
-        if (result.lrcLocation === 'appdata') fallback += 1;
-        completed += 1;
-        if (batchCancelRequestedRef.current) {
-          cancelled = true;
-          break;
-        }
-      } catch (error) {
-        batchCurrentPathRef.current = null;
-        setTranscribing(false);
-        setTranscriptionProgress(null);
-        if (batchCancelRequestedRef.current) {
-          cancelled = true;
-          break;
-        }
-        failed += 1;
-        firstError ||= `${track.name}，${error instanceof Error ? error.message : String(error)}`;
-      }
-      setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
-    }
-
-    setBatchProgress(current => current ? { ...current, completed, skipped, failed, fallback } : current);
-    batchCurrentPathRef.current = null;
-    transcriptionPathRef.current = null;
-    transcriptionModeRef.current = null;
-    setTranscribing(false);
-    setTranscriptionProgress(null);
-    setBatchTranscribing(false);
-    const summary = `批量处理${cancelled ? '已取消' : '完成'}，生成或迁移 ${completed} 首，跳过已有歌词 ${skipped} 首，失败 ${failed} 首。`;
-    const fallbackNote = fallback ? `其中 ${fallback} 首因文件夹不可写，保存在 MediaNest 数据目录。` : '';
-    const errorNote = firstError ? `首个错误：${firstError}` : '';
-    setCaptionStatus([summary, fallbackNote, errorNote].filter(Boolean).join(' '));
   };
 
   const cancelCaptionWork = () => {
-    if (batchTranscribing) {
-      batchCancelRequestedRef.current = true;
-      setCaptionStatus('正在停止当前音频识别，随后会结束批量任务。');
-    }
-    void api.cancelAudioTranscription();
+    if (captionTask) void api.cancelAudioCaptionTask(captionTask.id);
   };
 
   const saveCaptionEdits = async () => {
@@ -594,6 +447,9 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
       <div className="music-player-scrim" aria-hidden="true" />
 
       <header className="music-player-topbar">
+        {captionTask && <button type="button" className="music-background-task" onClick={onOpenCaptionTask}>
+          {transcribing && <LoaderCircle size={14} className="is-spinning" />}字幕后台任务
+        </button>}
         <button className="music-back" onClick={() => void closePlayer()} aria-label="关闭播放器" title="收起播放器 (Esc)">
           <ChevronDown size={20} />
         </button>
@@ -669,9 +525,9 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
                         {captionMenuOpen && (
                           <div className="music-caption-popover" role="menu">
                             <div className="music-popover-section">
-                              <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={() => void generateCaptions()}>
+                              <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={() => void submitCaptionTask('single')}>
                                 <Sparkles size={14} />
-                                <span>{captionLines.length ? '重新识别歌词' : '识别当前音频'}</span>
+                                <span>{captionLines.length ? '后台重新识别歌词' : '后台识别当前音频'}</span>
                               </button>
                               <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={openEditor}>
                                 <Pencil size={14} />
@@ -680,10 +536,10 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
                               <button
                                 className="music-popover-item"
                                 disabled={transcribing || batchTranscribing || captionBatchTracks.length === 0}
-                                onClick={() => void generatePlaylistCaptions()}
+                                onClick={() => void submitCaptionTask('batch')}
                               >
                                 <ListMusic size={14} />
-                                <span>批量识别队列（{captionBatchTracks.length} 首）</span>
+                                <span>后台批量识别（{captionBatchTracks.length} 首）</span>
                               </button>
                               {!batchTranscribing && captionData?.lrc && captionData.lrcLocation === 'appdata' && (
                                 <button className="music-popover-item" onClick={() => void moveLyricsBesideAudio()}>
@@ -772,44 +628,29 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
                     </div>
                   ) : null}
 
-                  {(batchProgress || (transcribing && transcriptionProgress) || captionStatus) && (
+                  {(captionTask || captionStatus) && (
                     <div className="music-caption-banners">
-                      {batchProgress && (
+                      {captionTask && (
                         <div className="music-caption-progress" role="status">
                           <div className="music-caption-progress-copy">
-                            <span>{batchTranscribing ? `批量识别 ${batchProgress.current} / ${batchProgress.total}` : `批量完成（${batchProgress.total} 首）`}</span>
-                            {batchProgress.trackName && <span className="music-caption-batch-track" title={batchProgress.trackName}>{batchProgress.trackName}</span>}
-                            {batchTranscribing && (
-                              <button className="music-progress-cancel" onClick={cancelCaptionWork}>停止</button>
-                            )}
+                            {transcribing && <LoaderCircle size={14} className="is-spinning" />}
+                            <span>{audioCaptionTaskLabels[captionTask.status]}</span>
+                            <button className="music-progress-details" onClick={onOpenCaptionTask}>查看任务</button>
+                            {transcribing
+                              ? <button className="music-progress-cancel" disabled={captionTask.status === 'canceling'} onClick={cancelCaptionWork}>停止</button>
+                              : <button className="music-progress-cancel" onClick={() => void api.dismissAudioCaptionTask(captionTask.id)} aria-label="清除字幕任务结果"><X size={13} /></button>}
                           </div>
-                          <div className="music-caption-progress-track"><span style={{ width: `${batchPercent}%` }} /></div>
-                          <div className="music-caption-progress-summary">
-                            成功 {batchProgress.completed} · 跳过 {batchProgress.skipped} · 失败 {batchProgress.failed}{batchProgress.fallback ? ` · 数据目录 ${batchProgress.fallback}` : ''}
-                          </div>
-                          {batchTranscribing && transcriptionProgress && (
-                            <div className="music-caption-progress-copy music-caption-batch-detail">
-                              <LoaderCircle size={13} className="is-spinning" />
-                              <span>{transcriptionProgress.message}</span>
-                              {transcriptionProgress.percent !== null && <span>{Math.round(transcriptionProgress.percent)}%</span>}
+                          {transcribing && <>
+                            <div className="music-caption-progress-track"><span style={{ width: audioCaptionTaskPercent(captionTask) + '%' }} /></div>
+                            <div className="music-caption-progress-summary">
+                              {currentCaptionItem?.name} · {captionTask.progress?.message ?? '正在准备'}
+                              {captionTask.progress?.percent != null ? ' ' + Math.round(captionTask.progress.percent) + '%' : ''}
                             </div>
-                          )}
-                        </div>
-                      )}
-
-                      {transcribing && transcriptionProgress && !batchTranscribing && (
-                        <div className="music-caption-progress" role="status">
-                          <div className="music-caption-progress-copy">
-                            <LoaderCircle size={14} className="is-spinning" />
-                            <span>{transcriptionProgress.message}</span>
-                            {transcriptionProgress.percent !== null && <span className="music-progress-pct">{Math.round(transcriptionProgress.percent)}%</span>}
-                            <button className="music-progress-cancel" onClick={cancelCaptionWork}>取消</button>
-                          </div>
-                          {transcriptionProgress.percent !== null && (
-                            <div className="music-caption-progress-track">
-                              <span style={{ width: `${Math.max(0, Math.min(100, transcriptionProgress.percent))}%` }} />
+                            <div className="music-caption-progress-summary">
+                              已处理 {captionTaskCounts?.settled} / {captionTask.items.length} 首 · 收起播放器后继续生成
                             </div>
-                          )}
+                          </>}
+                          {!transcribing && <div className="music-caption-progress-summary">{audioCaptionTaskSummary(captionTask)}</div>}
                         </div>
                       )}
 

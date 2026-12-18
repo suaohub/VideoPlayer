@@ -260,6 +260,11 @@ export interface ElectronAPI {
   generateAudioCaptions: (filePath: string, language: AudioTranscriptionLanguage, overwriteSidecar?: boolean, model?: AudioTranscriptionModel) => Promise<AudioCaptionData>;
   cancelAudioTranscription: () => Promise<boolean>;
   onAudioTranscriptionProgress: (callback: (progress: AudioTranscriptionProgress) => void) => (() => void) | void;
+  startAudioCaptionTask: (request: AudioCaptionTaskRequest) => Promise<{ success: boolean; task?: AudioCaptionTask; error?: string }>;
+  getAudioCaptionTask: () => Promise<AudioCaptionTask | null>;
+  cancelAudioCaptionTask: (taskId: string) => Promise<boolean>;
+  dismissAudioCaptionTask: (taskId: string) => Promise<boolean>;
+  onAudioCaptionTaskChanged: (callback: (task: AudioCaptionTask | null) => void) => (() => void) | void;
   onTimePosition: (cb: (position: number) => void) => (() => void) | void;
   onDuration: (cb: (duration: number) => void) => (() => void) | void;
   onPaused: (cb: (paused: boolean) => void) => (() => void) | void;
@@ -399,6 +404,34 @@ export interface AudioCaptionData {
   lrcLocation?: 'sidecar' | 'appdata';
   warning?: string;
   error?: string;
+}
+
+export interface AudioCaptionTaskRequest {
+  mode: 'single' | 'batch';
+  tracks: { path: string; name: string }[];
+  language: AudioTranscriptionLanguage;
+  model: AudioTranscriptionModel;
+  overwriteSidecar?: boolean;
+}
+
+export interface AudioCaptionTaskItem {
+  path: string;
+  name: string;
+  status: 'waiting' | 'running' | 'generated' | 'migrated' | 'skipped' | 'failed' | 'canceled';
+  lrcLocation?: 'sidecar' | 'appdata';
+  warning?: string;
+  error?: string;
+}
+
+export interface AudioCaptionTask {
+  id: string;
+  mode: 'single' | 'batch';
+  language: AudioTranscriptionLanguage;
+  model: AudioTranscriptionModel;
+  status: 'running' | 'canceling' | 'completed' | 'partial' | 'failed' | 'canceled';
+  items: AudioCaptionTaskItem[];
+  currentIndex: number;
+  progress: AudioTranscriptionProgress | null;
 }
 
 // 缩略图后台生成事件

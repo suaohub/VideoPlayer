@@ -819,15 +819,16 @@ export function getVideoDeleteTargets(videoIds: number[]): VideoDeleteTarget[] {
 
 export function getOrganizeCategories() {
   const db = getDb();
+  const videoExt = extClause('video', 'LOWER(v.ext)');
   return db.prepare(`
     ${HIDDEN_FOLDERS_CTE}
     SELECT c.id, c.name, c.sort_order, c.enabled, c.created_at, c.enabled_at, COUNT(v.id) as count
     FROM organize_categories c
     LEFT JOIN video_organize_categories voc ON voc.category_id = c.id
-    LEFT JOIN videos v ON v.id = voc.video_id AND ${VISIBLE_VIDEO_CONDITION}
+    LEFT JOIN videos v ON v.id = voc.video_id AND ${VISIBLE_VIDEO_CONDITION} AND ${videoExt.clause}
     GROUP BY c.id
     ORDER BY c.enabled DESC, COALESCE(c.enabled_at, c.created_at) DESC, c.sort_order ASC, c.id DESC
-  `).all();
+  `).all(...videoExt.params);
 }
 
 export function createOrganizeCategory(name: string) {
@@ -881,16 +882,7 @@ export function setOrganizeCategoryEnabled(categoryId: number, enabled: boolean)
 }
 
 export function setVideoOrganizeCategory(videoId: number, categoryId: number | null) {
-  const db = getDb();
-  if (categoryId == null) {
-    db.prepare('DELETE FROM video_organize_categories WHERE video_id = ?').run(videoId);
-  } else {
-    db.prepare(`
-      INSERT INTO video_organize_categories (video_id, category_id)
-      VALUES (?, ?)
-      ON CONFLICT(video_id) DO UPDATE SET category_id = excluded.category_id
-    `).run(videoId, categoryId);
-  }
+  batchSetVideoOrganizeCategory([videoId], categoryId);
 }
 
 export function batchSetVideoOrganizeCategory(videoIds: number[], categoryId: number | null) {
@@ -905,6 +897,15 @@ export function batchSetVideoOrganizeCategory(videoIds: number[], categoryId: nu
         db.prepare(`DELETE FROM video_organize_categories WHERE video_id IN (${placeholders})`).run(...batch);
       }
       return;
+    }
+    const videoExt = extClause('video', 'LOWER(ext)');
+    for (let offset = 0; offset < ids.length; offset += 500) {
+      const batch = ids.slice(offset, offset + 500);
+      const placeholders = batch.map(() => '?').join(',');
+      const eligible = db.prepare(`SELECT COUNT(*) AS count FROM videos
+        WHERE id IN (${placeholders}) AND ${videoExt.clause}`)
+        .get(...batch, ...videoExt.params) as { count: number };
+      if (eligible.count !== batch.length) throw new Error('整理分类仅支持视频，请重新选择视频文件');
     }
     const statement = db.prepare(`
       INSERT INTO video_organize_categories (video_id, category_id)

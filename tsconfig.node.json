@@ -15,6 +15,7 @@
     "electron",
     "src/layout.ts",
     "src/types.ts",
+    "src/audioCaptionTasks.ts",
     "src/comics.ts",
     "src/fileAnalysis.ts",
     "src/formatBytes.ts",

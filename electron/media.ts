@@ -1,9 +1,6 @@
 import * as path from 'path';
-
-export const VIDEO_EXTS = new Set([
-  '.mp4', '.mkv', '.avi', '.mov', '.flv', '.wmv',
-  '.ts', '.webm', '.m4v', '.mpg', '.mpeg', '.rmvb', '.3gp',
-]);
+import { VIDEO_EXTS } from '../src/media';
+export { VIDEO_EXTS };
 
 // 浏览器 <video> 能直接解码的容器（保守取值），用于「刷视频」应用内播放
 export const PLAYABLE_VIDEO_EXTS = new Set([

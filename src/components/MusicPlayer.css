@@ -1245,3 +1245,8 @@
     animation: none !important;
   }
 }
+.music-background-task { display: inline-flex; align-items: center; gap: 7px; margin-right: 12px; padding: 8px 12px; border: 1px solid var(--qq-line-strong); border-radius: 9px; color: inherit; background: var(--qq-surface); font-size: 11px; cursor: pointer; }
+.music-background-task .is-spinning { animation: qq-spin 1s linear infinite; }
+.music-progress-details { margin-left: auto; padding: 3px 9px; border: 1px solid var(--qq-line-strong); border-radius: 999px; color: var(--qq-muted); background: transparent; font-size: 11px; cursor: pointer; }
+.music-progress-details + .music-progress-cancel { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .music-background-task .is-spinning { animation: none; } }

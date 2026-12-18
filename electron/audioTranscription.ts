@@ -492,6 +492,7 @@ export async function generateAudioCaptions(
     const executable = await ensureEngine(userDataPath, signal, onProgress);
     const modelPath = await ensureModel(userDataPath, model, signal, onProgress);
     const inputPath = await resolveInputAudio(audioPath, workingDirectory, signal, onProgress);
+    signal.throwIfAborted();
     const outputBase = join(workingDirectory, 'captions');
     onProgress({ phase: 'recognition', percent: 0, message: '正在本机识别语音' });
     const result = await new Promise<{ code: number; stderr: string }>((resolveResult, rejectResult) => {
