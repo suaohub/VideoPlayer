@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Clock3, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
-  ChevronDown, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
+  ChevronDown, ChevronUp, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { AudioCaptionData, AudioCaptionFormat, AudioCaptionTask, AudioTranscriptionLanguage, AudioTranscriptionModel, Video } from '../types';
 import { api } from '../api';
@@ -14,6 +14,11 @@ interface MusicPlayerProps {
   captionTask: AudioCaptionTask | null;
   onOpenCaptionTask: () => void;
   playlist: Video[];
+  minimized?: boolean;
+  compactCorner?: boolean;
+  liftAboveBar?: boolean;
+  onMinimize?: () => void;
+  onExpand?: () => void;
   onSelectTrack: (video: Video) => void;
   onClose: () => void;
 }
@@ -38,7 +43,19 @@ function parseTitle(name: string) {
     : { title: parts[0], artist: '本地音乐' };
 }
 
-export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTask, onOpenCaptionTask }: MusicPlayerProps) {
+export function MusicPlayer({
+  video,
+  playlist,
+  minimized = false,
+  compactCorner = false,
+  liftAboveBar = false,
+  onMinimize,
+  onExpand,
+  onSelectTrack,
+  onClose,
+  captionTask,
+  onOpenCaptionTask,
+}: MusicPlayerProps) {
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState('正在加载音频…');
   const [paused, setPaused] = useState(false);
@@ -347,14 +364,36 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTa
   const closePlayer = useCallback(async () => {
     if (closingRef.current) return;
     closingRef.current = true;
-    setClosing(true);
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (!reduced) {
-      await new Promise(resolve => window.setTimeout(resolve, 240));
+    if (!minimized) {
+      setClosing(true);
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (!reduced) {
+        await new Promise(resolve => window.setTimeout(resolve, 240));
+      }
     }
     await api.stopVideo();
     onClose();
-  }, [onClose]);
+  }, [onClose, minimized]);
+
+  const minimizePlayer = useCallback(async () => {
+    if (!onMinimize) {
+      await closePlayer();
+      return;
+    }
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!reduced) {
+      await new Promise(resolve => window.setTimeout(resolve, 220));
+    }
+    setClosing(false);
+    closingRef.current = false;
+    setQueueOpen(false);
+    setOptionsOpen(null);
+    setCaptionMenuOpen(false);
+    onMinimize();
+  }, [onMinimize, closePlayer]);
 
   const selectRelative = useCallback((direction: -1 | 1) => {
     if (!effectivePlaylist.length) return;
@@ -402,9 +441,10 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTa
   }, [sleepDeadline, closePlayer]);
 
   useEffect(() => {
+    if (minimized) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))) return;
-      if (event.key === 'Escape') { void closePlayer(); return; }
+      if (event.key === 'Escape') { void minimizePlayer(); return; }
       if (event.code === 'Space') { event.preventDefault(); void api.togglePause(); return; }
       if (event.key === 'ArrowLeft') { void api.seekRelative(-10); return; }
       if (event.key === 'ArrowRight') { void api.seekRelative(10); return; }
@@ -413,7 +453,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTa
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closePlayer, selectRelative]);
+  }, [minimized, minimizePlayer, selectRelative]);
 
   const seekTo = (value: number) => {
     seekingRef.current = false;
@@ -441,6 +481,113 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTa
     setCaptionEditing(true);
   };
 
+  const activeLyricText = activeCaptionIndex >= 0 ? captionLines[activeCaptionIndex]?.text ?? '' : '';
+
+  if (minimized) {
+    return (
+      <aside
+        className={
+          'music-mini-player'
+          + (isPlaying ? ' is-playing' : '')
+          + (compactCorner ? ' is-compact-corner' : '')
+          + (liftAboveBar ? ' is-lifted' : '')
+        }
+        aria-label="后台音频播放条"
+      >
+        <div
+          className="music-mini-progress"
+          role="slider"
+          aria-label="播放进度"
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, Math.floor(duration))}
+          aria-valuenow={Math.floor(position)}
+          tabIndex={0}
+          onClick={event => {
+            if (duration <= 0) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
+            seekTo(ratio * duration);
+          }}
+        >
+          <span className="music-mini-progress-fill" style={{ width: `${progress}%` }} />
+        </div>
+
+        <button
+          type="button"
+          className="music-mini-main"
+          onClick={() => onExpand?.()}
+          title="点击展开音频播放器"
+        >
+          <span className="music-mini-disc" aria-hidden="true">
+            {artwork ? (
+              <img src={artwork} alt="" onError={() => setArtwork(null)} />
+            ) : (
+              <span className="music-mini-disc-core">
+                <Music2 size={14} strokeWidth={2} />
+              </span>
+            )}
+          </span>
+          <span className="music-mini-copy">
+            <strong className="music-mini-title">{title}</strong>
+            <span className={'music-mini-sub' + (activeLyricText ? ' is-lyric' : '')}>
+              {activeLyricText || `${formatTime(position)} / ${formatTime(duration)}`}
+            </span>
+          </span>
+        </button>
+
+        <div className="music-mini-controls">
+          <button
+            type="button"
+            className="music-mini-btn"
+            onClick={() => selectRelative(-1)}
+            aria-label="上一首"
+            title="上一首"
+          >
+            <SkipBack size={15} />
+          </button>
+          <button
+            type="button"
+            className="music-mini-play"
+            onClick={() => void api.togglePause()}
+            aria-label={paused ? '播放' : '暂停'}
+            title={paused ? '播放' : '暂停'}
+          >
+            {paused ? <Play size={15} fill="currentColor" /> : <Pause size={15} fill="currentColor" />}
+          </button>
+          <button
+            type="button"
+            className="music-mini-btn"
+            onClick={() => selectRelative(1)}
+            aria-label="下一首"
+            title="下一首"
+          >
+            <SkipForward size={15} />
+          </button>
+          {!compactCorner && (
+            <button
+              type="button"
+              className="music-mini-btn"
+              onClick={() => onExpand?.()}
+              aria-label="展开播放器"
+              title="展开全屏播放器"
+            >
+              <ChevronUp size={16} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="music-mini-btn is-close"
+            onClick={() => void closePlayer()}
+            aria-label="停止并关闭音频"
+            title="停止播放并关闭"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
   return (
     <div className={'music-player' + (isPlaying ? ' is-playing' : '') + (showLyrics ? ' is-lyric-mode' : ' is-cover-only') + (closing ? ' is-closing' : '')} aria-label="音乐播放器">
       {artwork && <div className="music-player-bg" aria-hidden="true" style={{ backgroundImage: `url("${artwork}")` }} />}
@@ -450,7 +597,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose, captionTa
         {captionTask && <button type="button" className="music-background-task" onClick={onOpenCaptionTask}>
           {transcribing && <LoaderCircle size={14} className="is-spinning" />}字幕后台任务
         </button>}
-        <button className="music-back" onClick={() => void closePlayer()} aria-label="关闭播放器" title="收起播放器 (Esc)">
+        <button className="music-back" onClick={() => void minimizePlayer()} aria-label="关闭播放器" title="收起到后台播放 (Esc)">
           <ChevronDown size={20} />
         </button>
       </header>

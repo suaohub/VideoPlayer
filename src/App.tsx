@@ -225,8 +225,10 @@ function App() {
 
   // 可移动磁盘检测
   const [unmountedDrives, setUnmountedDrives] = useState<string[]>([]);
-  // 正在播放的音频（非空时渲染音乐播放页）
+  // 正在播放的音频（非空时保持 MusicPlayer 挂载，支持后台播放与迷你条）
   const [playingAudio, setPlayingAudio] = useState<Video | null>(null);
+  const [audioMinimized, setAudioMinimized] = useState(false);
+  const [audioPlaylistSnapshot, setAudioPlaylistSnapshot] = useState<Video[]>([]);
   // 正在阅读的小说（非空时渲染阅读器）
   const [readingText, setReadingText] = useState<Video | null>(null);
   // 正在阅读的漫画（非空时渲染漫画阅读器）
@@ -477,6 +479,11 @@ function App() {
 
   // 打开刷视频模式：按当前过滤取视频，再筛出浏览器可解码的格式
   const handleOpenFeed = useCallback(async () => {
+    if (playingAudio) {
+      setPlayingAudio(null);
+      setAudioMinimized(false);
+      await api.stopVideo();
+    }
     const filter: VideoFilter = {
       folderIds: selectedFolderIds.length > 0 ? selectedFolderIds : undefined,
       search: search || undefined,
@@ -490,7 +497,7 @@ function App() {
     const list = await api.getVideos(filter);
     const playable = list.filter((v) => isPlayableInBrowser(v.path));
     setFeedVideos(playable);
-  }, [selectedFolderIds, search, showFavorited, showFavoritedInList, sortBy, sortDir]);
+  }, [playingAudio, selectedFolderIds, search, showFavorited, showFavoritedInList, sortBy, sortDir]);
 
   const loadAllVideos = useCallback(async () => {
     await refreshAll();
@@ -1092,10 +1099,26 @@ function App() {
       return;
     }
     if (isAudioFile(video.path)) {
+      // 点击正在后台播放的同一首音频时直接展开，不重新加载
+      if (playingAudio && playingAudio.path === video.path) {
+        setAudioMinimized(false);
+        return;
+      }
+      const nextPlaylist = (playlist ?? videos).filter((item) => (
+        isAudioFile(item.path) && item.marked_for_deletion !== 1
+      ));
+      setAudioPlaylistSnapshot(nextPlaylist.length > 0 ? nextPlaylist : [video]);
       // 音乐播放页由 MusicPlayer 组件负责启动 mpv 与控制
       setPlayingAudio(video);
+      setAudioMinimized(false);
       void loadOverview();
       return;
+    }
+    if (playingAudio) {
+      setPlayingAudio(null);
+      setAudioMinimized(false);
+      await api.stopVideo();
+      await new Promise((resolve) => window.setTimeout(resolve, 40));
     }
     const playlistVideos = playlist ?? videos.filter((item) => (
       !isAudioFile(item.path)
@@ -2520,9 +2543,20 @@ function App() {
           video={playingAudio}
           captionTask={audioCaptionTask}
           onOpenCaptionTask={() => setCaptionTaskOpen(true)}
-          playlist={videos.filter(item => isAudioFile(item.path) && item.marked_for_deletion !== 1)}
+          playlist={audioPlaylistSnapshot}
+          minimized={audioMinimized}
+          compactCorner={Boolean(readingText || readingComic)}
+          liftAboveBar={batchSelectionMode || stampMode}
+          onMinimize={() => setAudioMinimized(true)}
+          onExpand={() => setAudioMinimized(false)}
           onSelectTrack={setPlayingAudio}
-          onClose={() => { setPlayingAudio(null); void loadVideos(); void loadOverview(); }}
+          onClose={() => {
+            setPlayingAudio(null);
+            setAudioMinimized(false);
+            setAudioPlaylistSnapshot([]);
+            void loadVideos();
+            void loadOverview();
+          }}
         />
       )}
 
