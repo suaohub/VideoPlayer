@@ -1706,11 +1706,10 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
           aria-label="印章分类栏"
           onClick={(event) => event.stopPropagation()}
         >
-          <span className="batch-action-bar-count stamp-action-bar-status">
-            <Stamp size={14} strokeWidth={2} />
-            {armedStampCategory
-              ? <>当前印章 <strong>{armedStampCategory.name}</strong></>
-              : <>当前印章 <strong>清除分类</strong></>}
+          <span className={`stamp-active-badge${armedStampCategory ? '' : ' is-eraser'}`}>
+            {armedStampCategory ? <Stamp size={14} strokeWidth={2.2} /> : <Eraser size={14} strokeWidth={2.2} />}
+            <span className="stamp-active-badge-label">当前印章</span>
+            <strong>{armedStampCategory ? armedStampCategory.name : '清除分类'}</strong>
             {stampedCount > 0 && <span className="stamp-action-bar-tally">· 已标 {stampedCount}</span>}
           </span>
           {stampVisibleCategories.map((category) => (
