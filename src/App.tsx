@@ -238,6 +238,8 @@ function App() {
   const [batchSelectionMode, setBatchSelectionMode] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<Set<number>>(new Set());
   const batchSelectionAnchorIdRef = useRef<number | null>(null);
+  const [stampMode, setStampMode] = useState(false);
+  const [stampCategoryId, setStampCategoryId] = useState<number | null>(null);
   const [mergeSelectionMode, setMergeSelectionMode] = useState(false);
   const [mergeDraftScope, setMergeDraftScope] = useState<string | null>(null);
 
@@ -1805,6 +1807,7 @@ function App() {
   // 切换筛选视图时退出批量模式，避免把上一视图的选择带到新列表。
   useEffect(() => {
     setBatchSelectionMode(false);
+    setStampMode(false);
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
     setMergeSelectionMode(false);
@@ -1812,9 +1815,27 @@ function App() {
 
   const enterBatchSelection = () => {
     if (!batchActionAvailable) return;
+    setStampMode(false);
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
     setBatchSelectionMode(true);
+  };
+
+  const toggleStampMode = () => {
+    if (!batchActionAvailable || showFavorited) return;
+    setStampMode((active) => {
+      if (active) return false;
+      setBatchSelectionMode(false);
+      setBatchSelectedIds(new Set());
+      batchSelectionAnchorIdRef.current = null;
+      setMergeSelectionMode(false);
+      const enabled = organizeCategories.filter((item) => item.enabled !== 0);
+      setStampCategoryId((current) => {
+        if (current != null && enabled.some((item) => item.id === current)) return current;
+        return enabled[0]?.id ?? null;
+      });
+      return true;
+    });
   };
 
   const toggleBatchSelection = (videoId: number, event?: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>) => {
@@ -1855,6 +1876,7 @@ function App() {
       return;
     }
     setBatchSelectionMode(false);
+    setStampMode(false);
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
     setMergeTaskOpen(false);
@@ -2344,6 +2366,9 @@ function App() {
                   batchActionAvailable={batchActionAvailable}
                   batchSelectionMode={batchSelectionMode}
                   onEnterBatchSelection={enterBatchSelection}
+                  stampActionAvailable={batchActionAvailable && !showFavorited}
+                  stampMode={stampMode}
+                  onToggleStampMode={toggleStampMode}
                   mergeActionAvailable={mergeEntryVisible}
                   mergeSelectionMode={mergeSelectionMode}
                   onEnterMergeSelection={enterMergeSelection}
@@ -2364,7 +2389,7 @@ function App() {
                     </div>
                     {selectedFolderIds.length > 0 && <span className="active-filter-chip">已筛选 {selectedFolderIds.length} 个文件夹</span>}
                     {search && <span className="active-filter-chip">搜索中</span>}
-                    {batchActionAvailable && !batchSelectionMode && !mergeSelectionMode && (
+                    {batchActionAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && (
                       <button className="batch-action-button" onClick={enterBatchSelection} title={showFavorited ? '批量管理收藏' : '批量整理当前列表中的视频'}>
                         <ListChecks size={15} strokeWidth={1.9} />
                         <span>{showFavorited ? '批量管理' : '批量整理'}</span>
@@ -2429,6 +2454,10 @@ function App() {
                   onToggleSelect={toggleBatchSelection}
                   onSelectionModeChange={setBatchSelectionMode}
                   onSelectedIdsChange={setBatchSelectedIds}
+                  stampMode={stampMode}
+                  stampCategoryId={stampCategoryId}
+                  onStampCategoryChange={setStampCategoryId}
+                  onStampModeChange={setStampMode}
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
                   viewMode={viewMode}

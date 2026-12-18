@@ -5126,3 +5126,97 @@ button[aria-busy='true'] {
 .merge-toolbar-status progress::-webkit-progress-value { background: var(--accent); }
 @keyframes merge-status-pulse { 50% { opacity: .42; } }
 @media (prefers-reduced-motion: reduce) { .merge-toolbar-status.is-running .merge-status-light { animation: none; } }
+
+
+/* ============ 印章分类模式（纯鼠标连续归类） ============ */
+.stamp-toolbar-button.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+
+.stamp-action-bar {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--line-default));
+}
+
+.stamp-action-bar-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.stamp-action-bar-status svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.stamp-action-bar-tally {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.stamp-action-bar .stamp-brush-pill.is-armed,
+.stamp-action-bar .batch-action-bar-secondary.is-armed,
+.stamp-action-bar .batch-action-bar-menu-item.is-armed {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-weight: 600;
+}
+
+.stamp-action-bar .stamp-eraser-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stamp-action-bar .stamp-eraser-pill.is-armed {
+  background: color-mix(in srgb, #e05252 88%, var(--surface-2));
+  border-color: #e05252;
+  color: #fff;
+}
+
+.video-card.is-stamp-mode {
+  cursor: crosshair;
+}
+
+.video-card.is-stamp-matched {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.video-card-stamp-hint {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.video-card-stamp-hint.is-clear {
+  background: rgba(24, 28, 36, 0.86);
+  color: #f3f5f8;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.video-list-row.is-stamp-mode {
+  cursor: crosshair;
+}
+
+.video-list-row.is-stamp-matched {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line-default));
+}

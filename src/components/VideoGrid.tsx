@@ -1,7 +1,7 @@
 import { memo, useRef, useState, useEffect, useCallback, useLayoutEffect, useMemo } from 'react';
 import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus } from 'lucide-react';
+import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus, Stamp, Eraser } from 'lucide-react';
 import { OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
 import { formatBytes } from '../formatBytes';
@@ -28,6 +28,10 @@ interface VideoGridProps {
   onToggleSelect?: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
   onSelectionModeChange?: (active: boolean) => void;
   onSelectedIdsChange?: (selectedIds: Set<number>) => void;
+  stampMode?: boolean;
+  stampCategoryId?: number | null;
+  onStampCategoryChange?: (categoryId: number | null) => void;
+  onStampModeChange?: (active: boolean) => void;
   onMarkForDeletion?: (videoId: number) => void;
   hiddenVideoIds?: Set<number>;
   organizeCategories?: OrganizeCategory[];
@@ -182,6 +186,10 @@ interface VideoCardProps {
   selectionMode: boolean;
   isSelected: boolean;
   onToggleSelect: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
+  stampMode: boolean;
+  stampCategoryId: number | null;
+  stampCategoryName: string | null;
+  onStamp: (video: Video) => void;
   organizeCategories: OrganizeCategory[];
   onCategoryTooltipEnter?: (video: Video, element: HTMLDivElement) => void;
   onCategoryTooltipLeave?: () => void;
@@ -191,18 +199,21 @@ interface VideoCardProps {
   pointerFocusSuppressedUntilRef?: React.MutableRefObject<number>;
 }
 
-function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, isSelected, onToggleSelect, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
+function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
   const [hover, setHover] = useState(false);
   const durLabel = formatDuration(video.duration);
   const comicItem = isComicExt(video.ext);
   const mediaSpecs = formatMediaSpecs(video);
   const thumbHeight = height - CARD_INFO_HEIGHT;
+  const stampMatched = stampMode && stampCategoryId != null && video.organize_category_id === stampCategoryId;
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onFocus();
     event.currentTarget.focus({ preventScroll: true });
     if (selectionMode) {
       onToggleSelect(video.id, event);
+    } else if (stampMode) {
+      onStamp(video);
     } else {
       onPlay(video);
     }
@@ -239,13 +250,13 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
         setHover(true);
       }}
       onMouseEnter={(event) => {
-        if (!selectionMode) onCategoryTooltipEnter?.(video, event.currentTarget);
+        if (!selectionMode && !stampMode) onCategoryTooltipEnter?.(video, event.currentTarget);
       }}
       onMouseLeave={() => {
         setHover(false);
-        if (!selectionMode) onCategoryTooltipLeave?.();
+        if (!selectionMode && !stampMode) onCategoryTooltipLeave?.();
       }}
-      className={'video-card glass' + (focused ? ' video-card-focused' : '')}
+      className={'video-card glass' + (focused ? ' video-card-focused' : '') + (stampMode ? ' is-stamp-mode' : '') + (stampMatched ? ' is-stamp-matched' : '')}
       style={{
         position: 'absolute',
         left: 0, top: 0,
@@ -317,8 +328,18 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
             {isSelected && '✓'}
           </div>
         )}
+        {/* 印章模式：悬停显示将要盖上的分类提示，不遮挡相邻卡片 */}
+        {stampMode && hover && (
+          <div className={`video-card-stamp-hint${stampMatched || stampCategoryId == null ? ' is-clear' : ''}`}>
+            {stampCategoryId == null
+              ? (video.organize_category_id != null ? '× 清除分类' : '已未分类')
+              : stampMatched
+                ? `× 取消「${stampCategoryName}」`
+                : `+ ${stampCategoryName}`}
+          </div>
+        )}
         {/* 收藏按钮：悬停时显示在右上角（非选择模式） */}
-        {!selectionMode && hover && (
+        {!selectionMode && !stampMode && hover && (
           <>
           {!isAudioFile(video.path) && !isTextFile(video.path) && !isComicExt(video.ext) && (
             <button
@@ -393,9 +414,12 @@ const VideoListRow = memo(function VideoListRow({
   organizeCategories,
   selectionMode,
   selected,
+  stampMode,
+  stampCategoryId,
   onPlay,
   onToggleFavorite,
   onToggleSelect,
+  onStamp,
   onFocus,
   canActivateKeyboard,
   cardRef,
@@ -406,9 +430,12 @@ const VideoListRow = memo(function VideoListRow({
   organizeCategories: OrganizeCategory[];
   selectionMode: boolean;
   selected: boolean;
+  stampMode: boolean;
+  stampCategoryId: number | null;
   onPlay: (video: Video) => void;
   onToggleFavorite: (videoId: number) => void;
   onToggleSelect: (videoId: number, event?: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => void;
+  onStamp: (video: Video) => void;
   onFocus: (videoId: number) => void;
   canActivateKeyboard: () => boolean;
   cardRef: (videoId: number, el: HTMLDivElement | null) => void;
@@ -418,10 +445,11 @@ const VideoListRow = memo(function VideoListRow({
   const category = organizeCategories.find((item) => item.id === video.organize_category_id);
   const modified = video.mtime ? new Date(video.mtime).toLocaleDateString() : '—';
   const mediaSpecs = formatMediaSpecs(video);
+  const stampMatched = stampMode && stampCategoryId != null && video.organize_category_id === stampCategoryId;
   return (
     <div
       ref={setRowRef}
-      className={`video-list-row${focused ? ' is-focused' : ''}${selectionMode ? ' is-selection-mode' : ''}${selected ? ' is-selected' : ''}`}
+      className={`video-list-row${focused ? ' is-focused' : ''}${selectionMode ? ' is-selection-mode' : ''}${selected ? ' is-selected' : ''}${stampMode ? ' is-stamp-mode' : ''}${stampMatched ? ' is-stamp-matched' : ''}`}
       style={{ position: 'absolute', left: 0, right: 0, top: layout.y, height: layout.height, animationDelay: `${animationDelay}ms` }}
       data-video-id={video.id}
       role="button"
@@ -429,14 +457,14 @@ const VideoListRow = memo(function VideoListRow({
       onFocus={(event) => {
         if (event.target === event.currentTarget) onFocus(video.id);
       }}
-      onClick={(event) => selectionMode ? onToggleSelect(video.id, event) : onPlay(video)}
+      onClick={(event) => selectionMode ? onToggleSelect(video.id, event) : stampMode ? onStamp(video) : onPlay(video)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           event.stopPropagation();
           if (event.repeat || !canActivateKeyboard()) return;
-          selectionMode ? onToggleSelect(video.id, event) : onPlay(video);
+          selectionMode ? onToggleSelect(video.id, event) : stampMode ? onStamp(video) : onPlay(video);
         }
       }}
     >
@@ -464,7 +492,7 @@ const VideoListRow = memo(function VideoListRow({
   );
 });
 
-export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid' }: VideoGridProps) {
+export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid' }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 用 Map 存 ref，key=video.id，虚拟化后 index 不再稳定
   const cardEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -495,6 +523,15 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     };
   } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ video: Video; x: number; y: number } | null>(null);
+  const [stampedCount, setStampedCount] = useState(0);
+  const [stampMoreOpen, setStampMoreOpen] = useState(false);
+  const [newStampCategoryName, setNewStampCategoryName] = useState('');
+  const stampModeRef = useRef(stampMode);
+  stampModeRef.current = stampMode;
+  const stampCategoryIdRef = useRef(stampCategoryId);
+  stampCategoryIdRef.current = stampCategoryId;
+  const onStampModeChangeRef = useRef(onStampModeChange);
+  onStampModeChangeRef.current = onStampModeChange;
   const categoryTooltipHideTimer = useRef<number | null>(null);
   const categoryTooltipSyncFrame = useRef<number | null>(null);
 
@@ -800,11 +837,40 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   }, [contextMenu]);
 
   useEffect(() => {
-    if (!selectionMode) return;
+    if (!selectionMode && !stampMode) return;
     clearCategoryTooltipHideTimer();
     stopCategoryTooltipSync();
     setCategoryTooltipTarget(null);
-  }, [selectionMode, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
+  }, [selectionMode, stampMode, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
+
+  useEffect(() => {
+    if (!stampMode) {
+      setStampedCount(0);
+      setStampMoreOpen(false);
+    }
+  }, [stampMode]);
+
+  const handleStampVideo = useCallback(async (video: Video) => {
+    if (!onSetOrganizeCategory || categoryActionBusy) return;
+    const armedId = stampCategoryIdRef.current;
+    const nextCategoryId = armedId == null
+      ? null
+      : video.organize_category_id === armedId
+        ? null
+        : armedId;
+    if (armedId == null && video.organize_category_id == null) return;
+    setCategoryActionBusy(true);
+    try {
+      const result = await onSetOrganizeCategory(video.id, nextCategoryId);
+      if (result !== false) {
+        setStampedCount((count) => count + 1);
+      }
+    } finally {
+      setCategoryActionBusy(false);
+    }
+  }, [categoryActionBusy, onSetOrganizeCategory]);
+  const handleStampVideoRef = useRef(handleStampVideo);
+  handleStampVideoRef.current = handleStampVideo;
 
   // Tooltip 使用 fixed + body portal，但卡片会随内部滚动移动，因此需要同步更新位置。
   useEffect(() => {
@@ -1206,6 +1272,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               else next.add(videoId);
               return next;
             });
+          } else if (stampModeRef.current) {
+            void handleStampVideoRef.current(currentVideos[current]);
           } else {
             onPlayRef.current(currentVideos[current]);
           }
@@ -1213,6 +1281,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       } else if (e.key === 'Escape' && selectionModeRef.current) {
         updateSelectionMode(false);
         updateSelectedIds(new Set());
+      } else if (e.key === 'Escape' && stampModeRef.current) {
+        onStampModeChangeRef.current?.(false);
       } else if (e.key === 'Delete' && onMarkForDeletion) {
         const current = focusedIndexRef.current;
         const currentVideos = videosRef.current;
@@ -1281,10 +1351,25 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     if (created !== false) setNewBatchCategoryName('');
   };
 
+  const handleCreateStampCategory = async () => {
+    const name = newStampCategoryName.trim();
+    if (!name || !onCreateOrganizeCategory) return;
+    const created = await onCreateOrganizeCategory(name);
+    if (created !== false) {
+      setNewStampCategoryName('');
+      if (created && typeof created === 'object' && 'id' in created && typeof (created as { id?: unknown }).id === 'number') {
+        onStampCategoryChange?.((created as { id: number }).id);
+      }
+    }
+  };
+
   // 停用分类保留历史标记，但不参与新的快速分类和批量分类操作。
   const activeOrganizeCategories = organizeCategories.filter((category) => category.enabled !== 0);
   const visibleCategoryButtons = activeOrganizeCategories.slice(0, 3);
   const extraCategories = activeOrganizeCategories.slice(3);
+  const stampVisibleCategories = activeOrganizeCategories.slice(0, 6);
+  const stampExtraCategories = activeOrganizeCategories.slice(6);
+  const armedStampCategory = activeOrganizeCategories.find((category) => category.id === stampCategoryId) ?? null;
 
   return (
     <div
@@ -1316,9 +1401,12 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               organizeCategories={organizeCategories}
               selectionMode={selectionMode}
               selected={selectedIds.has(layout.video.id)}
+              stampMode={stampMode}
+              stampCategoryId={stampCategoryId}
               onPlay={handlePlayFromGrid}
               onToggleFavorite={onToggleFavorite}
               onToggleSelect={handleToggleSelect}
+              onStamp={handleStampVideo}
               onFocus={focusVideoById}
               canActivateKeyboard={canActivateKeyboard}
               cardRef={registerListRow}
@@ -1354,9 +1442,13 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 selectionMode={selectionMode}
                 isSelected={selectedIds.has(L.video.id)}
                 onToggleSelect={handleToggleSelect}
+                stampMode={stampMode}
+                stampCategoryId={stampCategoryId}
+                stampCategoryName={armedStampCategory?.name ?? null}
+                onStamp={handleStampVideo}
                 organizeCategories={organizeCategories}
-                onCategoryTooltipEnter={!selectionMode && categoryTooltipEnabled ? showCategoryTooltip : undefined}
-                onCategoryTooltipLeave={!selectionMode && categoryTooltipEnabled ? scheduleCategoryTooltipHide : undefined}
+                onCategoryTooltipEnter={!selectionMode && !stampMode && categoryTooltipEnabled ? showCategoryTooltip : undefined}
+                onCategoryTooltipLeave={!selectionMode && !stampMode && categoryTooltipEnabled ? scheduleCategoryTooltipHide : undefined}
                 onContextMenu={(video, event) => {
                   setContextMenu({ video, x: event.clientX, y: event.clientY });
                 }}
@@ -1366,7 +1458,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               />
             );
           })}
-          {categoryTooltipEnabled && categoryTooltipTarget && (() => {
+          {categoryTooltipEnabled && !stampMode && categoryTooltipTarget && (() => {
             const targetVideo = videos.find((video) => video.id === categoryTooltipTarget.videoId) ?? categoryTooltipTarget.video;
             const viewportPadding = 8;
             // Tooltip 与目标卡片保持同宽，分类按钮在内部自动换行。
@@ -1605,6 +1697,88 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
             disabled={batchActionBusy}
           >
             取消
+          </button>
+        </div>
+      )}
+      {stampMode && !selectionMode && (
+        <div
+          className="batch-action-bar stamp-action-bar"
+          aria-label="印章分类栏"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <span className="batch-action-bar-count stamp-action-bar-status">
+            <Stamp size={14} strokeWidth={2} />
+            {armedStampCategory
+              ? <>当前印章 <strong>{armedStampCategory.name}</strong></>
+              : <>当前印章 <strong>清除分类</strong></>}
+            {stampedCount > 0 && <span className="stamp-action-bar-tally">· 已标 {stampedCount}</span>}
+          </span>
+          {stampVisibleCategories.map((category) => (
+            <button
+              key={category.id}
+              className={`batch-action-bar-category stamp-brush-pill${stampCategoryId === category.id ? ' is-armed' : ''}`}
+              aria-pressed={stampCategoryId === category.id}
+              onClick={() => { onStampCategoryChange?.(category.id); setStampMoreOpen(false); }}
+              title={`切换印章为「${category.name}」，单击卡片即归类`}
+            >
+              {category.name}
+            </button>
+          ))}
+          {stampExtraCategories.length > 0 && (
+            <div className="batch-action-bar-more">
+              <button
+                className={`batch-action-bar-secondary${stampExtraCategories.some((c) => c.id === stampCategoryId) ? ' is-armed' : ''}`}
+                onClick={() => setStampMoreOpen((open) => !open)}
+                aria-expanded={stampMoreOpen}
+              >
+                更多
+              </button>
+              {stampMoreOpen && (
+                <div className="batch-action-bar-menu" role="menu">
+                  {stampExtraCategories.map((category) => (
+                    <button
+                      key={category.id}
+                      className={`batch-action-bar-menu-item${stampCategoryId === category.id ? ' is-armed' : ''}`}
+                      onClick={() => { onStampCategoryChange?.(category.id); setStampMoreOpen(false); }}
+                    >
+                      {category.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          <button
+            className={`batch-action-bar-category stamp-brush-pill stamp-eraser-pill${stampCategoryId == null ? ' is-armed' : ''}`}
+            aria-pressed={stampCategoryId == null}
+            onClick={() => { onStampCategoryChange?.(null); setStampMoreOpen(false); }}
+            title="点击卡片清除其整理分类"
+          >
+            <Eraser size={13} strokeWidth={1.9} /><span>清除分类</span>
+          </button>
+          {onCreateOrganizeCategory && (
+            <form
+              className="batch-action-bar-create"
+              onSubmit={(event) => { event.preventDefault(); void handleCreateStampCategory(); }}
+            >
+              <input
+                value={newStampCategoryName}
+                onChange={(event) => setNewStampCategoryName(event.target.value)}
+                aria-label="新建印章分类名称"
+                placeholder="新建分类…"
+                maxLength={80}
+              />
+              <button type="submit" disabled={!newStampCategoryName.trim()} title="新建并选中分类">
+                <Plus size={14} />
+              </button>
+            </form>
+          )}
+          <button
+            className="batch-action-bar-cancel"
+            onClick={() => { onStampModeChange?.(false); setStampMoreOpen(false); }}
+            title="退出印章分类模式 (Esc)"
+          >
+            退出
           </button>
         </div>
       )}

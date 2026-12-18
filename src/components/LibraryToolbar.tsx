@@ -21,6 +21,7 @@ import {
   MonitorPlay,
   RefreshCw,
   Combine,
+  Stamp,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { LibraryViewMode, MediaType, SortBy, SortDir } from '../types';
@@ -72,6 +73,9 @@ interface LibraryToolbarProps {
   batchActionAvailable: boolean;
   batchSelectionMode: boolean;
   onEnterBatchSelection: () => void;
+  stampActionAvailable?: boolean;
+  stampMode?: boolean;
+  onToggleStampMode?: () => void;
   mergeActionAvailable?: boolean;
   mergeSelectionMode?: boolean;
   onEnterMergeSelection?: () => void;
@@ -104,6 +108,9 @@ export function LibraryToolbar({
   batchActionAvailable,
   batchSelectionMode,
   onEnterBatchSelection,
+  stampActionAvailable = false,
+  stampMode = false,
+  onToggleStampMode,
   mergeActionAvailable = false,
   mergeSelectionMode = false,
   onEnterMergeSelection,
@@ -199,12 +206,22 @@ export function LibraryToolbar({
             <input className="card-size-range app-range" type="range" min={120} max={420} value={cardSize} style={{ ['--range-progress' as string]: `${((cardSize - 120) / 300) * 100}%` }} onChange={(event) => onCardSizeChange(Number(event.target.value))} />
           </ToolbarMenu>}
         </div>
-        {batchActionAvailable && !batchSelectionMode && (
+        {stampActionAvailable && !batchSelectionMode && !mergeSelectionMode && onToggleStampMode && (
+          <button
+            className={`library-batch-button stamp-toolbar-button${stampMode ? ' is-active' : ''}`}
+            onClick={onToggleStampMode}
+            aria-pressed={stampMode}
+            title={stampMode ? '退出印章分类模式 (Esc)' : '先选分类，再连续单击卡片快速归类'}
+          >
+            <Stamp size={15} strokeWidth={1.9} /><span>{stampMode ? '退出印章' : '印章分类'}</span>
+          </button>
+        )}
+        {batchActionAvailable && !batchSelectionMode && !stampMode && (
           <button className="library-batch-button" onClick={onEnterBatchSelection} title="批量整理当前列表中的媒体">
             <ListChecks size={15} strokeWidth={1.9} /><span>批量整理</span>
           </button>
         )}
-        {mergeActionAvailable && !batchSelectionMode && !mergeSelectionMode && onEnterMergeSelection && (
+        {mergeActionAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && onEnterMergeSelection && (
           <button className="library-batch-button merge-toolbar-button" onClick={onEnterMergeSelection} title="选择视频合并">
             <Combine size={15} strokeWidth={1.9} /><span>视频合并</span>
           </button>
