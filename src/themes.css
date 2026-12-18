@@ -502,8 +502,8 @@ button {
   --weight-body-emphasis: 600;
   --weight-body: 400;
   color-scheme: dark;
-  --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Microsoft YaHei', sans-serif;
+  --font-ui: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, -apple-system,
+    'PingFang SC', sans-serif;
   --surface-0: #0b0d11;
   --surface-1: #101319;
   --surface-2: #151a21;
@@ -606,9 +606,8 @@ body {
   font-family: var(--font-ui);
   font-size: 14px;
   line-height: 1.45;
-  letter-spacing: 0.005em;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
+  letter-spacing: normal;
+  text-rendering: auto;
   background: var(--bg-primary);
   color: var(--text-primary);
 }
@@ -3742,13 +3741,14 @@ body {
 
 .video-card-name {
   color: var(--text-primary);
-  font-size: var(--font-size-body) !important;
-  font-weight: var(--weight-body-emphasis) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0;
 }
 
 .video-card-meta {
   color: var(--text-tertiary) !important;
-  font-size: var(--font-size-meta) !important;
+  font-size: 12px !important;
 }
 
 /* Touch and keyboard interaction pass. Compact window chrome stays compact;
@@ -3926,7 +3926,7 @@ button[aria-busy='true'] {
 
 .video-list-name {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .video-list-path {

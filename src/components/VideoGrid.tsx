@@ -159,7 +159,6 @@ function Thumb({ video, height }: { video: Video; height: number }) {
               </span>
             </span>
             <span className="media-cover-audio-ext">{ext}</span>
-            <span className="media-cover-audio-label">{cleanTitle}</span>
           </>
         )}
       </div>
