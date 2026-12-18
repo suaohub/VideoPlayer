@@ -143,9 +143,10 @@ function Thumb({ video, height }: { video: Video; height: number }) {
   if (audioOnly) {
     const cleanTitle = video.name.replace(/\.[^.]+$/, '');
     const ext = video.ext.replace('.', '').toUpperCase() || 'AUDIO';
+    const tone = bookCoverTone(cleanTitle);
     return (
       <div
-        className={`media-cover-audio${compactThumb ? ' is-compact' : ''}`}
+        className={`media-cover-audio is-tone-${tone}${compactThumb ? ' is-compact' : ''}`}
         style={{ width: '100%', height, flexShrink: 0 }}
       >
         {compactThumb ? (
