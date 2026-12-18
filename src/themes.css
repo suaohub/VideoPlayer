@@ -5262,35 +5262,357 @@ button[aria-busy='true'] {
 /* ============ 音频已有字幕 / 歌词标识（网格 & 列表双视图） ============ */
 .video-card-caption-badge {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 2;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--accent) 88%, #10141c);
-  color: var(--accent-contrast, #fff);
-  font-size: 10px;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  letter-spacing: 0.03em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
   pointer-events: none;
+}
+
+.video-card-caption-badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
 }
 
 .video-list-caption-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 22px;
-  padding: 0 8px;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.video-list-caption-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+}
+
+:root[data-theme='night'] .video-list-caption-badge {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(16, 185, 129, 0.18);
+}
+
+
+/* ============ 音频字幕筛选分段条 & 印章数字角标 ============ */
+.audio-caption-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-default);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+}
+
+.audio-caption-filter button {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.audio-caption-filter button:hover {
+  color: var(--text-primary);
+}
+
+.audio-caption-filter button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.stamp-action-bar .stamp-brush-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stamp-key-index {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+
+/* ============ 现代媒体库精修：降噪主按钮、优雅书封/唱片占位、清爽侧边栏 ============ */
+
+/* 1. 将「印章分类 / 批量整理 / 视频合并」降级为安静次级按钮，不再与「导入媒体」抢焦点 */
+.library-list-header .library-content-toolbar .library-batch-button {
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--line-default);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: none;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.library-list-header .library-content-toolbar .library-batch-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-default));
+  background: var(--surface-3);
+  color: var(--accent);
+}
+
+.library-list-header .library-content-toolbar .library-batch-button.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-weight: 600;
+}
+
+/* 2. 精简顶部次级栏与离线盘提示的垂直占比与多余边框 */
+.library-list-header .library-content-toolbar {
+  padding-block: 8px;
+  gap: 8px 12px;
+}
+
+.library-list-header .library-content-toolbar .media-tabs {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.library-list-header .library-content-toolbar .view-mode-toggle {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.unmounted-banner,
+.drive-warning-banner {
+  padding-block: 5px !important;
+  font-size: 11px !important;
+  border-radius: 8px;
+}
+
+/* 3. 现代化左侧目录排序与目录树（去掉老式 Windows 98 树形折线） */
+.sidebar-section-heading .folder-sort-picker .toolbar-quiet-button {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 6px;
+}
+
+.sidebar-section-heading .folder-sort-picker .toolbar-quiet-button:hover {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.folder-tree-children {
+  border-left-color: transparent !important;
+}
+
+.folder-tree-item::before,
+.folder-tree-node::before,
+.folder-tree-children::before {
+  display: none !important;
+}
+
+/* 4. 极简书封样式（替代土黄方块「小说」占位图） */
+.media-cover-book {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  padding: 14px 16px 14px 24px;
+  background: var(--book-bg, #f3ede1);
+  color: var(--book-ink, #382e22);
+}
+
+.media-cover-book.is-compact {
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.media-cover-book-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 11px;
+  background: color-mix(in srgb, var(--book-ink, #382e22) 10%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--book-ink, #382e22) 12%, transparent);
+}
+
+.media-cover-book.is-compact .media-cover-book-spine {
+  width: 5px;
+}
+
+.media-cover-book-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.media-cover-book-tag {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--book-ink, #382e22) 8%, transparent);
+  color: color-mix(in srgb, var(--book-ink, #382e22) 72%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.media-cover-book-title {
+  font-family: 'STZhongsong', 'Songti SC', 'SimSun', 'Microsoft YaHei', serif;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--book-ink, #382e22);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.media-cover-book-rule {
+  width: 28px;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--book-ink, #382e22) 28%, transparent);
+}
+
+/* 6 套柔和书封色（日间） */
+.media-cover-book.is-tone-linen  { --book-bg: #f4efe4; --book-ink: #3c3123; }
+.media-cover-book.is-tone-sage   { --book-bg: #e8f0eb; --book-ink: #223b2e; }
+.media-cover-book.is-tone-slate  { --book-bg: #e9eef6; --book-ink: #223047; }
+.media-cover-book.is-tone-rose   { --book-bg: #f5eaed; --book-ink: #4a2632; }
+.media-cover-book.is-tone-indigo { --book-bg: #eeebf7; --book-ink: #2d254a; }
+.media-cover-book.is-tone-sand   { --book-bg: #f3ece2; --book-ink: #483520; }
+
+/* 6 套柔和书封色（夜间） */
+:root[data-theme='night'] .media-cover-book.is-tone-linen  { --book-bg: #26221c; --book-ink: #e8dfd0; }
+:root[data-theme='night'] .media-cover-book.is-tone-sage   { --book-bg: #1c2722; --book-ink: #d4e8dc; }
+:root[data-theme='night'] .media-cover-book.is-tone-slate  { --book-bg: #1c222e; --book-ink: #d8e2f2; }
+:root[data-theme='night'] .media-cover-book.is-tone-rose   { --book-bg: #2a1e23; --book-ink: #efd8df; }
+:root[data-theme='night'] .media-cover-book.is-tone-indigo { --book-bg: #221e2e; --book-ink: #dfd8f2; }
+:root[data-theme='night'] .media-cover-book.is-tone-sand   { --book-bg: #282119; --book-ink: #eadcc8; }
+
+/* 5. 精致唱片音频封面（替代高饱和纯蓝块） */
+.media-cover-audio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%),
+    linear-gradient(155deg, #1d222c, #12151c);
+  color: #e8edf5;
+}
+
+.media-cover-audio.is-compact {
+  padding: 0;
+  gap: 0;
+}
+
+.media-cover-vinyl {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #242934 0%, #10131a 46%, #1b1f29 74%, #0f1118 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
+}
+
+.media-cover-vinyl-core {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 24%, #151922);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
+}
+
+.media-cover-audio-ext {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.media-cover-audio-label {
+  max-width: 90%;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-cover-comic-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(12, 14, 20, 0.68);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(6px);
 }

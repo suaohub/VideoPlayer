@@ -371,6 +371,9 @@
   --rt-btn-active-ink: #241e16;
   --rt-btn-active-shadow: 0 1px 2px rgba(58, 50, 38, 0.14);
   --rt-muted: #6c5e4b;
+  --rt-toc-bg: #efe6d4;
+  --rt-toc-ink: #352d22;
+  --rt-toc-line: rgba(58, 50, 38, 0.13);
 }
 .text-reader.theme-day {
   --rt-group-bg: rgba(15, 23, 42, 0.06);
@@ -381,6 +384,9 @@
   --rt-btn-active-ink: #0f172a;
   --rt-btn-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
   --rt-muted: #64748b;
+  --rt-toc-bg: #f8fafc;
+  --rt-toc-ink: #0f172a;
+  --rt-toc-line: rgba(15, 23, 42, 0.1);
 }
 .text-reader.theme-night {
   --rt-group-bg: rgba(255, 255, 255, 0.07);
@@ -391,6 +397,28 @@
   --rt-btn-active-ink: #ffffff;
   --rt-btn-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   --rt-muted: #989ca8;
+  --rt-toc-bg: #1c1d23;
+  --rt-toc-ink: #e4e5eb;
+  --rt-toc-line: rgba(255, 255, 255, 0.1);
+}
+.text-reader .reader-toc {
+  background: var(--rt-toc-bg) !important;
+  color: var(--rt-toc-ink) !important;
+  border-right: 1px solid var(--rt-toc-line);
+}
+.text-reader .reader-toc-heading,
+.text-reader .reader-toc-tabs {
+  border-bottom-color: var(--rt-toc-line);
+}
+.text-reader .reader-toc-heading > span,
+.text-reader .reader-toc-tabs button,
+.text-reader .reader-toc-item > span:first-child,
+.text-reader .reader-bookmark-copy small,
+.text-reader .reader-bookmark-remove {
+  color: var(--rt-muted);
+}
+.text-reader .reader-toc-item {
+  color: var(--rt-toc-ink);
 }
 .text-reader .reader-theme-group {
   padding: 3px;

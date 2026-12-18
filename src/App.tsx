@@ -162,6 +162,7 @@ function App() {
   // 媒体类型分类（顶部切换：全部/视频/音频/小说）
   // 视频是产品的主入口；其它媒体类型仍可从次级工具栏切换。
   const [mediaType, setMediaType] = useState<MediaType>('video');
+  const [audioCaptionFilter, setAudioCaptionFilter] = useState<'all' | 'with' | 'without'>('all');
   const [search, setSearch] = useState('');
   const [showFavorited, setShowFavorited] = useState(false);
   const [showFavoritedInList, setShowFavoritedInList] = useState(true);
@@ -1699,7 +1700,12 @@ function App() {
         || isOrganizedVideo(video, organizeCategories, organizeOutputPath)
       ))
       : videos);
-  const layoutVideos = unmountedDrives.length === 0 ? workingVideos : workingVideos.filter((video) => !isUnmountedPath(video.path));
+  const captionFilteredVideos = mediaType === 'audio' && audioCaptionFilter !== 'all'
+    ? workingVideos.filter((video) => (
+      audioCaptionFilter === 'with' ? Boolean(video.has_captions) : !video.has_captions
+    ))
+    : workingVideos;
+  const layoutVideos = unmountedDrives.length === 0 ? captionFilteredVideos : captionFilteredVideos.filter((video) => !isUnmountedPath(video.path));
   const visibleVideos = fixedLayoutMode
     ? layoutVideos.filter((video) => !locallyHiddenVideoIds.has(video.id))
     : layoutVideos;
@@ -2380,7 +2386,9 @@ function App() {
                 <div className="library-list-header">
                   <LibraryToolbar
                     mediaType={mediaType}
-                    onMediaTypeChange={changeMediaType}
+                    onMediaTypeChange={(next) => { if (next !== 'audio') setAudioCaptionFilter('all'); changeMediaType(next); }}
+                    audioCaptionFilter={audioCaptionFilter}
+                    onAudioCaptionFilterChange={setAudioCaptionFilter}
                     filteredCount={visibleVideos.length}
                     videoCount={videoCount}
                     currentSizeLabel={formatFileSize(currentViewSize)}

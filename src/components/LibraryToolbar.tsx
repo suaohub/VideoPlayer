@@ -49,6 +49,8 @@ const ICON = { size: 16, strokeWidth: 1.8 } as const;
 interface LibraryToolbarProps {
   mediaType: MediaType;
   onMediaTypeChange: (type: MediaType) => void;
+  audioCaptionFilter?: 'all' | 'with' | 'without';
+  onAudioCaptionFilterChange?: (value: 'all' | 'with' | 'without') => void;
   filteredCount: number;
   videoCount: number;
   currentSizeLabel: string;
@@ -84,6 +86,8 @@ interface LibraryToolbarProps {
 export function LibraryToolbar({
   mediaType,
   onMediaTypeChange,
+  audioCaptionFilter = 'all',
+  onAudioCaptionFilterChange,
   filteredCount,
   videoCount,
   currentSizeLabel,
@@ -178,6 +182,25 @@ export function LibraryToolbar({
           </button>}
         </div>
         <div className="library-toolbar-view">
+          {mediaType === 'audio' && onAudioCaptionFilterChange && (
+            <div className="audio-caption-filter" role="group" aria-label="音频字幕筛选">
+              {([
+                ['all', '全部'],
+                ['with', '有字幕'],
+                ['without', '无字幕'],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={audioCaptionFilter === value ? 'is-active' : undefined}
+                  aria-pressed={audioCaptionFilter === value}
+                  onClick={() => onAudioCaptionFilterChange(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <button className={`toolbar-icon-button quiet${showFavorited ? ' is-active' : ''}`} onClick={() => onShowFavoritedChange(!showFavorited)} title={showFavorited ? '显示全部媒体' : `只看收藏${favoritedCount ? `（${favoritedCount}）` : ''}`}>
             <Heart {...ICON} fill={showFavorited ? 'currentColor' : 'none'} />
           </button>

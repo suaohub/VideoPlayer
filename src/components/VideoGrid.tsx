@@ -85,11 +85,20 @@ function formatDuration(sec: number | null): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+const BOOK_COVER_TONES = ['linen', 'sage', 'slate', 'rose', 'indigo', 'sand'] as const;
+
+function bookCoverTone(name: string): (typeof BOOK_COVER_TONES)[number] {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+  return BOOK_COVER_TONES[Math.abs(hash) % BOOK_COVER_TONES.length];
+}
+
 function Thumb({ video, height }: { video: Video; height: number }) {
   const tp = video.thumbnail_path;
   const audioOnly = isAudioFile(video.path);
   const textOnly = isTextFile(video.path);
   const comicItem = isComicExt(video.ext);
+  const compactThumb = height <= 80;
   const base: React.CSSProperties = {
     width: '100%', height, flexShrink: 0,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -101,47 +110,57 @@ function Thumb({ video, height }: { video: Video; height: number }) {
       <div style={{ ...base, background: '#000', position: 'relative' }}>
         {tp
           ? <img src={tp} alt={video.name} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-          : <BookOpen size={50} strokeWidth={1.35} color="#fff" />}
-        <span style={{
-          position: 'absolute', left: 8, top: 8,
-          padding: '2px 8px', borderRadius: 6,
-          background: 'rgba(0,0,0,0.6)', color: '#fff',
-          fontSize: 11, letterSpacing: 0.4, backdropFilter: 'blur(2px)',
-        }}>漫画</span>
+          : <BookOpen size={compactThumb ? 22 : 42} strokeWidth={1.35} color="#fff" />}
+        {!compactThumb && (
+          <span className="media-cover-comic-badge">漫画</span>
+        )}
       </div>
     );
   }
 
   if (textOnly) {
+    const cleanTitle = video.name.replace(/\.[^.]+$/, '');
+    const tone = bookCoverTone(cleanTitle);
     return (
       <div
-        style={{
-          ...base,
-          background: 'linear-gradient(135deg, #6b5b3e, color-mix(in srgb, #6b5b3e 45%, #111))',
-          color: '#fff',
-          flexDirection: 'column',
-          gap: 10,
-        }}
+        className={`media-cover-book is-tone-${tone}${compactThumb ? ' is-compact' : ''}`}
+        style={{ width: '100%', height, flexShrink: 0 }}
       >
-        <BookOpen size={50} strokeWidth={1.35} />
-        <span style={{ fontSize: 12, opacity: 0.86, letterSpacing: 0.4 }}>小说</span>
+        <span className="media-cover-book-spine" aria-hidden="true" />
+        {compactThumb ? (
+          <BookOpen size={20} strokeWidth={1.6} />
+        ) : (
+          <div className="media-cover-book-body">
+            <span className="media-cover-book-tag">TXT</span>
+            <strong className="media-cover-book-title">{cleanTitle}</strong>
+            <span className="media-cover-book-rule" aria-hidden="true" />
+          </div>
+        )}
       </div>
     );
   }
 
   if (audioOnly) {
+    const cleanTitle = video.name.replace(/\.[^.]+$/, '');
+    const ext = video.ext.replace('.', '').toUpperCase() || 'AUDIO';
     return (
       <div
-        style={{
-          ...base,
-          background: 'linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 42%, #111))',
-          color: '#fff',
-          flexDirection: 'column',
-          gap: 10,
-        }}
+        className={`media-cover-audio${compactThumb ? ' is-compact' : ''}`}
+        style={{ width: '100%', height, flexShrink: 0 }}
       >
-        <Music2 size={52} strokeWidth={1.35} />
-        <span style={{ fontSize: 12, opacity: 0.86, letterSpacing: 0.4 }}>音频</span>
+        {compactThumb ? (
+          <Music2 size={20} strokeWidth={1.6} />
+        ) : (
+          <>
+            <span className="media-cover-vinyl" aria-hidden="true">
+              <span className="media-cover-vinyl-core">
+                <Music2 size={18} strokeWidth={1.8} />
+              </span>
+            </span>
+            <span className="media-cover-audio-ext">{ext}</span>
+            <span className="media-cover-audio-label">{cleanTitle}</span>
+          </>
+        )}
       </div>
     );
   }
@@ -214,7 +233,8 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
     if (selectionMode) {
       onToggleSelect(video.id, event);
     } else if (stampMode) {
-      onStamp(video);
+      if (event.altKey) onPlay(video);
+      else onStamp(video);
     } else {
       onPlay(video);
     }
@@ -463,7 +483,7 @@ const VideoListRow = memo(function VideoListRow({
       onFocus={(event) => {
         if (event.target === event.currentTarget) onFocus(video.id);
       }}
-      onClick={(event) => selectionMode ? onToggleSelect(video.id, event) : stampMode ? onStamp(video) : onPlay(video)}
+      onClick={(event) => selectionMode ? onToggleSelect(video.id, event) : stampMode ? (event.altKey ? onPlay(video) : onStamp(video)) : onPlay(video)}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget) return;
         if (event.key === 'Enter' || event.key === ' ') {
@@ -541,6 +561,9 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   stampCategoryIdRef.current = stampCategoryId;
   const onStampModeChangeRef = useRef(onStampModeChange);
   onStampModeChangeRef.current = onStampModeChange;
+  const onStampCategoryChangeRef = useRef(onStampCategoryChange);
+  onStampCategoryChangeRef.current = onStampCategoryChange;
+  const activeOrganizeCategoriesRef = useRef<OrganizeCategory[]>([]);
   const categoryTooltipHideTimer = useRef<number | null>(null);
   const categoryTooltipSyncFrame = useRef<number | null>(null);
 
@@ -1309,6 +1332,14 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
         updateSelectedIds(new Set());
       } else if (e.key === 'Escape' && stampModeRef.current) {
         onStampModeChangeRef.current?.(false);
+      } else if (stampModeRef.current && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
+        const digit = Number(e.key);
+        if (digit === 0) {
+          onStampCategoryChangeRef.current?.(null);
+        } else {
+          const targetCategory = activeOrganizeCategoriesRef.current[digit - 1];
+          if (targetCategory) onStampCategoryChangeRef.current?.(targetCategory.id);
+        }
       } else if (e.key === 'Delete' && onMarkForDeletion) {
         const current = focusedIndexRef.current;
         const currentVideos = videosRef.current;
@@ -1380,6 +1411,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
 
   // 停用分类保留历史标记，但不参与新的快速分类和批量分类操作。
   const activeOrganizeCategories = organizeCategories.filter((category) => category.enabled !== 0);
+  activeOrganizeCategoriesRef.current = activeOrganizeCategories;
   const visibleCategoryButtons = activeOrganizeCategories.slice(0, 3);
   const extraCategories = activeOrganizeCategories.slice(3);
   const stampVisibleCategories = activeOrganizeCategories.slice(0, 6);
@@ -1730,14 +1762,15 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
             <strong>{armedStampCategory ? armedStampCategory.name : '清除分类'}</strong>
             {stampedCount > 0 && <span className="stamp-action-bar-tally">· 已标 {stampedCount}</span>}
           </span>
-          {stampVisibleCategories.map((category) => (
+          {stampVisibleCategories.map((category, index) => (
             <button
               key={category.id}
               className={`batch-action-bar-category stamp-brush-pill${stampCategoryId === category.id ? ' is-armed' : ''}`}
               aria-pressed={stampCategoryId === category.id}
               onClick={() => { onStampCategoryChange?.(category.id); setStampMoreOpen(false); }}
-              title={`切换印章为「${category.name}」，单击卡片即归类`}
+              title={`切换印章为「${category.name}」（快捷键 ${index + 1}），Alt+点击卡片临时播放`}
             >
+              <span className="stamp-key-index" aria-hidden="true">{index + 1}</span>
               {category.name}
             </button>
           ))}
