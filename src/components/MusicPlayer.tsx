@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Clock3, FileText, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
-  ArrowLeft, ChevronDown, LoaderCircle, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X, SlidersHorizontal,
+  ArrowLeft, ChevronDown, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X, SlidersHorizontal,
 } from 'lucide-react';
 import { AudioCaptionData, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress, Video } from '../types';
 import { api } from '../api';
@@ -62,7 +62,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const [artwork, setArtwork] = useState<string | null>(null);
   const [optionsOpen, setOptionsOpen] = useState<'speed' | 'sleep' | null>(null);
   const [captionsOpen, setCaptionsOpen] = useState(false);
-  const [captionConfigOpen, setCaptionConfigOpen] = useState(false);
+  const [captionMenuOpen, setCaptionMenuOpen] = useState(false);
   const [captionData, setCaptionData] = useState<AudioCaptionData | null>(null);
   const [captionFormat, setCaptionFormat] = useState<AudioCaptionFormat>('lrc');
   const [captionLanguage, setCaptionLanguage] = useState<AudioTranscriptionLanguage>('zh');
@@ -79,6 +79,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const initializingRef = useRef(true);
   const onCloseRef = useRef(onClose);
   const optionsRef = useRef<HTMLDivElement>(null);
+  const captionMenuRef = useRef<HTMLDivElement>(null);
   const onEndedRef = useRef<() => void>(() => {});
   const endedRef = useRef(false);
   const transcriptionPathRef = useRef<string | null>(null);
@@ -96,8 +97,9 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const repeatLabel = repeatMode === 'one' ? '单曲循环' : repeatMode === 'all' ? '列表循环' : '不循环';
   const selectedCaptionText = captionFormat === 'lrc' ? captionData?.lrc ?? '' : captionData?.srt ?? '';
   const selectedCaptionModel = captionData?.transcriptionModels?.[captionFormat];
-  const captionModelLabel = selectedCaptionModel === 'small' ? '高精度模型' : selectedCaptionModel === 'base' ? '标准模型' : '外部 / 手动';
+  const captionModelLabel = selectedCaptionModel === 'small' ? '高精度模型' : selectedCaptionModel === 'base' ? '标准模型' : '手动 / 本地文件';
   const captionLines = parseAudioCaptionText(captionFormat, selectedCaptionText);
+  const hasAnyCaption = Boolean(captionData?.lrc?.trim() || captionData?.srt?.trim());
   const activeCaptionIndex = getActiveCaptionIndex(captionLines, position);
   const currentLineText = activeCaptionIndex >= 0 ? captionLines[activeCaptionIndex]?.text : captionLines[0]?.text;
   const nextLineText = activeCaptionIndex >= 0 ? captionLines[activeCaptionIndex + 1]?.text : captionLines[1]?.text;
@@ -108,6 +110,8 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   const isPlaying = ready && !paused;
   const displayIndex = currentIndex >= 0 ? currentIndex + 1 : 1;
   const coverInitial = title.trim().slice(0, 1).toUpperCase() || 'M';
+  const languageLabel = captionLanguage === 'zh' ? '中文' : captionLanguage === 'en' ? '英语' : '自动';
+  const modelShortLabel = transcriptionModel === 'small' ? '高精度' : '标准';
 
   useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => {
@@ -128,6 +132,14 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [optionsOpen]);
   useEffect(() => {
+    if (!captionMenuOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!captionMenuRef.current?.contains(event.target as Node)) setCaptionMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [captionMenuOpen]);
+  useEffect(() => {
     let active = true;
     setArtwork(null);
     void api.getMusicArtwork(video.path).then(value => { if (active) setArtwork(value); }).catch(() => { if (active) setArtwork(null); });
@@ -145,6 +157,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
     setCaptionData(null);
     setCaptionFormat('lrc');
     setCaptionEditing(false);
+    setCaptionMenuOpen(false);
     setCaptionStatus('');
     if (transcriptionModeRef.current !== 'batch') setTranscribing(false);
     setTranscriptionProgress(null);
@@ -186,6 +199,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   }, []);
 
   const generateCaptions = async () => {
+    setCaptionMenuOpen(false);
     const overwriteSidecar = Boolean(captionData?.sidecarLrcExists);
     if (overwriteSidecar && !window.confirm(`同一文件夹中已存在“${video.name.replace(/\.[^.]+$/, '')}.lrc”。重新生成会覆盖这份歌词，是否继续？`)) return;
     setCaptionStatus('');
@@ -224,6 +238,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   };
 
   const generatePlaylistCaptions = async () => {
+    setCaptionMenuOpen(false);
     if (batchTranscribing || transcribing || captionEditing || captionBatchTracks.length === 0) return;
     batchCancelRequestedRef.current = false;
     transcriptionModeRef.current = 'batch';
@@ -352,6 +367,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
   };
 
   const moveLyricsBesideAudio = async () => {
+    setCaptionMenuOpen(false);
     if (!captionData?.lrc) return;
     if (captionData.sidecarLrcExists && !window.confirm(`同一文件夹中已存在“${video.name.replace(/\.[^.]+$/, '')}.lrc”。保存会覆盖该文件，是否继续？`)) return;
     const result = await api.saveAudioCaption(video.path, 'lrc', captionData.lrc, captionData.transcriptionModels?.lrc ?? null);
@@ -516,6 +532,12 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
     void api.setSetting('playerMute', nextMuted ? 'yes' : 'no');
   };
 
+  const openEditor = () => {
+    setCaptionMenuOpen(false);
+    setCaptionDraft(selectedCaptionText);
+    setCaptionEditing(true);
+  };
+
   return (
     <div className={'music-player' + (isPlaying ? ' is-playing' : '') + (captionsOpen ? ' has-captions' : '')} aria-label="音乐播放器">
       {artwork && <div className="music-player-bg" aria-hidden="true" style={{ backgroundImage: `url("${artwork}")` }} />}
@@ -540,7 +562,7 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
             aria-expanded={captionsOpen}
           >
             <FileText size={15} />
-            <span>歌词 / 字幕</span>
+            <span>歌词</span>
           </button>
           <button
             className={'music-pill-btn' + (queueOpen ? ' is-active' : '')}
@@ -600,64 +622,124 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
 
             {captionsOpen ? (
               <section className="music-captions-panel" aria-label="歌词与字幕">
-                <header className="music-captions-toolbar">
-                  <div className="music-caption-formats" role="tablist" aria-label="字幕格式">
-                    <button role="tab" aria-selected={captionFormat === 'lrc'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('lrc'); setCaptionEditing(false); }}>歌词 LRC</button>
-                    <button role="tab" aria-selected={captionFormat === 'srt'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('srt'); setCaptionEditing(false); }}>字幕 SRT</button>
+                <header className="music-captions-bar">
+                  <div className="music-captions-bar-left">
+                    {(hasAnyCaption || captionEditing) ? (
+                      <>
+                        <div className="music-caption-formats" role="tablist" aria-label="字幕格式">
+                          <button role="tab" aria-selected={captionFormat === 'lrc'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('lrc'); setCaptionEditing(false); }}>LRC</button>
+                          <button role="tab" aria-selected={captionFormat === 'srt'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('srt'); setCaptionEditing(false); }}>SRT</button>
+                        </div>
+                        {selectedCaptionText.trim() && (
+                          <span className="music-caption-meta-tag" title="识别精度设置仅影响新生成的字幕">{captionModelLabel}</span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="music-captions-bar-title">歌词与字幕</span>
+                    )}
                   </div>
-                  <div className="music-caption-toolbar-right">
-                    <span className="music-caption-origin" title={selectedCaptionText.trim() ? '识别精度设置只影响新生成的字幕' : '生成字幕后会显示本次使用的模型'}>
-                      {selectedCaptionText.trim() ? captionModelLabel : '尚未生成'}
-                    </span>
-                    <button
-                      className={'music-caption-config-toggle' + (captionConfigOpen ? ' is-active' : '')}
-                      onClick={() => setCaptionConfigOpen(open => !open)}
-                      aria-expanded={captionConfigOpen}
-                      title="识别语言与模型设置"
-                    >
-                      <SlidersHorizontal size={14} />
-                      <span>识别设置</span>
-                    </button>
+
+                  <div className="music-captions-bar-right" ref={captionMenuRef}>
+                    {captionEditing ? (
+                      <>
+                        <button className="music-caption-btn" onClick={() => setCaptionEditing(false)}>取消</button>
+                        <button className="music-caption-btn is-primary" onClick={() => void saveCaptionEdits()}>
+                          <Save size={14} /><span>保存</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className={'music-caption-menu-trigger' + (captionMenuOpen ? ' is-active' : '')}
+                          onClick={() => setCaptionMenuOpen(open => !open)}
+                          aria-expanded={captionMenuOpen}
+                          aria-label="歌词与识别选项"
+                          title="识别设置与更多操作"
+                        >
+                          <MoreHorizontal size={17} />
+                        </button>
+
+                        {captionMenuOpen && (
+                          <div className="music-caption-popover" role="menu">
+                            <div className="music-popover-section">
+                              <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={() => void generateCaptions()}>
+                                <Sparkles size={14} />
+                                <span>{captionLines.length ? '重新识别歌词' : '识别当前音频'}</span>
+                              </button>
+                              <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={openEditor}>
+                                <Pencil size={14} />
+                                <span>手动编辑 / 粘贴文本</span>
+                              </button>
+                              <button
+                                className="music-popover-item"
+                                disabled={transcribing || batchTranscribing || captionBatchTracks.length === 0}
+                                onClick={() => void generatePlaylistCaptions()}
+                              >
+                                <ListMusic size={14} />
+                                <span>批量识别队列（{captionBatchTracks.length} 首）</span>
+                              </button>
+                              {!batchTranscribing && captionData?.lrc && captionData.lrcLocation === 'appdata' && (
+                                <button className="music-popover-item" onClick={() => void moveLyricsBesideAudio()}>
+                                  <Save size={14} />
+                                  <span>保存 LRC 到音频目录</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="music-popover-divider" />
+
+                            <div className="music-popover-settings">
+                              <div className="music-popover-setting-row">
+                                <span>识别语言</span>
+                                <select
+                                  aria-label="识别语言"
+                                  value={captionLanguage}
+                                  disabled={batchTranscribing || transcribing}
+                                  onChange={event => setCaptionLanguage(event.target.value as AudioTranscriptionLanguage)}
+                                >
+                                  <option value="zh">中文</option>
+                                  <option value="auto">自动</option>
+                                  <option value="en">英语</option>
+                                </select>
+                              </div>
+                              <div className="music-popover-setting-row">
+                                <span>识别精度</span>
+                                <select
+                                  aria-label="识别精度"
+                                  value={transcriptionModel}
+                                  disabled={batchTranscribing || transcribing}
+                                  onChange={event => {
+                                    const model = event.target.value as AudioTranscriptionModel;
+                                    transcriptionModelTouchedRef.current = true;
+                                    setTranscriptionModel(model);
+                                    void api.setSetting('audioTranscriptionModel', model);
+                                  }}
+                                >
+                                  <option value="base">标准 · 148 MB</option>
+                                  <option value="small">高精度 · 488 MB</option>
+                                </select>
+                              </div>
+                              <p className="music-popover-hint">本地 Whisper 识别，首次使用将自动下载所选模型。</p>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 </header>
-
-                {captionConfigOpen && (
-                  <div className="music-caption-settings-bar">
-                    <label className="music-caption-language">
-                      <span>语言</span>
-                      <select value={captionLanguage} disabled={batchTranscribing || transcribing} onChange={event => setCaptionLanguage(event.target.value as AudioTranscriptionLanguage)}>
-                        <option value="zh">中文</option>
-                        <option value="auto">自动识别</option>
-                        <option value="en">英语</option>
-                      </select>
-                    </label>
-                    <label className="music-caption-language">
-                      <span>识别精度</span>
-                      <select value={transcriptionModel} disabled={batchTranscribing || transcribing} onChange={event => {
-                        const model = event.target.value as AudioTranscriptionModel;
-                        transcriptionModelTouchedRef.current = true;
-                        setTranscriptionModel(model);
-                        void api.setSetting('audioTranscriptionModel', model);
-                      }}>
-                        <option value="base">标准 · 148 MB</option>
-                        <option value="small">高精度 · 488 MB</option>
-                      </select>
-                    </label>
-                    <span className="music-caption-local-note">高精度模型首次下载约 488 MB，歌曲歌词建议校对。</span>
-                  </div>
-                )}
 
                 {captionEditing ? (
                   <textarea
                     className="music-caption-editor"
                     aria-label={captionFormat === 'lrc' ? '编辑歌词' : '编辑字幕'}
+                    placeholder="在此粘贴或校对 LRC / SRT 文本…"
                     value={captionDraft}
                     onChange={event => setCaptionDraft(event.target.value)}
                     spellCheck={false}
                   />
-                ) : (
+                ) : captionLines.length > 0 ? (
                   <div className="music-caption-lines" aria-live="polite">
-                    {captionLines.length ? captionLines.map((line, index) => {
+                    {captionLines.map((line, index) => {
                       const isCurrent = index === activeCaptionIndex;
                       const isPast = activeCaptionIndex >= 0 && index < activeCaptionIndex;
                       return (
@@ -669,100 +751,97 @@ export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPl
                           onClick={() => seekTo(line.start)}
                           title={`跳转到 ${formatTime(line.start)}`}
                         >
-                          <span className="music-caption-line-time">{formatTime(line.start)}</span>
                           <span className="music-caption-line-text">{line.text}</span>
+                          <span className="music-caption-line-time">{formatTime(line.start)}</span>
                         </button>
                       );
-                    }) : (
-                      <div className="music-caption-empty">
-                        <FileText size={24} />
-                        <strong>还没有歌词或字幕</strong>
-                        <span>点击下方按钮用本地 Whisper 自动生成，或直接校对粘贴</span>
-                      </div>
-                    )}
+                    })}
                   </div>
-                )}
-
-                {batchProgress && (
-                  <div className="music-caption-progress music-caption-batch-progress" role="status">
-                    <div className="music-caption-progress-copy">
-                      <span>{batchTranscribing ? `批量处理 ${batchProgress.current}/${batchProgress.total}` : `批量处理结果 ${batchProgress.total} 首`}</span>
-                      {batchProgress.trackName && <span className="music-caption-batch-track" title={batchProgress.trackName}>{batchProgress.trackName}</span>}
+                ) : (
+                  <div className="music-caption-empty">
+                    <div className="music-caption-empty-icon">
+                      <FileText size={22} />
                     </div>
-                    <div className="music-caption-progress-track"><span style={{ width: `${batchPercent}%` }} /></div>
-                    <div className="music-caption-progress-summary">
-                      已生成或迁移 {batchProgress.completed} 首 · 已有歌词跳过 {batchProgress.skipped} 首 · 失败 {batchProgress.failed} 首{batchProgress.fallback ? ` · 保存到应用数据 ${batchProgress.fallback} 首` : ''}
-                    </div>
-                    {batchTranscribing && transcriptionProgress && (
-                      <div className="music-caption-progress-copy music-caption-batch-detail">
-                        <LoaderCircle size={13} className="is-spinning" />
-                        <span>{transcriptionProgress.message}</span>
-                        {transcriptionProgress.percent !== null && <span>{Math.round(transcriptionProgress.percent)}%</span>}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {transcribing && transcriptionProgress && !batchTranscribing && (
-                  <div className="music-caption-progress" role="status">
-                    <div className="music-caption-progress-copy">
-                      <LoaderCircle size={14} className="is-spinning" />
-                      <span>{transcriptionProgress.message}</span>
-                      {transcriptionProgress.percent !== null && <span>{Math.round(transcriptionProgress.percent)}%</span>}
-                    </div>
-                    {transcriptionProgress.percent !== null && (
-                      <div className="music-caption-progress-track">
-                        <span style={{ width: `${Math.max(0, Math.min(100, transcriptionProgress.percent))}%` }} />
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {captionStatus && <p className="music-caption-status" role="status">{captionStatus}</p>}
-
-                <footer className="music-caption-actions">
-                  <div className="music-caption-secondary-actions">
-                    {captionEditing ? (
+                    <h2>暂无歌词</h2>
+                    <p>使用本地语音识别生成同步歌词，或直接手动粘贴校对</p>
+                    {!(transcribing || batchTranscribing) && (
                       <>
-                        <button className="music-caption-action is-generate" onClick={() => void saveCaptionEdits()}>
-                          <Save size={14} />保存校对
+                        <button className="music-caption-cta" onClick={() => void generateCaptions()}>
+                          <Sparkles size={15} />
+                          <span>生成歌词</span>
                         </button>
-                        <button className="music-caption-action" onClick={() => setCaptionEditing(false)}>
-                          取消编辑
-                        </button>
-                      </>
-                    ) : (
-                      <button className="music-caption-action" onClick={() => { setCaptionDraft(selectedCaptionText); setCaptionEditing(true); }}>
-                        <Pencil size={14} />校对文本
-                      </button>
-                    )}
-                    {!captionEditing && !batchTranscribing && captionData?.lrc && captionData.lrcLocation === 'appdata' && (
-                      <button className="music-caption-action" onClick={() => void moveLyricsBesideAudio()}>
-                        <Save size={14} />保存到音频文件夹
-                      </button>
-                    )}
-                  </div>
-                  <div className="music-caption-primary-actions">
-                    {batchTranscribing ? (
-                      <button className="music-caption-action is-cancel" onClick={cancelCaptionWork}>
-                        <X size={14} />停止批量
-                      </button>
-                    ) : transcribing ? (
-                      <button className="music-caption-action is-cancel" onClick={cancelCaptionWork}>
-                        <X size={14} />取消识别
-                      </button>
-                    ) : (
-                      <>
-                        <button className="music-caption-action" disabled={captionEditing || captionBatchTracks.length === 0} onClick={() => void generatePlaylistCaptions()} title="逐首处理当前播放队列，跳过已有同名歌词">
-                          批量队列 · {captionBatchTracks.length}
-                        </button>
-                        <button className="music-caption-action is-generate" disabled={captionEditing} onClick={() => void generateCaptions()}>
-                          <Sparkles size={14} />{captionLines.length ? '重新生成' : '生成歌词 / 字幕'}
-                        </button>
+                        <div className="music-caption-empty-links">
+                          <button type="button" onClick={openEditor}>手动粘贴</button>
+                          <span aria-hidden="true">·</span>
+                          <button type="button" onClick={() => setCaptionMenuOpen(true)}>
+                            <SlidersHorizontal size={12} />
+                            <span>{languageLabel} / {modelShortLabel}</span>
+                          </button>
+                          {captionBatchTracks.length > 1 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <button type="button" onClick={() => void generatePlaylistCaptions()}>
+                                批量识别 ({captionBatchTracks.length})
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </>
                     )}
                   </div>
-                </footer>
+                )}
+
+                {(batchProgress || (transcribing && transcriptionProgress) || captionStatus) && (
+                  <div className="music-caption-banners">
+                    {batchProgress && (
+                      <div className="music-caption-progress" role="status">
+                        <div className="music-caption-progress-copy">
+                          <span>{batchTranscribing ? `批量识别 ${batchProgress.current} / ${batchProgress.total}` : `批量完成（${batchProgress.total} 首）`}</span>
+                          {batchProgress.trackName && <span className="music-caption-batch-track" title={batchProgress.trackName}>{batchProgress.trackName}</span>}
+                          {batchTranscribing && (
+                            <button className="music-progress-cancel" onClick={cancelCaptionWork}>停止</button>
+                          )}
+                        </div>
+                        <div className="music-caption-progress-track"><span style={{ width: `${batchPercent}%` }} /></div>
+                        <div className="music-caption-progress-summary">
+                          成功 {batchProgress.completed} · 跳过 {batchProgress.skipped} · 失败 {batchProgress.failed}{batchProgress.fallback ? ` · 存至数据目录 ${batchProgress.fallback}` : ''}
+                        </div>
+                        {batchTranscribing && transcriptionProgress && (
+                          <div className="music-caption-progress-copy music-caption-batch-detail">
+                            <LoaderCircle size={13} className="is-spinning" />
+                            <span>{transcriptionProgress.message}</span>
+                            {transcriptionProgress.percent !== null && <span>{Math.round(transcriptionProgress.percent)}%</span>}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {transcribing && transcriptionProgress && !batchTranscribing && (
+                      <div className="music-caption-progress" role="status">
+                        <div className="music-caption-progress-copy">
+                          <LoaderCircle size={14} className="is-spinning" />
+                          <span>{transcriptionProgress.message}</span>
+                          {transcriptionProgress.percent !== null && <span className="music-progress-pct">{Math.round(transcriptionProgress.percent)}%</span>}
+                          <button className="music-progress-cancel" onClick={cancelCaptionWork}>取消</button>
+                        </div>
+                        {transcriptionProgress.percent !== null && (
+                          <div className="music-caption-progress-track">
+                            <span style={{ width: `${Math.max(0, Math.min(100, transcriptionProgress.percent))}%` }} />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {captionStatus && (
+                      <div className="music-caption-status" role="status">
+                        <span>{captionStatus}</span>
+                        <button type="button" className="music-status-dismiss" onClick={() => setCaptionStatus('')} aria-label="关闭提示">
+                          <X size={13} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             ) : (
               <div className="music-now-copy">
