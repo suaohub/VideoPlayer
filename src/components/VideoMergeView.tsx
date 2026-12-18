@@ -8,6 +8,7 @@ import { defaultMergeName, normalizeMergeName } from '../mergeNaming';
 import { defaultMergeOutput, mergePathKey, planMergeOutput, type MergeInspection, type MergeSourceInfo } from '../mergeOutput';
 import type { Video } from '../types';
 import { MergeTaskStatus, type MergeTaskStatusProps } from './MergeTaskStatus';
+import { MergeDropdown } from './MergeDropdown';
 import { VideoMergeLane, type MergeLane, type MergeLaneClip, type MergeSort } from './VideoMergeLane';
 import { MergeClipCard } from './VideoMergeSequence';
 import './VideoMergeView.css';
@@ -357,9 +358,25 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
   return <section className="merge-view" aria-label="视频合并工作台" hidden={hidden}>
     <header className="merge-workbench-head">
       <div className="merge-head-title">
-        <h1><Layers3 size={20} aria-hidden="true" />视频合并</h1>
-        <span className="merge-head-summary">{visibleLaneCount} 个分组 · {eligible.length} 个片段</span>
+        <div className="merge-head-icon"><Layers3 size={17} aria-hidden="true" /></div>
+        <div>
+          <h1>视频合并</h1>
+          <span className="merge-head-summary">{visibleLaneCount} 个分组 · {eligible.length} 个待合并片段</span>
+        </div>
       </div>
+
+      <div className="merge-head-center">
+        <div className="merge-segmented" role="group" aria-label="自动分组方式">
+          <button type="button" aria-pressed={groupMode === 'codec'} onClick={() => { setGroupMode('codec'); setDraft(newDraft()); }}>按编码</button>
+          <button type="button" aria-pressed={groupMode === 'lossless'} onClick={() => { setGroupMode('lossless'); setDraft(newDraft()); }} title="按分辨率、帧率与编码严格分组，优先极速无损直拼"><Zap size={13} />按无损兼容</button>
+        </div>
+
+        <div className="merge-segmented merge-codec-filters" role="group" aria-label="按视频编码筛选">
+          {codecFilters.map(codec => <button key={codec} type="button" aria-pressed={codec === codecFilter}
+            onClick={() => setCodecFilter(codec)}>{codec}</button>)}
+        </div>
+      </div>
+
       <div className="merge-head-actions">
         <MergeTaskStatus {...task} />
         {readyLanes.length >= 2 && (
@@ -367,60 +384,80 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
             <ListPlus size={15} />全部加入队列 ({readyLanes.length})
           </button>
         )}
-        <button type="button" className="merge-add-lane" disabled={active != null} onClick={addGroup}><Plus size={15} />新建空白分组</button>
-        <button type="button" className="merge-exit" onClick={onCancel}><ArrowLeft size={15} />退出合并模式</button>
+        <button type="button" className="merge-add-lane" disabled={active != null} onClick={addGroup}><Plus size={15} />新建分组</button>
+        <button type="button" className="merge-exit" onClick={onCancel}><ArrowLeft size={15} />退出</button>
       </div>
     </header>
+
     <div className="merge-workbench-tools">
-      <div className="merge-tool-group merge-short-mode">
-        <span className="merge-short-badge"><Timer size={14} />短视频</span>
+      <div className="merge-chip-group merge-short-mode">
         <label className="merge-duration-switch">
           <input type="checkbox" role="switch" checked={excludeLong} onChange={event => setExcludeLong(event.target.checked)} />
           <span className="merge-switch-track" aria-hidden="true" />
+          <Timer size={13} className="merge-chip-icon" aria-hidden="true" />
           <span>排除长视频</span>
         </label>
-        <select aria-label="长视频时长阈值" value={minutes} disabled={!excludeLong} onChange={event => setMinutes(Number(event.target.value))}>
-          {[1, 3, 5, 10, 15, 30].map(value => <option key={value} value={value}>{'> ' + value + ' 分钟'}</option>)}
-        </select>
+        <MergeDropdown
+          label="长视频时长阈值"
+          variant="compact"
+          value={String(minutes)}
+          disabled={!excludeLong}
+          options={[1, 3, 5, 10, 15, 30].map(value => ({ value: String(value), label: `> ${value} 分钟` }))}
+          onChange={value => setMinutes(Number(value))}
+        />
         <span className="merge-excluded" role="status">已排除 {longCount} 个</span>
       </div>
 
-      <div className="merge-tool-group merge-split-mode">
-        <div className="merge-inline-select" title="超过上限的分组会自动顺次切分为多卷，避免单个成品过长或过大">
-          <Scissors size={14} aria-hidden="true" />
-          <select aria-label="自动分卷方式" value={splitMode} onChange={event => setSplitMode(event.target.value as MergeSplitMode)}>
-            <option value="duration">按时长分卷</option>
-            <option value="count">按段数分卷</option>
-            <option value="size">按体积分卷</option>
-            <option value="off">不分卷</option>
-          </select>
-          {splitMode === 'duration' && (
-            <select aria-label="单卷最大时长" value={splitDurationMin} onChange={event => setSplitDurationMin(Number(event.target.value))}>
-              {SPLIT_DURATION_OPTIONS.map(value => <option key={value} value={value}>≤ {value} 分钟</option>)}
-            </select>
-          )}
-          {splitMode === 'count' && (
-            <select aria-label="单卷最大段数" value={splitCountMax} onChange={event => setSplitCountMax(Number(event.target.value))}>
-              {SPLIT_COUNT_OPTIONS.map(value => <option key={value} value={value}>≤ {value} 段</option>)}
-            </select>
-          )}
-          {splitMode === 'size' && (
-            <select aria-label="单卷最大体积" value={splitSizeGb} onChange={event => setSplitSizeGb(Number(event.target.value))}>
-              {SPLIT_SIZE_GB_OPTIONS.map(value => <option key={value} value={value}>≤ {value} GB</option>)}
-            </select>
-          )}
-        </div>
-        <div className="merge-group-switch" role="group" aria-label="自动分组方式">
-          <button type="button" aria-pressed={groupMode === 'codec'} onClick={() => { setGroupMode('codec'); setDraft(newDraft()); }}>按编码</button>
-          <button type="button" aria-pressed={groupMode === 'lossless'} onClick={() => { setGroupMode('lossless'); setDraft(newDraft()); }} title="按分辨率、帧率与编码严格分组，优先极速无损直拼"><Zap size={12} />按无损兼容</button>
-        </div>
+      <div className="merge-chip-group merge-split-mode" title="超过上限的分组会自动顺次切分为多卷，避免单个成品过长或过大">
+        <MergeDropdown
+          label="自动分卷方式"
+          variant="compact"
+          icon={<Scissors size={13} />}
+          value={splitMode}
+          options={[
+            { value: 'duration', label: '按时长分卷' },
+            { value: 'count', label: '按段数分卷' },
+            { value: 'size', label: '按体积分卷' },
+            { value: 'off', label: '不分卷' },
+          ]}
+          onChange={value => setSplitMode(value as MergeSplitMode)}
+        />
+        {splitMode === 'duration' && (
+          <MergeDropdown
+            label="单卷最大时长"
+            variant="compact"
+            value={String(splitDurationMin)}
+            options={SPLIT_DURATION_OPTIONS.map(value => ({ value: String(value), label: `≤ ${value} 分钟` }))}
+            onChange={value => setSplitDurationMin(Number(value))}
+          />
+        )}
+        {splitMode === 'count' && (
+          <MergeDropdown
+            label="单卷最大段数"
+            variant="compact"
+            value={String(splitCountMax)}
+            options={SPLIT_COUNT_OPTIONS.map(value => ({ value: String(value), label: `≤ ${value} 段` }))}
+            onChange={value => setSplitCountMax(Number(value))}
+          />
+        )}
+        {splitMode === 'size' && (
+          <MergeDropdown
+            label="单卷最大体积"
+            variant="compact"
+            value={String(splitSizeGb)}
+            options={SPLIT_SIZE_GB_OPTIONS.map(value => ({ value: String(value), label: `≤ ${value} GB` }))}
+            onChange={value => setSplitSizeGb(Number(value))}
+          />
+        )}
       </div>
 
-      <div className="merge-tool-group merge-codec-filters" role="group" aria-label="按视频编码筛选">
-        {codecFilters.map(codec => <button key={codec} type="button" aria-pressed={codec === codecFilter}
-          onClick={() => setCodecFilter(codec)}>{codec}</button>)}
-        {removedCount > 0 && <button type="button" className="merge-restore" onClick={() => setRemoved(new Set())}>恢复已移出的 {removedCount} 个片段</button>}
-        <button type="button" className="merge-reset-btn" disabled={active != null} onClick={() => setDraft(newDraft())} title="重置所有手动拖拽与自定义分组">
+      <div className="merge-tools-right">
+        {removedCount > 0 && (
+          <button type="button" className="merge-quiet-action is-accent" onClick={() => setRemoved(new Set())}>
+            恢复已移出 ({removedCount})
+          </button>
+        )}
+        <button type="button" className="merge-quiet-action" disabled={active != null} onClick={() => setDraft(newDraft())} title="重置所有手动拖拽与自定义分组">
           <RotateCcw size={13} />按编码自动重置分组
         </button>
       </div>

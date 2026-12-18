@@ -40,9 +40,11 @@ export function MergeClipCard({ video, laneId, index, codec, duration, width, he
     </button>
     <div className="merge-clip-info">
       <strong title={video.path}>{video.name}</strong>
-      <div className="merge-clip-tags">
-        <span>{codec}</span>
-        {width && height ? <span>{width} × {height}</span> : <span>分辨率待获取</span>}
+      <div className="merge-clip-meta">
+        <span className="merge-clip-codec">{codec}</span>
+        <span className="merge-clip-dot" aria-hidden="true">·</span>
+        <span>{width && height ? `${width}×${height}` : '待获取'}</span>
+        <span className="merge-clip-dot" aria-hidden="true">·</span>
         <span>{video.ext.replace(/^\./, '').toUpperCase()}</span>
       </div>
     </div>

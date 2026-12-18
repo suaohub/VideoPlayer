@@ -6,6 +6,7 @@ import { defaultMergeName, normalizeMergeName, sourceDirectory } from '../mergeN
 import { defaultMergeOutput, mergePathKey, planMergeOutput, type MergeOutputSettings, type MergeSourceInfo } from '../mergeOutput';
 import type { Video } from '../types';
 import { VideoMergeOutput } from './VideoMergeOutput';
+import { MergeDropdown } from './MergeDropdown';
 
 export type MergeSort = 'manual' | 'name' | 'mtime' | 'duration' | 'size';
 
@@ -105,29 +106,47 @@ export function VideoMergeLane({ lane, dropTarget, hidden, dragging, cancelling,
   return <article ref={setNodeRef} hidden={hidden} data-merge-lane={id} aria-label={name.trim() || '未命名分组'}
     className={'merge-lane' + (dropTarget ? ' is-drop-target' : '') + (needsEncode ? ' is-encode' : '')}>
     <header className="merge-lane-head">
-      <label className="merge-lane-name">
-        <input aria-label="分组名称" value={name} placeholder="未命名分组" onChange={event => onName(event.target.value)} />
-        <Pencil size={14} aria-hidden="true" />
-      </label>
-      <dl className="merge-lane-totals">
-        <div><dt>片段</dt><dd>{clips.length}</dd></div>
-        <div><dt>总时长</dt><dd title={summary.unknown ? summary.unknown + ' 个片段时长待获取' : undefined}>
-          {clips.length ? durationLabel(summary.duration || null) : '00:00'}{summary.unknown > 0 && summary.duration > 0 ? '+' : ''}
-        </dd></div>
-        <div title="按原片大小合计估算，转码后以实际成品为准"><dt>预估大小</dt><dd>{clips.length ? formatBytes(summary.bytes) : '—'}</dd></div>
-      </dl>
-      <div className="merge-lane-controls">
-        <label className="merge-sort"><ListOrdered size={15} aria-hidden="true" /><select aria-label="分组排序" value={sort}
-          disabled={dragging || clips.length < 2} onChange={event => onSort(event.target.value as MergeSort)}>
-          <option value="manual">自定义</option><option value="name">按名称</option><option value="mtime">按时间</option><option value="duration">按时长</option><option value="size">按大小</option>
-        </select></label>
+      <div className="merge-lane-top">
+        <label className="merge-lane-name">
+          <input aria-label="分组名称" value={name} placeholder="未命名分组" onChange={event => onName(event.target.value)} />
+          <Pencil size={13} className="merge-lane-edit-icon" aria-hidden="true" />
+        </label>
         {plan?.copy
-          ? <span className="merge-compat is-copy" title="编码、分辨率、帧率和音轨等规格均已检查"><Zap size={13} />极速无损拼接</span>
+          ? <span className="merge-compat is-copy" title="编码、分辨率、帧率和音轨等规格均已检查"><Zap size={12} />无损秒拼</span>
           : needsEncode
             ? <span className="merge-compat is-encode" title={compress ? '本组将重新编码为 HEVC' : plan?.differences.join(' · ') || (summary.mixed ? '包含不同视频编码' : '需要统一片段规格')}>
-              <CircleAlert size={13} />{compress ? 'HEVC 压缩合并' : '需转码合并'}
+              <CircleAlert size={12} />{compress ? 'HEVC 压缩' : '需转码'}
             </span>
             : null}
+      </div>
+
+      <div className="merge-lane-subrow">
+        <div className="merge-lane-meta">
+          <span><strong>{clips.length}</strong> 段</span>
+          <span className="merge-meta-sep" aria-hidden="true">·</span>
+          <span title={summary.unknown ? summary.unknown + ' 个片段时长待获取' : undefined}>
+            {clips.length ? durationLabel(summary.duration || null) : '00:00'}{summary.unknown > 0 && summary.duration > 0 ? '+' : ''}
+          </span>
+          <span className="merge-meta-sep" aria-hidden="true">·</span>
+          <span title="按原片大小合计估算，转码后以实际成品为准">{clips.length ? formatBytes(summary.bytes) : '—'}</span>
+        </div>
+
+        <MergeDropdown
+          label="分组排序"
+          variant="compact"
+          align="right"
+          icon={<ListOrdered size={13} />}
+          value={sort}
+          disabled={dragging || clips.length < 2}
+          options={[
+            { value: 'manual', label: '自定义' },
+            { value: 'name', label: '按名称' },
+            { value: 'mtime', label: '按时间' },
+            { value: 'duration', label: '按时长' },
+            { value: 'size', label: '按大小' },
+          ]}
+          onChange={value => onSort(value as MergeSort)}
+        />
       </div>
     </header>
     <div className="merge-lane-scroll">
