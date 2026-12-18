@@ -7,7 +7,7 @@ import { defaultMergeOutput, mergePathKey, planMergeOutput, type MergeOutputSett
 import type { Video } from '../types';
 import { VideoMergeOutput } from './VideoMergeOutput';
 
-export type MergeSort = 'manual' | 'duration' | 'size';
+export type MergeSort = 'manual' | 'name' | 'mtime' | 'duration' | 'size';
 
 export interface MergeLaneClip {
   video: Video;
@@ -23,6 +23,7 @@ export interface MergeLane {
   sort: MergeSort;
   clips: MergeLaneClip[];
   visible: MergeLaneClip[];
+  volumeSuffix?: string;
 }
 
 interface Props {
@@ -41,7 +42,7 @@ interface Props {
 }
 
 export function VideoMergeLane({ lane, dropTarget, hidden, dragging, cancelling, queuedPaths, onName, onSort, onSubmit, onChooseOutput, onRetry, renderClip }: Props) {
-  const { id, name, sort, clips, visible } = lane;
+  const { id, name, sort, clips, visible, volumeSuffix } = lane;
   const { setNodeRef } = useDroppable({ id, data: { laneId: id, type: 'lane' } });
   const [outputName, setOutputName] = useState<string | null>(null);
   const [directory, setDirectory] = useState<string | null>(null);
@@ -49,7 +50,11 @@ export function VideoMergeLane({ lane, dropTarget, hidden, dragging, cancelling,
   const [choosing, setChoosing] = useState(false);
   const [directoryError, setDirectoryError] = useState('');
   const first = clips[0]?.video;
-  const proposedName = outputName ?? (first ? defaultMergeName(first.name) : '');
+  const baseProposedName = first ? defaultMergeName(first.name) : '';
+  const defaultWithVolume = volumeSuffix && baseProposedName
+    ? baseProposedName.replace(/\.mp4$/i, `${volumeSuffix}.mp4`)
+    : baseProposedName;
+  const proposedName = outputName ?? defaultWithVolume;
   const outputDirectory = directory ?? (first ? sourceDirectory(first.path) : '');
   let filename = '', filenameError = '';
   if (first) {
@@ -114,7 +119,7 @@ export function VideoMergeLane({ lane, dropTarget, hidden, dragging, cancelling,
       <div className="merge-lane-controls">
         <label className="merge-sort"><ListOrdered size={15} aria-hidden="true" /><select aria-label="分组排序" value={sort}
           disabled={dragging || clips.length < 2} onChange={event => onSort(event.target.value as MergeSort)}>
-          <option value="manual">自定义</option><option value="duration">按时长</option><option value="size">按大小</option>
+          <option value="manual">自定义</option><option value="name">按名称</option><option value="mtime">按时间</option><option value="duration">按时长</option><option value="size">按大小</option>
         </select></label>
         {plan?.copy
           ? <span className="merge-compat is-copy" title="编码、分辨率、帧率和音轨等规格均已检查"><Zap size={13} />极速无损拼接</span>

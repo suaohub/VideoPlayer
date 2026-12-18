@@ -45,6 +45,30 @@ function checkCancellation(signal?: AbortSignal) {
   if (signal?.aborted) throw canceled();
 }
 
+function escapeChapterMetadata(value: string): string {
+  return value.replace(/[=;#\\\r\n]/g, (char) => (char === '\r' || char === '\n' ? ' ' : '\\' + char));
+}
+
+function buildChapterMetadata(clips: Clip[]): string {
+  const lines = [';FFMETADATA1'];
+  let cursorMs = 0;
+  for (const [index, clip] of clips.entries()) {
+    const startMs = Math.round(cursorMs);
+    const clipMs = Math.max(1, Math.round(clip.duration * 1000));
+    cursorMs += clipMs;
+    const endMs = Math.round(cursorMs);
+    const rawName = clip.path.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '') || `片段 ${index + 1}`;
+    lines.push(
+      '[CHAPTER]',
+      'TIMEBASE=1/1000',
+      `START=${startMs}`,
+      `END=${endMs}`,
+      `title=${escapeChapterMetadata(rawName)}`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 export async function publishMergeOutput(temporary: string, output: string): Promise<void> {
   try {
     await link(temporary, output);
@@ -382,6 +406,7 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
   const temporary = join(dirname(output), `.medianest-merge-${randomUUID()}.mp4`);
   const manifest = `${temporary}.ffconcat`;
   const filterScript = `${temporary}.filter`;
+  const chaptersFile = `${temporary}.chapters`;
   let lastProgress = 0;
   let attempt = 0;
   let method: 'copy' | 'encode' = 'encode';
@@ -435,13 +460,16 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
   };
   try {
     let copied = false;
+    await writeFile(chaptersFile, buildChapterMetadata(clips), { encoding: 'utf8', flag: 'wx' });
     if ((plan ? plan.copy : canCopyClips(clips)) && !hasHdr) {
       method = 'copy';
       report(0.01, 'copying');
       try {
         await writeFile(manifest, concatManifest(clips), { encoding: 'utf8', flag: 'wx' });
         await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-xerror', '-progress', 'pipe:1', '-nostats',
-          '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file', '-i', manifest, '-map', '0:V:0', '-map', '0:a:0?', '-c', 'copy',
+          '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file', '-i', manifest,
+          '-f', 'ffmetadata', '-i', chaptersFile,
+          '-map', '0:V:0', '-map', '0:a:0?', '-map_metadata', '1', '-map_chapters', '1', '-c', 'copy', '-movflags', '+faststart',
           temporary], processPolicy('直接拼接', 'copying'));
         report(0.96, 'verifying');
         await verify(clips[0].hasAudio);
@@ -522,8 +550,10 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
           // this tolerance scoped to source inputs; output verification below
           // remains strict so a broken result is never published.
           ...paths.flatMap((path) => ['-fflags', '+discardcorrupt', '-err_detect', 'ignore_err', '-protocol_whitelist', 'file', '-i', path]),
+          '-f', 'ffmetadata', '-i', chaptersFile,
           graphOption, graphValue,
-          '-map', '[outv]', ...(expectAudio ? ['-map', '[outa]', '-c:a', 'aac', '-b:a', '192k'] : []), ...selected.args,
+          '-map', '[outv]', ...(expectAudio ? ['-map', '[outa]', '-c:a', 'aac', '-b:a', '192k'] : []),
+          '-map_chapters', String(paths.length), ...selected.args,
           ...(compression !== 'off' ? ['-tag:v', 'hvc1'] : []),
           ...(requested ? ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'] : []),
           ...(requested && selected.name === 'libx264' ? ['-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709'] : []),
@@ -610,5 +640,6 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
     await cleanup(temporary);
     await cleanup(manifest);
     await cleanup(filterScript);
+    await cleanup(chaptersFile);
   }
 }

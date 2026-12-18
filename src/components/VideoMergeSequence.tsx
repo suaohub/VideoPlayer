@@ -1,18 +1,20 @@
 import { useCallback, useState } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { Film, Play } from 'lucide-react';
+import { Film, Play, X } from 'lucide-react';
 import { durationLabel } from '../mergeGroups';
 import type { Video } from '../types';
 
-export function MergeClipCard({ video, laneId, codec, duration, width, height, dropTarget, onPlay, onCardKeyDown }: {
+export function MergeClipCard({ video, laneId, index, codec, duration, width, height, dropTarget, onPlay, onRemove, onCardKeyDown }: {
   video: Video;
   laneId: string;
+  index: number;
   codec: string;
   duration: number | null;
   width: number | null;
   height: number | null;
   dropTarget: boolean;
   onPlay: () => void;
+  onRemove?: () => void;
   onCardKeyDown: React.KeyboardEventHandler<HTMLLIElement>;
 }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
@@ -28,11 +30,12 @@ export function MergeClipCard({ video, laneId, codec, duration, width, height, d
   return <li ref={setRefs} {...listeners} tabIndex={0} aria-describedby={attributes['aria-describedby']}
     aria-label={video.name} onKeyDown={onCardKeyDown} data-merge-clip={video.id}
     className={'merge-clip' + (isDragging ? ' is-dragging' : '') + (dropTarget ? ' is-drop-target' : '')}>
+    <span className="merge-clip-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
     <button type="button" className="merge-clip-preview" aria-label={'预览 ' + video.name} onClick={onPlay}>
       {thumbnail && thumbnail !== failedImage && !thumbnail.startsWith('gradient:')
         ? <img src={thumbnail} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailedImage(thumbnail)} />
-        : <Film size={22} strokeWidth={1.5} aria-hidden="true" />}
-      <span className="merge-clip-play"><Play size={16} fill="currentColor" aria-hidden="true" /></span>
+        : <Film size={20} strokeWidth={1.5} aria-hidden="true" />}
+      <span className="merge-clip-play"><Play size={15} fill="currentColor" aria-hidden="true" /></span>
       <span className="merge-clip-duration">{durationLabel(duration)}</span>
     </button>
     <div className="merge-clip-info">
@@ -43,5 +46,17 @@ export function MergeClipCard({ video, laneId, codec, duration, width, height, d
         <span>{video.ext.replace(/^\./, '').toUpperCase()}</span>
       </div>
     </div>
+    {onRemove && (
+      <button
+        type="button"
+        className="merge-clip-remove"
+        aria-label={'移出 ' + video.name}
+        title="从合并中移出 (Delete)"
+        onPointerDown={event => event.stopPropagation()}
+        onClick={event => { event.stopPropagation(); onRemove(); }}
+      >
+        <X size={14} />
+      </button>
+    )}
   </li>;
 }
