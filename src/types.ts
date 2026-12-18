@@ -49,6 +49,8 @@ export interface Video {
   audio_channel_layout?: string | null;
   metadata_scanned_at?: number | null;
   organize_category_id?: number | null;
+  /** 音频是否已有本地字幕 / 歌词（同目录 .lrc/.srt 或应用缓存） */
+  has_captions?: boolean;
 }
 
 export type LibraryViewMode = 'grid' | 'list';

@@ -2473,7 +2473,7 @@ function App() {
           video={playingAudio}
           playlist={videos.filter(item => isAudioFile(item.path) && item.marked_for_deletion !== 1)}
           onSelectTrack={setPlayingAudio}
-          onClose={() => { setPlayingAudio(null); void loadOverview(); }}
+          onClose={() => { setPlayingAudio(null); void loadVideos(); void loadOverview(); }}
         />
       )}
 

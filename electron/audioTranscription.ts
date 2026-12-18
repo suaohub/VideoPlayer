@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, readdirSync, statSync } from 'node:fs';
 import {
   access, mkdir, readFile, rename, rm, stat, writeFile,
 } from 'node:fs/promises';
@@ -54,6 +54,61 @@ function pathsForAudio(userDataPath: string, audioPath: string) {
       lrc: join(captionsDirectory, `${identity}.lrc`),
       srt: join(captionsDirectory, `${identity}.srt`),
     };
+  });
+}
+
+export function attachAudioCaptionFlags<T extends { path: string; size?: number | null; mtime?: number | null }>(
+  userDataPath: string,
+  items: T[],
+): Array<T & { has_captions?: boolean }> {
+  const hasAnyAudio = items.some((item) => isAudioFile(item.path));
+  if (!hasAnyAudio) return items;
+
+  const captionsDirectory = join(userDataPath, 'audio-captions');
+  const cachedFiles = new Set<string>();
+  try {
+    for (const entry of readdirSync(captionsDirectory)) {
+      const lower = entry.toLowerCase();
+      if (lower.endsWith('.lrc') || lower.endsWith('.srt')) cachedFiles.add(lower);
+    }
+  } catch { /* captions directory may not exist yet */ }
+
+  const sidecarByDir = new Map<string, Set<string>>();
+  const getSidecarBasenames = (dir: string): Set<string> => {
+    const key = dir.toLowerCase();
+    const existing = sidecarByDir.get(key);
+    if (existing) return existing;
+    const basenames = new Set<string>();
+    try {
+      for (const entry of readdirSync(dir)) {
+        const ext = extname(entry).toLowerCase();
+        if (ext === '.lrc' || ext === '.srt') {
+          basenames.add(entry.slice(0, -ext.length).toLowerCase());
+        }
+      }
+    } catch { /* directory may be offline or inaccessible */ }
+    sidecarByDir.set(key, basenames);
+    return basenames;
+  };
+
+  return items.map((item) => {
+    if (!isAudioFile(item.path)) return item;
+    const parsed = parse(item.path);
+    if (getSidecarBasenames(parsed.dir).has(parsed.name.toLowerCase())) {
+      return { ...item, has_captions: true };
+    }
+    if (cachedFiles.size > 0) {
+      try {
+        const details = statSync(item.path);
+        const identity = createHash('sha256')
+          .update(`${item.path.toLowerCase()}\0${details.size}\0${details.mtimeMs}`)
+          .digest('hex');
+        if (cachedFiles.has(`${identity}.lrc`) || cachedFiles.has(`${identity}.srt`)) {
+          return { ...item, has_captions: true };
+        }
+      } catch { /* file may be missing or offline */ }
+    }
+    return { ...item, has_captions: false };
   });
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns2, Expand, List, Loader2, Maximize, Minimize, PanelLeftClose, ScrollText } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns2, Expand, List, Loader2, Maximize, Minimize, PanelLeftClose, ScrollText, ZoomIn, ZoomOut } from 'lucide-react';
 import { Video } from '../types';
 import type { ComicBook } from '../comics';
 import { api } from '../api';
@@ -17,6 +17,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   const [mode, setMode] = useState<ReadingMode>('scroll');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [width, setWidth] = useState(860);
+  const [zoom, setZoom] = useState(1);
   const [fitHeight, setFitHeight] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [imageError, setImageError] = useState('');
@@ -24,6 +25,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   const pagesRef = useRef<HTMLDivElement>(null);
   const scrollTargetRef = useRef<number | null>(null);
   const settingKey = `comic:pos:${video.id}`;
+  const zoomSettingKey = `comic:zoom:${video.id}`;
   const chapter = book?.chapters[chapterIndex];
   const pages = chapter?.pages ?? [];
   const spread = mode === 'double' ? 2 : 1;
@@ -36,8 +38,8 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
     setLoading(true);
     setBook(null);
     setError('');
-    void Promise.all([api.getComicBook(video.path), api.getSetting(settingKey), api.getSetting('comicReadingMode'), api.getSetting('comicPageWidth')])
-      .then(([result, saved, savedMode, savedWidth]) => {
+    void Promise.all([api.getComicBook(video.path), api.getSetting(settingKey), api.getSetting('comicReadingMode'), api.getSetting('comicPageWidth'), api.getSetting(zoomSettingKey)])
+      .then(([result, saved, savedMode, savedWidth, savedZoom]) => {
         if (!active) return;
         if (!result.success || !result.book?.chapters.length) { setError(result.error ?? '作品目录中没有图片'); return; }
         const nextBook = result.book;
@@ -58,10 +60,12 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
         scrollTargetRef.current = initialPage;
         if (savedMode === 'scroll' || savedMode === 'single' || savedMode === 'double') setMode(savedMode);
         if (savedWidth && Number.isFinite(Number(savedWidth))) setWidth(Math.max(400, Math.min(1400, Number(savedWidth))));
+        if (savedZoom && Number.isFinite(Number(savedZoom))) setZoom(Math.max(0.5, Math.min(2.5, Number(savedZoom))));
+        else setZoom(1);
       }).catch(reason => { if (active) setError(String(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [video.path, settingKey]);
+  }, [video.path, settingKey, zoomSettingKey]);
 
   useEffect(() => {
     void api.getFullscreen().then(setFullscreen);
@@ -146,17 +150,41 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   }, [onClose]);
   const toggleFullscreen = useCallback(async () => setFullscreen(await api.setFullscreen(!(await api.getFullscreen()))), []);
 
+  const updateZoom = useCallback((nextValue: number | ((current: number) => number)) => {
+    setZoom(current => {
+      const raw = typeof nextValue === 'function' ? nextValue(current) : nextValue;
+      const clamped = Math.round(Math.max(0.5, Math.min(2.5, raw)) * 100) / 100;
+      void api.setSetting(zoomSettingKey, String(clamped));
+      return clamped;
+    });
+  }, [zoomSettingKey]);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      updateZoom(current => current + (event.deltaY < 0 ? 0.15 : -0.15));
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', onWheel);
+  }, [updateZoom]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)) return;
       if (event.key === 'Escape') { void closeReader(); return; }
       if (event.key.toLowerCase() === 'f') { event.preventDefault(); void toggleFullscreen(); }
+      if (event.key === '=' || event.key === '+') { event.preventDefault(); updateZoom(current => current + 0.15); return; }
+      if (event.key === '-') { event.preventDefault(); updateZoom(current => current - 0.15); return; }
+      if (event.key === '0') { event.preventDefault(); updateZoom(1); return; }
       if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); goPage(page - spread); }
       if (event.key === 'ArrowRight' || event.key === 'PageDown' || (event.key === ' ' && mode !== 'scroll')) { event.preventDefault(); goPage(page + spread); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeReader, goPage, mode, page, spread, toggleFullscreen]);
+  }, [closeReader, goPage, mode, page, spread, toggleFullscreen, updateZoom]);
 
   const changeMode = (next: ReadingMode) => {
     scrollTargetRef.current = page;
@@ -174,6 +202,11 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
         <button className={mode === 'double' ? 'active' : ''} onClick={() => changeMode('double')} title="双页阅读"><Columns2 size={15} />双页</button>
       </div>
       <div className="comic-tools">
+        <div className="comic-zoom-group" role="group" aria-label="整部缩放比例">
+          <button className="comic-icon-btn" onClick={() => updateZoom(current => current - 0.15)} disabled={zoom <= 0.5} title="缩小整部漫画 (-)" aria-label="缩小"><ZoomOut size={15} /></button>
+          <button className="comic-zoom-readout" onClick={() => updateZoom(1)} title="点击重置为 100% (0)" aria-label="重置缩放比例">{Math.round(zoom * 100)}%</button>
+          <button className="comic-icon-btn" onClick={() => updateZoom(current => current + 0.15)} disabled={zoom >= 2.5} title="放大整部漫画 (+ / Ctrl+滚轮)" aria-label="放大"><ZoomIn size={15} /></button>
+        </div>
         {mode !== 'scroll' && <button className="comic-icon-btn" onClick={() => setFitHeight(value => !value)} title="切换适高或适宽"><Expand size={16} />{fitHeight ? '适高' : '适宽'}</button>}
         <button className="comic-icon-btn" onClick={() => setSidebarOpen(value => !value)} title="章节目录" aria-label="章节目录" aria-expanded={sidebarOpen}><List size={19} /></button>
         <button className="comic-icon-btn" onClick={() => void toggleFullscreen()} title="全屏 (F)">{fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>
@@ -190,7 +223,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
         </nav>
       </aside>}
       <main className="comic-reading-area">
-        <div ref={viewportRef} className={`comic-viewport comic-mode-${mode}${fitHeight ? ' comic-fit-height' : ' comic-fit-width'}`} style={{ '--comic-page-width': `${width}px` } as CSSProperties}>
+        <div ref={viewportRef} className={`comic-viewport comic-mode-${mode}${fitHeight ? ' comic-fit-height' : ' comic-fit-width'}${zoom !== 1 ? ' is-zoomed' : ''}`} style={{ '--comic-page-width': `${width}px`, '--comic-zoom': String(zoom) } as CSSProperties}>
           {loading && <div className="comic-status"><Loader2 className="comic-spin" size={22} />正在读取作品目录…</div>}
           {error && <div className="comic-status comic-error">{error}</div>}
           {!loading && !error && <div className="comic-pages" ref={pagesRef} key={`${chapterIndex}-${mode}`}>

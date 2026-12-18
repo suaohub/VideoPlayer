@@ -283,6 +283,9 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
       <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ position: 'relative' }}>
         <Thumb video={video} height={thumbHeight} />
+        {!selectionMode && !stampMode && video.has_captions && isAudioFile(video.path) && (
+          <span className="video-card-caption-badge" title="已有本地歌词 / 字幕">字幕</span>
+        )}
         {durLabel && (
           <span style={{
             position: 'absolute', right: 6, bottom: 6,
@@ -478,6 +481,9 @@ const VideoListRow = memo(function VideoListRow({
       <span className="video-list-type">{video.ext.replace('.', '').toUpperCase()}</span>
       <span className="video-list-size">{formatSize(video.size)}</span>
       <span className="video-list-date">{modified}</span>
+      {video.has_captions && isAudioFile(video.path) && (
+        <span className="video-list-caption-badge" title="已有本地歌词 / 字幕">字幕</span>
+      )}
       {category && <span className="video-list-category">{category.name}</span>}
       <button
         type="button"

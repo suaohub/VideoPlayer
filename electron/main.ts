@@ -11,7 +11,7 @@ import {
 import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, migrateComicLibrary, refreshImportedFolders, refreshImportedSubfolders } from './scanner';
 import { comicWorkPath, listComicBook } from './comics';
 import { getMusicArtwork } from './musicArtwork';
-import { cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, saveAudioCaption } from './audioTranscription';
+import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, saveAudioCaption } from './audioTranscription';
 import type { AudioTranscriptionModel } from '../src/types';
 import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
@@ -1203,7 +1203,7 @@ ipcMain.handle('set-folder-locked', async (event, folderId: number, locked: bool
 
 // 查询视频列表
 ipcMain.handle('get-videos', async (event, filter: VideoFilter = {}) => {
-  return getVideos(filter);
+  return attachAudioCaptionFlags(app.getPath('userData'), getVideos(filter));
 });
 
 // 获取视频总数（可按媒体类型过滤）
