@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type WheelEvent } from 'react';
 import {
   Clock3, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
   ChevronDown, ChevronUp, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
@@ -98,6 +98,7 @@ export function MusicPlayer({
   const activeCaptionElRef = useRef<HTMLButtonElement | null>(null);
   const closingRef = useRef(false);
   const queueTimerRef = useRef<number | null>(null);
+  const wheelCooldownRef = useRef(0);
 
   const { title, artist } = parseTitle(video.name);
   const effectivePlaylist = playlist.length > 1
@@ -481,6 +482,25 @@ export function MusicPlayer({
     setCaptionEditing(true);
   };
 
+  const handleMiniWheel = useCallback((event: WheelEvent<HTMLElement>) => {
+    if (event.deltaY >= -12) return;
+    event.preventDefault();
+    const now = Date.now();
+    if (now - wheelCooldownRef.current < 360) return;
+    wheelCooldownRef.current = now;
+    onExpand?.();
+  }, [onExpand]);
+
+  const handleFullscreenWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
+    if (event.deltaY <= 12 || closingRef.current) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('.music-caption-lines, .music-caption-editor, .music-queue, .music-caption-popover, .music-popover')) return;
+    const now = Date.now();
+    if (now - wheelCooldownRef.current < 360) return;
+    wheelCooldownRef.current = now;
+    void minimizePlayer();
+  }, [minimizePlayer]);
+
   const activeLyricText = activeCaptionIndex >= 0 ? captionLines[activeCaptionIndex]?.text ?? '' : '';
 
   if (minimized) {
@@ -493,6 +513,7 @@ export function MusicPlayer({
           + (liftAboveBar ? ' is-lifted' : '')
         }
         aria-label="后台音频播放条"
+        onWheel={handleMiniWheel}
       >
         <div
           className="music-mini-progress"
@@ -589,7 +610,11 @@ export function MusicPlayer({
   }
 
   return (
-    <div className={'music-player' + (isPlaying ? ' is-playing' : '') + (showLyrics ? ' is-lyric-mode' : ' is-cover-only') + (closing ? ' is-closing' : '')} aria-label="音乐播放器">
+    <div
+      className={'music-player' + (isPlaying ? ' is-playing' : '') + (showLyrics ? ' is-lyric-mode' : ' is-cover-only') + (closing ? ' is-closing' : '')}
+      aria-label="音乐播放器"
+      onWheel={handleFullscreenWheel}
+    >
       {artwork && <div className="music-player-bg" aria-hidden="true" style={{ backgroundImage: `url("${artwork}")` }} />}
       <div className="music-player-scrim" aria-hidden="true" />
 
