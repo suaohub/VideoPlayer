@@ -131,8 +131,17 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
     return () => { viewport.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
   }, [chapterIndex, loading, mode]);
 
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+
   const closeReader = useCallback(async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const waitExit = reduced ? Promise.resolve() : new Promise(resolve => window.setTimeout(resolve, 220));
     if (await api.getFullscreen()) await api.setFullscreen(false);
+    await waitExit;
     onClose();
   }, [onClose]);
   const toggleFullscreen = useCallback(async () => setFullscreen(await api.setFullscreen(!(await api.getFullscreen()))), []);
@@ -155,7 +164,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
     void api.setSetting('comicReadingMode', next);
   };
 
-  return <div className="comic-reader" aria-label="图片章节阅读器">
+  return <div className={'comic-reader' + (closing ? ' is-closing' : '')} aria-label="图片章节阅读器">
     <header className="comic-topbar">
       <button className="comic-icon-btn" onClick={() => void closeReader()} title="返回媒体库" aria-label="关闭图片阅读器"><ArrowLeft size={20} /></button>
       <div className="comic-identity"><strong title={book?.name ?? video.name}>{book?.name ?? video.name}</strong><span>{chapter?.name ?? '图片阅读'}</span></div>

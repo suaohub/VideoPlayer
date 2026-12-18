@@ -8,6 +8,39 @@
   overflow: hidden;
   /* 覆盖顶栏的可拖拽区域，否则顶部按钮的点击会被 OS 当成拖动窗口 */
   -webkit-app-region: no-drag;
+  will-change: transform, opacity;
+  animation: reader-overlay-enter 400ms cubic-bezier(0.22, 1.16, 0.36, 1) both;
+}
+
+.text-reader.is-closing {
+  pointer-events: none;
+  animation: reader-overlay-exit 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes reader-overlay-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(100%) scale(0.985);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(-7px) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reader-overlay-exit {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(44px) scale(0.985);
+  }
 }
 
 /* 主题配色 */
@@ -424,7 +457,10 @@
   .reader-footer-chapter { flex-basis:33%;font-size:9px; }
   .reader-footer-page { min-width:57px;font-size:10px; }
 }
-@media (prefers-reduced-motion:reduce) { .reader-columns { transition:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .reader-columns { transition:none; }
+  .text-reader, .text-reader.is-closing { animation: none !important; }
+}
 /* Reader controls use tonal focus feedback instead of an external outline. */
 .text-reader :is(button, input, select):focus { outline: none !important; box-shadow: none !important; }
 .text-reader button:focus-visible { background-color: color-mix(in srgb, currentColor 10%, transparent); opacity: 1; }

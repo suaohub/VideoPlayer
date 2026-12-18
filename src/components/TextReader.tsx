@@ -496,13 +496,22 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     return () => window.clearTimeout(t);
   }, [posOffset, content.length, loading, video.id]);
 
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+
   const closeReader = useCallback(async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const waitExit = reduced ? Promise.resolve() : new Promise(resolve => window.setTimeout(resolve, 220));
     if (!loading) {
       const offset = currentOffset();
       api.setSetting(settingKey, String(offset));
       if (offset > 0 && content.length > 0) await api.savePlaybackProgress(video.id, offset, content.length);
     }
     if (await api.getFullscreen()) await api.setFullscreen(false);
+    await waitExit;
     onClose();
   }, [loading, settingKey, currentOffset, content.length, video.id, onClose]);
 
@@ -642,7 +651,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const overallPct = Math.min(100, Math.max(0, Math.round((posOffset / totalChars) * 100)));
 
   return (
-    <div ref={readerRef} className={`text-reader theme-${theme}${searchOpen ? ' search-open' : ''}`}>
+    <div ref={readerRef} className={`text-reader theme-${theme}${searchOpen ? ' search-open' : ''}${closing ? ' is-closing' : ''}`}>
       {/* 顶栏 */}
       <div className="reader-topbar">
         <button className="reader-icon-btn" onClick={() => setShowToc((s) => !s)} title="目录">
