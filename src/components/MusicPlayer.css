@@ -1,18 +1,23 @@
-/* ============ QQ Music Desktop-Inspired Fullscreen Player ============ */
+/* ============ QQ Music Layout + MediaNest Theme System ============ */
 .music-player {
-  --qq-green: #1ecc94;
-  --qq-green-hover: #25db9f;
-  --qq-green-soft: rgba(30, 204, 148, 0.14);
-  --qq-bg: #121318;
-  --qq-ink: #f5f7fa;
-  --qq-muted: rgba(255, 255, 255, 0.56);
-  --qq-subtle: rgba(255, 255, 255, 0.36);
-  --qq-line: rgba(255, 255, 255, 0.08);
-  --qq-line-strong: rgba(255, 255, 255, 0.16);
-  --qq-surface: rgba(255, 255, 255, 0.06);
-  --qq-surface-hover: rgba(255, 255, 255, 0.11);
-  --qq-popover: #1c1f27;
-  --qq-danger: #ff7b72;
+  --qq-accent: var(--accent, #5b9cff);
+  --qq-accent-ink: var(--accent-contrast, #0b1220);
+  --qq-accent-soft: color-mix(in srgb, var(--qq-accent) 16%, transparent);
+  --qq-accent-glow: color-mix(in srgb, var(--qq-accent) 32%, transparent);
+  --qq-bg: var(--surface-0, #0f1218);
+  --qq-popover: var(--surface-1, #191d26);
+  --qq-ink: var(--text-primary, #f3f5f8);
+  --qq-muted: var(--text-secondary, rgba(243, 245, 248, 0.68));
+  --qq-subtle: var(--text-tertiary, rgba(243, 245, 248, 0.46));
+  --qq-line: var(--line-subtle, rgba(255, 255, 255, 0.09));
+  --qq-line-strong: var(--line-default, rgba(255, 255, 255, 0.16));
+  --qq-surface: color-mix(in srgb, var(--qq-ink) 6%, transparent);
+  --qq-surface-hover: color-mix(in srgb, var(--qq-ink) 11%, transparent);
+  --qq-queue-bg: color-mix(in srgb, var(--surface-1, #151820) 90%, transparent);
+  --qq-editor-bg: color-mix(in srgb, var(--qq-bg) 72%, transparent);
+  --qq-danger: var(--danger, #e56b63);
+  --qq-bg-opacity: 0.36;
+  --qq-bg-filter: blur(84px) brightness(0.45) saturate(1.3);
 
   position: fixed;
   inset: 0;
@@ -26,13 +31,35 @@
   -webkit-app-region: no-drag;
 }
 
+:root[data-theme='day'] .music-player {
+  --qq-accent: var(--accent, #1769d1);
+  --qq-accent-ink: var(--accent-contrast, #ffffff);
+  --qq-accent-soft: color-mix(in srgb, var(--qq-accent) 12%, transparent);
+  --qq-accent-glow: color-mix(in srgb, var(--qq-accent) 24%, transparent);
+  --qq-bg: var(--surface-0, #f4f6fa);
+  --qq-popover: var(--surface-2, #ffffff);
+  --qq-ink: var(--text-primary, #111827);
+  --qq-muted: var(--text-secondary, #4b5563);
+  --qq-subtle: var(--text-tertiary, #6b7280);
+  --qq-line: var(--line-subtle, rgba(15, 23, 42, 0.09));
+  --qq-line-strong: var(--line-default, rgba(15, 23, 42, 0.16));
+  --qq-surface: color-mix(in srgb, var(--surface-2, #ffffff) 74%, transparent);
+  --qq-surface-hover: color-mix(in srgb, var(--qq-ink) 7%, transparent);
+  --qq-queue-bg: color-mix(in srgb, var(--surface-1, #ffffff) 92%, transparent);
+  --qq-editor-bg: color-mix(in srgb, var(--surface-2, #ffffff) 86%, transparent);
+  --qq-danger: var(--danger, #c93b2b);
+  --qq-bg-opacity: 0.14;
+  --qq-bg-filter: blur(84px) saturate(1.2);
+}
+
 .music-player-bg {
   position: absolute;
   inset: -120px;
   z-index: 0;
   background-size: cover;
   background-position: center;
-  filter: blur(84px) brightness(0.42) saturate(1.35);
+  filter: var(--qq-bg-filter);
+  opacity: var(--qq-bg-opacity);
   transform: scale(1.12);
   pointer-events: none;
 }
@@ -43,8 +70,13 @@
   z-index: 1;
   pointer-events: none;
   background:
-    radial-gradient(circle at 26% 45%, rgba(30, 204, 148, 0.09), transparent 52%),
-    linear-gradient(180deg, rgba(12, 13, 18, 0.55) 0%, rgba(12, 13, 18, 0.32) 48%, rgba(12, 13, 18, 0.78) 100%);
+    radial-gradient(circle at 26% 45%, color-mix(in srgb, var(--qq-accent) 11%, transparent), transparent 54%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--qq-bg) 62%, transparent) 0%,
+      color-mix(in srgb, var(--qq-bg) 38%, transparent) 48%,
+      color-mix(in srgb, var(--qq-bg) 82%, transparent) 100%
+    );
 }
 
 .music-player :is(button, input, select):focus {
@@ -53,7 +85,7 @@
 
 .music-player button:focus-visible {
   background-color: var(--qq-surface-hover);
-  box-shadow: inset 0 0 0 1.5px var(--qq-green);
+  box-shadow: inset 0 0 0 1.5px var(--qq-accent);
 }
 
 /* ============ Topbar ============ */
@@ -116,9 +148,9 @@
 }
 
 .music-top-pill.is-active {
-  color: var(--qq-green);
-  border-color: rgba(30, 204, 148, 0.36);
-  background: var(--qq-green-soft);
+  color: var(--qq-accent);
+  border-color: color-mix(in srgb, var(--qq-accent) 42%, transparent);
+  background: var(--qq-accent-soft);
 }
 
 .music-icon-btn {
@@ -212,8 +244,8 @@
   width: 86%;
   height: 90%;
   border-radius: 50%;
-  background: radial-gradient(circle at center, #262932 0%, #101216 32%, #191b22 52%, #0d0e12 72%, #1a1d24 100%);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  background: radial-gradient(circle at center, #2a2e38 0%, #12141a 32%, #1c1f27 52%, #0e1015 72%, #1d2029 100%);
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.36);
   display: grid;
   place-items: center;
   animation: qq-vinyl-spin 22s linear infinite;
@@ -228,16 +260,16 @@
   position: absolute;
   inset: 9%;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 12px rgba(255, 255, 255, 0.025), inset 0 0 0 26px rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 12px rgba(255, 255, 255, 0.03), inset 0 0 0 26px rgba(255, 255, 255, 0.02);
 }
 
 .music-vinyl-label {
   width: 30%;
   height: 30%;
   border-radius: 50%;
-  background: radial-gradient(circle, #121318 0 18%, var(--qq-green) 19% 100%);
-  opacity: 0.9;
+  background: radial-gradient(circle, #14171f 0 18%, var(--qq-accent) 19% 100%);
+  opacity: 0.92;
 }
 
 @keyframes qq-vinyl-spin {
@@ -249,11 +281,11 @@
   z-index: 2;
   width: 100%;
   height: 100%;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: linear-gradient(145deg, #222631, #151820);
-  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--qq-line-strong);
+  background: var(--qq-popover);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.28);
 }
 
 .music-art > img {
@@ -270,14 +302,14 @@
   display: grid;
   place-items: center;
   background:
-    radial-gradient(circle at 26% 24%, rgba(30, 204, 148, 0.24), transparent 58%),
-    linear-gradient(145deg, #232834, #14171f);
+    radial-gradient(circle at 26% 24%, color-mix(in srgb, var(--qq-accent) 26%, transparent), transparent 60%),
+    linear-gradient(145deg, color-mix(in srgb, var(--qq-accent) 10%, var(--qq-popover)), var(--qq-bg));
 }
 
 .music-art-initial {
   font-size: clamp(44px, 5vw, 68px);
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--qq-accent);
   letter-spacing: -0.02em;
   user-select: none;
 }
@@ -291,9 +323,9 @@
   gap: 5px;
   padding: 4px 9px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.42);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.78);
+  background: color-mix(in srgb, var(--qq-bg) 78%, transparent);
+  border: 1px solid var(--qq-line-strong);
+  color: var(--qq-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -344,8 +376,9 @@
   height: 20px;
   padding: 0 6px;
   border-radius: 4px;
-  border: 1px solid rgba(30, 204, 148, 0.55);
-  color: var(--qq-green);
+  border: 1px solid color-mix(in srgb, var(--qq-accent) 55%, transparent);
+  background: var(--qq-accent-soft);
+  color: var(--qq-accent);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -409,8 +442,8 @@
 }
 
 .music-caption-formats button[aria-selected='true'] {
-  color: var(--qq-green);
-  background: var(--qq-green-soft);
+  color: var(--qq-accent);
+  background: var(--qq-accent-soft);
 }
 
 .music-caption-menu-trigger {
@@ -448,9 +481,9 @@
 }
 
 .music-caption-btn.is-primary {
-  border-color: var(--qq-green);
-  background: var(--qq-green);
-  color: #0b1612;
+  border-color: var(--qq-accent);
+  background: var(--qq-accent);
+  color: var(--qq-accent-ink);
   font-weight: 600;
 }
 
@@ -464,7 +497,7 @@
   border-radius: 12px;
   border: 1px solid var(--qq-line-strong);
   background: var(--qq-popover);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
 }
 
 .music-popover-section {
@@ -524,7 +557,7 @@
   padding: 0 8px;
   border-radius: 6px;
   border: 1px solid var(--qq-line-strong);
-  background: #14171d;
+  background: var(--qq-bg);
   color: var(--qq-ink);
   font: inherit;
   font-size: 12px;
@@ -571,22 +604,22 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.5);
+  color: color-mix(in srgb, var(--qq-ink) 56%, transparent);
   text-align: left;
   cursor: pointer;
-  transition: color 180ms ease, transform 180ms ease;
+  transition: color 180ms ease;
 }
 
 .music-caption-line:hover {
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--qq-ink);
 }
 
 .music-caption-line.is-past {
-  color: rgba(255, 255, 255, 0.36);
+  color: color-mix(in srgb, var(--qq-ink) 40%, transparent);
 }
 
 .music-caption-line.is-current {
-  color: var(--qq-green);
+  color: var(--qq-accent);
 }
 
 .music-caption-line-text {
@@ -600,7 +633,7 @@
   font-size: 21px;
   font-weight: 650;
   line-height: 1.48;
-  text-shadow: 0 2px 18px rgba(30, 204, 148, 0.28);
+  text-shadow: 0 2px 16px var(--qq-accent-glow);
 }
 
 .music-caption-line-time {
@@ -638,10 +671,10 @@
   gap: 7px;
   height: 36px;
   padding: 0 18px;
-  border: 1px solid rgba(30, 204, 148, 0.45);
+  border: 1px solid color-mix(in srgb, var(--qq-accent) 45%, transparent);
   border-radius: 999px;
-  background: var(--qq-green-soft);
-  color: var(--qq-green);
+  background: var(--qq-accent-soft);
+  color: var(--qq-accent);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -649,8 +682,8 @@
 }
 
 .music-caption-cta:hover {
-  background: var(--qq-green);
-  color: #091712;
+  background: var(--qq-accent);
+  color: var(--qq-accent-ink);
 }
 
 .music-caption-empty-links {
@@ -688,7 +721,7 @@
   resize: none;
   border-radius: 10px;
   border: 1px solid var(--qq-line-strong);
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--qq-editor-bg);
   color: var(--qq-ink);
   font: 13px/1.7 'Cascadia Code', Consolas, monospace;
 }
@@ -704,7 +737,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--qq-line);
-  background: rgba(0, 0, 0, 0.26);
+  background: var(--qq-surface);
 }
 
 .music-caption-progress-copy {
@@ -725,7 +758,7 @@
   margin-left: auto;
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 123, 114, 0.45);
+  border: 1px solid color-mix(in srgb, var(--qq-danger) 45%, transparent);
   background: transparent;
   color: var(--qq-danger);
   font-size: 11px;
@@ -747,7 +780,7 @@
 .music-caption-progress-track span {
   display: block;
   height: 100%;
-  background: var(--qq-green);
+  background: var(--qq-accent);
   transition: width 200ms ease;
 }
 
@@ -776,8 +809,8 @@
   gap: 10px;
   padding: 8px 12px;
   border-radius: 8px;
-  border: 1px solid rgba(30, 204, 148, 0.3);
-  background: var(--qq-green-soft);
+  border: 1px solid color-mix(in srgb, var(--qq-accent) 32%, transparent);
+  background: var(--qq-accent-soft);
   color: var(--qq-ink);
   font-size: 12px;
 }
@@ -803,7 +836,7 @@
   to { transform: rotate(360deg); }
 }
 
-/* ============ QQ Music Bottom Control Bar ============ */
+/* ============ Bottom Control Bar ============ */
 .music-player-dock {
   position: relative;
   z-index: 4;
@@ -818,9 +851,9 @@
 
 .music-seek {
   width: 100%;
-  --accent: var(--qq-green);
-  --surface-2: #121318;
-  --text-secondary: rgba(255, 255, 255, 0.4);
+  --accent: var(--qq-accent);
+  --surface-2: var(--qq-bg);
+  --text-secondary: var(--qq-muted);
 }
 
 .music-player-footer {
@@ -859,9 +892,9 @@
 
 .music-volume-slider {
   width: 84px;
-  --accent: var(--qq-green);
-  --surface-2: #121318;
-  --text-secondary: rgba(255, 255, 255, 0.4);
+  --accent: var(--qq-accent);
+  --surface-2: var(--qq-bg);
+  --text-secondary: var(--qq-muted);
 }
 
 .music-transport-controls {
@@ -872,11 +905,11 @@
 }
 
 .music-secondary {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--qq-ink);
 }
 
 .music-icon-btn.is-active {
-  color: var(--qq-green);
+  color: var(--qq-accent);
 }
 
 .music-icon-btn.is-active::after {
@@ -886,7 +919,7 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--qq-green);
+  background: var(--qq-accent);
 }
 
 .music-main-play {
@@ -897,15 +930,15 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--qq-green);
-  color: #ffffff;
+  background: var(--qq-accent);
+  color: var(--qq-accent-ink);
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(30, 204, 148, 0.34);
-  transition: transform 150ms ease, background-color 150ms ease;
+  box-shadow: 0 6px 20px var(--qq-accent-glow);
+  transition: transform 150ms ease, filter 150ms ease;
 }
 
 .music-main-play:hover:not(:disabled) {
-  background: var(--qq-green-hover);
+  filter: brightness(1.07);
   transform: scale(1.06);
 }
 
@@ -956,9 +989,9 @@
 
 .music-option-trigger.is-active,
 .music-queue-trigger.is-active {
-  color: var(--qq-green);
-  background: var(--qq-green-soft);
-  border-color: rgba(30, 204, 148, 0.32);
+  color: var(--qq-accent);
+  background: var(--qq-accent-soft);
+  border-color: color-mix(in srgb, var(--qq-accent) 34%, transparent);
 }
 
 .music-option-menu {
@@ -971,7 +1004,7 @@
   border-radius: 12px;
   border: 1px solid var(--qq-line-strong);
   background: var(--qq-popover);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 }
 
 .music-option-menu button {
@@ -993,8 +1026,8 @@
 }
 
 .music-option-menu button[aria-checked='true'] {
-  color: var(--qq-green);
-  background: var(--qq-green-soft);
+  color: var(--qq-accent);
+  background: var(--qq-accent-soft);
   font-weight: 600;
 }
 
@@ -1005,7 +1038,7 @@
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--qq-line);
-  background: rgba(18, 20, 26, 0.9);
+  background: var(--qq-queue-bg);
   backdrop-filter: blur(22px);
 }
 
@@ -1061,8 +1094,8 @@
 }
 
 .music-queue-track.is-current {
-  background: var(--qq-green-soft);
-  color: var(--qq-green);
+  background: var(--qq-accent-soft);
+  color: var(--qq-accent);
 }
 
 .music-queue-index {
@@ -1086,7 +1119,7 @@
   width: 2.5px;
   height: 4px;
   border-radius: 2px;
-  background: var(--qq-green);
+  background: var(--qq-accent);
 }
 
 .music-eq-bars i:nth-child(2) { height: 9px; }
