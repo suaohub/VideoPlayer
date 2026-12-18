@@ -574,13 +574,13 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 36px 0;
+  padding: 28px 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, black 44px, black calc(100% - 44px), transparent);
-  mask-image: linear-gradient(to bottom, transparent, black 44px, black calc(100% - 44px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 24px, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, black 24px, black calc(100% - 24px), transparent);
 }
 
 .music-caption-lines::-webkit-scrollbar {
@@ -597,7 +597,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: color-mix(in srgb, var(--qq-ink) 56%, transparent);
+  color: color-mix(in srgb, var(--qq-ink) 78%, transparent);
   text-align: left;
   cursor: pointer;
   transition: color 180ms ease;
@@ -608,7 +608,7 @@
 }
 
 .music-caption-line.is-past {
-  color: color-mix(in srgb, var(--qq-ink) 40%, transparent);
+  color: color-mix(in srgb, var(--qq-ink) 60%, transparent);
 }
 
 .music-caption-line.is-current {
@@ -616,17 +616,23 @@
 }
 
 .music-caption-line-text {
-  font-size: 16px;
-  line-height: 1.6;
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
+  font-size: 16.5px;
+  font-weight: 500;
+  line-height: 1.62;
   overflow-wrap: anywhere;
   transition: font-size 180ms ease;
 }
 
 .music-caption-line.is-current .music-caption-line-text {
-  font-size: 21px;
-  font-weight: 650;
+  font-size: 22px;
+  font-weight: 700;
   line-height: 1.48;
-  text-shadow: 0 2px 16px var(--qq-accent-glow);
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--qq-accent) 26%, transparent);
+}
+
+:root[data-theme='day'] .music-caption-line.is-current .music-caption-line-text {
+  text-shadow: none;
 }
 
 .music-caption-line-time {
