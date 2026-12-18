@@ -16,9 +16,13 @@ import {
 import { RecentPlayback, Video } from '../types';
 import type { MediaType } from '../types';
 import { isAudioFile } from '../media';
+import { formatBytes } from '../formatBytes';
 import './Overview.css';
+import { ThemeScene } from './ThemeScene';
+import type { ThemePalette } from '../themePalettes';
 
 interface OverviewProps {
+  themePalette: ThemePalette;
   recentAdded: Video[];
   continueWatching: RecentPlayback[];
   favorites: Video[];
@@ -44,15 +48,7 @@ function formatDuration(seconds: number | null | undefined): string {
 }
 
 function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+  return formatBytes(bytes);
 }
 
 function getResolution(video: Video): string {
@@ -231,6 +227,7 @@ function SectionHeading({
 }
 
 export function Overview({
+  themePalette,
   recentAdded,
   continueWatching,
   favorites,
@@ -275,6 +272,7 @@ export function Overview({
       <div className="overview-featured-layout">
       {featuredVideo ? (
         <button className="overview-hero-feature overview-enter-feature" onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)} title={`${hero ? '继续播放' : '播放'} ${featuredVideo.name}`}>
+          <ThemeScene palette={themePalette} />
           <div className="overview-hero-poster"><Thumbnail video={featuredVideo} compact /></div>
           <span className="overview-hero-kicker"><b>01</b><span />{hero ? '接着上次继续' : '本月精选'}</span>
           {featuredQuality && <span className="overview-hero-quality">{featuredQuality}</span>}
@@ -289,6 +287,7 @@ export function Overview({
         </button>
       ) : (
         <div className="overview-hero-empty overview-enter-feature">
+          <ThemeScene palette={themePalette} />
           <span className="overview-hero-empty-art"><Film size={48} strokeWidth={1.2} /></span>
           <div><span className="overview-eyebrow">YOUR MEDIA SPACE</span><h2>让你的收藏登上银幕</h2><p>导入本地媒体，打造专属于你的海报墙。</p><button className="overview-primary-action" onClick={onImport}><FolderOpen size={16} />导入媒体</button></div>
         </div>

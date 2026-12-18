@@ -8,7 +8,9 @@ import * as net from 'net';
 import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress } from './queries';
 import { setPlaybackIoActive } from './thumbnailQueue';
 import { isAudioFile } from './media';
-import { ensureMpvInputConfig } from './mpvInput';
+import { ensureMpvInputConfig, buildMpvInputConfig } from './mpvInput';
+import { getPlayerShortcuts } from './shortcuts';
+import { SHORTCUT_ACTIONS, mpvShortcut, type ShortcutMap } from '../src/shortcuts';
 
 declare const __dirname: string;
 
@@ -37,7 +39,7 @@ const OSC_SCRIPT = process.env.NODE_ENV === 'development' && existsSync(sourceOs
       : sourceOscScript;
 // mpv 全屏时 app 收不到普通按键，故用系统级快捷键截帧设背景。
 // 播放器运行期间只在 mpv 场景注册 B；保留组合键作为备用入口。
-const WALLPAPER_ACCELS = ['CommandOrControl+Alt+B'] as const;
+let wallpaperAccelerator: string | null = null;
 
 let getWin: () => BrowserWindow | null = () => null;
 
@@ -54,8 +56,6 @@ export async function waitForPlaybackIdle(): Promise<void> {
     await new Promise(resolve => setTimeout(resolve, 700));
   } while (mpvProcess);
 }
-let videoRotation = 0;
-let videoMirrored = false;
 let ipcSocket: net.Socket | null = null;
 let socketPath = '';
 let requestId = 0;
@@ -407,9 +407,6 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
     setPlaybackIoActive(true);
 
     const audioOnly = isAudioFile(videoPath);
-    videoRotation = 0;
-    // 默认保持原始画面，使用 Ctrl+Alt+M 后才开启镜像。
-    videoMirrored = false;
     console.log(`[mpv] ${audioOnly ? 'Audio' : 'Video'} path:`, videoPath);
     writeRuntimeLog(`[mpv-start] audioOnly=${audioOnly} elapsedMs=${Date.now() - startedAt} bin=${resolveMpvBin()}`);
 
@@ -431,7 +428,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       '--no-config',
       // Load before the window accepts input: default ENTER advances the playlist.
       // Binding over IPC after appending a large playlist leaves a startup race.
-      `--input-conf=${ensureMpvInputConfig(app.getPath('userData'))}`,
+      `--input-conf=${ensureMpvInputConfig(app.getPath('userData'), getPlayerShortcuts())}`,
       // 关闭 mpv 原生居中的 seek 进度条；自定义 OSC 仍保留底部沉浸式时间轴，
       // 音量调节的原生 OSD 提示不受影响。
       '--osd-on-seek=no',
@@ -446,7 +443,9 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       `--input-ipc-server=${socketPath}`,
       `--title=${currentMpvWindowTitle}`,
       '--border=no',
-      '--show-in-taskbar=no',
+      // The OSC minimize control calls window-minimized. Keep a taskbar button
+      // so a minimized fullscreen player always has a visible restore path.
+      '--show-in-taskbar=yes',
       '--taskbar-progress=no',
       // 优先使用显卡解码，损坏/不兼容时安全回退到软件解码。
       // hflip 会让 mpv 在不支持该滤镜的硬件帧路径上自动回退，不必关闭所有视频的硬解。
@@ -462,7 +461,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       '--cache-pause=yes',
       '--cache-pause-wait=3',
       ...(audioOnly
-        ? ['--no-video', '--force-window=no']
+        ? ['--no-video', '--force-window=no', '--keep-open-pause=no']
         // 先以普通无边框窗口创建，再由 Windows SetParent 嵌入 Electron。
         // 不能带 --fullscreen，否则 mpv 会先抢占整块桌面，盖住 React 控制栏。
         : ['--force-window=immediate', '--fullscreen=yes']),
@@ -624,6 +623,7 @@ function waitAndConnectSocket(
         observeProperty('speed', 5);
         observeProperty('mute', 6);
         observeProperty('filename', 7);
+        if (audioOnly) observeProperty('eof-reached', 8);
         if (!audioOnly) {
           const currentIndex = currentPlaylistPaths.indexOf(videoPath);
           const rest = currentIndex >= 0
@@ -779,6 +779,18 @@ function handleMpvMessage(msg: any) {
   }
   if (msg.event === 'property-change') {
     switch (msg.name) {
+      case 'eof-reached':
+        // keep-open=always holds the audio file open at EOF. The React music
+        // queue owns advancement, shuffle and repeat for audio playback.
+        if (msg.data === true && currentPlaybackPath && isAudioFile(currentPlaybackPath)) {
+          try {
+            savePlaybackProgress(currentPlaybackPath, currentPlaybackDuration ?? currentPlaybackPosition, currentPlaybackDuration, true);
+          } catch (error) {
+            console.warn('[mpv] failed to persist completed audio:', error);
+          }
+          mainWindow?.webContents.send('mpv-ended');
+        }
+        break;
       case 'filename':
         if (typeof msg.data === 'string' && msg.data.length > 0) {
           // 窗口标题同时用于 mpv 原生标题栏和 OSC 标题。启动时使用唯一标题
@@ -856,6 +868,7 @@ function handleMpvMessage(msg: any) {
       case 'mute':
         console.log('[mpv] property-change mute:', msg.data);
         if (msg.data != null) {
+          mainWindow?.webContents.send('mpv-mute', !!msg.data);
           // 静音状态变化时，单独保存 mute 设置
           const muteValue = msg.data ? 'yes' : 'no';
           console.log('[main] saving mute to settings:', muteValue);
@@ -924,25 +937,12 @@ export function setVolume(volume: number) {
   setProperty('volume', volume);
 }
 
+export function setMute(muted: boolean) {
+  setProperty('mute', muted ? 'yes' : 'no');
+}
+
 export function setSpeed(speed: number) {
   setProperty('speed', speed);
-}
-
-export function rotateVideo() {
-  if (!mpvProcess || !playbackIpcConnected) return;
-  videoRotation = (videoRotation + 90) % 360;
-  setProperty('video-rotate', videoRotation);
-  console.log('[mpv] video rotation:', videoRotation);
-}
-
-export function toggleVideoMirror() {
-  if (!mpvProcess || !playbackIpcConnected) return;
-  videoMirrored = !videoMirrored;
-  // 直接重设 mpv 视频滤镜链，绕过标签和 toggle 状态判断。
-  sendCommand(videoMirrored
-    ? ['vf', 'set', 'hflip']
-    : ['vf', 'set', '']);
-  console.log('[mpv] video mirror:', videoMirrored ? 'on' : 'off');
 }
 
 // ---------- 壁纸目录与截帧 ----------
@@ -1004,20 +1004,30 @@ async function captureMpvFrameToWallpaper() {
   }
 }
 
-function registerMpvWallpaperShortcut() {
+function registerMpvWallpaperShortcut(accelerator = getPlayerShortcuts().wallpaper) {
+  if (!accelerator) return;
   try {
-    for (const accelerator of WALLPAPER_ACCELS) {
-      if (!globalShortcut.isRegistered(accelerator)) {
-        globalShortcut.register(accelerator, () => { void captureMpvFrameToWallpaper(); });
-      }
-    }
+    if (globalShortcut.register(accelerator, () => { void captureMpvFrameToWallpaper(); })) wallpaperAccelerator = accelerator;
   } catch (e) { console.error('[wallpaper] register shortcut failed:', e); }
 }
 
 function unregisterMpvWallpaperShortcut() {
-  for (const accelerator of WALLPAPER_ACCELS) {
-    try { globalShortcut.unregister(accelerator); } catch { /* ignore */ }
-  }
+  if (wallpaperAccelerator) globalShortcut.unregister(wallpaperAccelerator);
+  wallpaperAccelerator = null;
+}
+
+const replacedShortcutKeys = new Set<string>();
+export function applyPlayerShortcuts(bindings: ShortcutMap, previous: ShortcutMap) {
+  ensureMpvInputConfig(app.getPath('userData'), bindings);
+  if (!ipcSocket || ipcSocket.destroyed) return false;
+  // Clear all previous custom keys before activating the new section.
+  for (const action of SHORTCUT_ACTIONS) if (previous[action.id]) replacedShortcutKeys.add(mpvShortcut(previous[action.id]));
+  const oldKeys = [...replacedShortcutKeys].map(key => key + ' ignore');
+  sendCommand(['define-section', 'medianest-shortcuts', [...oldKeys, buildMpvInputConfig(bindings)].join('\n'), 'force']);
+  sendCommand(['enable-section', 'medianest-shortcuts', 'allow-hide-cursor+allow-vo-dragging']);
+  unregisterMpvWallpaperShortcut();
+  if (mpvProcess && !isAudioFile(currentPlaybackPath ?? '')) registerMpvWallpaperShortcut(bindings.wallpaper);
+  return true;
 }
 
 async function stopMpvInternal() {

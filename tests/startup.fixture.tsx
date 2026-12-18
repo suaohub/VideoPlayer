@@ -7,6 +7,7 @@ Object.defineProperty(window.screen, 'height', {
   configurable: true, get: () => parameters.has('fullscreen') ? window.innerHeight : 1080,
 });
 localStorage.setItem('setting:theme', parameters.get('theme') ?? 'night');
+localStorage.setItem('setting:themePalette', parameters.get('palette') ?? 'classic');
 let release: () => void;
 const dataReady = new Promise<void>(resolve => { release = resolve; });
 const getVideos = api.getVideos;

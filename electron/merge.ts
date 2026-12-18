@@ -1,11 +1,12 @@
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import { access, stat, lstat, rename, link, copyFile, unlink, writeFile } from 'fs/promises';
-import { constants } from 'fs';
-import { dirname, join, resolve } from 'path';
+import { constants, type Stats } from 'fs';
+import { dirname, isAbsolute, join, resolve } from 'path';
 import type { MergeProgressInfo } from '../src/types';
 import { defaultMergeName, normalizeMergeName } from '../src/mergeNaming';
 import { mergeVolume } from '../src/mergeGroups';
+import { mergeCompressionCrf, planMergeOutput, validateMergeOutput, type MergeSourceInfo, type MergeInspection, type MergeOutputSettings } from '../src/mergeOutput';
 
 interface Stream {
   codec_type?: string; width?: number; height?: number; duration?: string;
@@ -22,8 +23,26 @@ interface Probe { streams: Stream[]; format?: { duration?: string } }
 export interface Clip { path: string; duration: number; hasAudio: boolean; video: Stream; audio?: Stream; streams: Stream[] }
 export interface MergeOptions {
   ffmpeg: string; ffprobe: string; onProgress?: (ratio: number, info?: MergeProgressInfo) => void;
+  hevcFfmpegCandidates?: string[];
   protectedPaths?: string[];
   noOverwrite?: boolean;
+  signal?: AbortSignal;
+  idleTimeoutMs?: number;
+  nextOutput?: () => Promise<string>;
+  outputSettings?: MergeOutputSettings;
+}
+
+const canceled = () => new Error('合并已取消，原片已保留');
+const diskFullMessage = '输出目录所在磁盘空间不足，请更换保存位置或释放空间后重试。原视频已保留。';
+const diskFullPattern = /no space left on device|disk quota exceeded|(?:not enough space on|the disk is full)/i;
+
+function isDiskFull(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'ENOSPC' || code === 'EDQUOT';
+}
+
+function checkCancellation(signal?: AbortSignal) {
+  if (signal?.aborted) throw canceled();
 }
 
 export async function publishMergeOutput(temporary: string, output: string): Promise<void> {
@@ -38,9 +57,10 @@ export async function publishMergeOutput(temporary: string, output: string): Pro
   }
 }
 
-export async function chooseMergeOutput(paths: string[], requestedName?: string): Promise<string> {
+export async function chooseMergeOutput(paths: string[], requestedName?: string, outputDirectory?: string): Promise<string> {
   assertMergeVolume(paths);
-  const directory = dirname(resolve(paths[0]));
+  const directory = outputDirectory ?? dirname(resolve(paths[0]));
+  if (!isAbsolute(directory) || !(await stat(directory).catch(() => null))?.isDirectory()) throw new Error('输出目录不存在或当前不可用，请重新选择');
   const sourceName = paths[0].replace(/^.*[\\/]/, '');
   const name = normalizeMergeName(requestedName ?? defaultMergeName(sourceName));
   for (let suffix = 0; suffix < 10000; suffix++) {
@@ -55,75 +75,153 @@ export async function chooseMergeOutput(paths: string[], requestedName?: string)
 export function createProgressParser(duration: number, onProgress: (ratio: number) => void) {
   let pending = '';
   let last = 0;
+  let lastTime = -1;
   return (chunk: string) => {
     pending += chunk;
     const lines = pending.split(/\r?\n/);
     pending = lines.pop() ?? '';
+    let advanced = false;
     for (const line of lines) {
       const match = /^out_time_(?:us|ms)=(\d+)$/.exec(line);
       if (!match || duration <= 0) continue;
-      const value = Math.min(0.98, Number(match[1]) / 1_000_000 / duration);
+      const timestamp = Number(match[1]);
+      if (!Number.isFinite(timestamp) || timestamp <= lastTime) continue;
+      lastTime = timestamp;
+      advanced = true;
+      const value = Math.min(0.98, timestamp / 1_000_000 / duration);
       if (Number.isFinite(value) && value > last) { last = value; onProgress(value); }
     }
+    return advanced;
   };
 }
 
-async function run(binary: string, args: string[], onData?: (chunk: string) => void, timeoutMs?: number): Promise<string> {
+interface RunPolicy {
+  signal?: AbortSignal;
+  timeoutMs: number;
+  stage: string;
+  onProgressData?: (chunk: string) => boolean;
+}
+
+async function run(binary: string, args: string[], { signal, timeoutMs, stage, onProgressData }: RunPolicy): Promise<string> {
+  checkCancellation(signal);
   return new Promise((done, reject) => {
     const child = spawn(binary, args, { windowsHide: true });
     let stdout = '';
     let stderr = '';
-    let timedOut = false;
-    const timer = timeoutMs ? setTimeout(() => { timedOut = true; child.kill(); }, timeoutMs) : undefined;
+    let stopped: Error | undefined;
+    const stop = (reason: Error) => {
+      if (stopped) return;
+      stopped = reason;
+      child.kill();
+    };
+    const abort = () => stop(canceled());
+    const timer = setTimeout(() => stop(new Error(`${stage}${onProgressData ? '长时间没有进度' : '超时'}`)), timeoutMs);
+    signal?.addEventListener('abort', abort, { once: true });
+    const clear = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); };
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
-      if (onData) onData(chunk); else stdout = (stdout + chunk).slice(-2_000_000);
+      if (stopped) return;
+      if (onProgressData) { if (onProgressData(chunk) && !stopped) timer.refresh(); }
+      else stdout = (stdout + chunk).slice(-2_000_000);
     });
     child.stderr.on('data', (chunk: string) => { stderr = (stderr + chunk).slice(-8000); });
-    child.on('error', (error) => { clearTimeout(timer); reject(new Error(`无法启动 ${binary}：${error.message}`)); });
+    child.once('error', (error) => { clear(); reject(stopped ?? new Error(`无法启动 ${binary}：${error.message}`)); });
     child.on('close', (code) => {
-      clearTimeout(timer);
-      if (timedOut) reject(new Error('读取视频信息超时'));
-      else if (code !== 0) reject(new Error(stderr.slice(-1200) || `视频处理失败（${code}）`));
-      else done(stdout);
+      clear();
+      if (stopped) reject(stopped);
+      else if (code !== 0) {
+        const error = new Error(`${stage}失败：${stderr.trim().slice(-1400) || 'FFmpeg 退出（' + code + '）'}`);
+        reject(onProgressData && diskFullPattern.test(stderr) ? Object.assign(error, { code: 'ENOSPC' }) : error);
+      } else done(stdout);
     });
   });
 }
 
 interface MergeEncoder { name: string; label: string; args: string[] }
+type HevcHardwareProbe = { encoder: MergeEncoder } | { failure: string };
 const softwareEncoder: MergeEncoder = { name: 'libx264', label: 'CPU 快速编码', args: ['-c:v', 'libx264', '-preset', 'fast', '-crf', '20'] };
-const encoderCache = new Map<string, Promise<MergeEncoder>>();
+const encoderCache = new Map<string, MergeEncoder>();
+const hevcEncoderCache = new Map<string, MergeEncoder>();
 
-export async function selectMergeEncoder(binary: string, tenBit: boolean): Promise<MergeEncoder> {
-  // Keep high bit-depth inputs on the existing software path rather than silently reducing them.
-  if (tenBit) return softwareEncoder;
-  let pending = encoderCache.get(binary);
-  if (!pending) {
-    pending = (async () => {
-      const candidates: MergeEncoder[] = [
-        { name: 'h264_nvenc', label: 'NVIDIA 显卡编码', args: ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', '19', '-b:v', '0'] },
-        { name: 'h264_qsv', label: 'Intel 显卡编码', args: ['-c:v', 'h264_qsv', '-preset', 'fast', '-global_quality', '19'] },
-        { name: 'h264_amf', label: 'AMD 显卡编码', args: ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', '19', '-qp_p', '20'] },
-      ];
-      for (const encoder of candidates) {
-        try {
-          // Encoder enumeration alone does not establish driver or hardware availability.
-          await run(binary, ['-hide_banner', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=128x128:r=30',
-            '-frames:v', '4', '-pix_fmt', 'yuv420p', ...encoder.args, '-f', 'null', '-'], undefined, 8000);
-          return encoder;
-        } catch { /* Try the next adapter, then CPU. */ }
-      }
-      return softwareEncoder;
-    })();
-    encoderCache.set(binary, pending);
-  }
-  return pending;
+async function describeMergeFfmpeg(binary: string, signal?: AbortSignal): Promise<string> {
+  try {
+    const version = await run(binary, ['-version'], { signal, timeoutMs: 5000, stage: '读取 FFmpeg 版本' });
+    const release = /^ffmpeg version (\S+)/.exec(version)?.[1];
+    if (release) return `FFmpeg ${release} · ${binary}`;
+  } catch { checkCancellation(signal); }
+  return binary;
 }
 
-async function probe(path: string, binary: string): Promise<Clip> {
+function testHardwareEncoder(binary: string, encoder: MergeEncoder, signal?: AbortSignal) {
+  // Encoder enumeration alone does not establish driver or hardware availability.
+  return run(binary, ['-hide_banner', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30',
+    '-frames:v', '4', ...encoder.args, '-f', 'null', '-'], { signal, timeoutMs: 8000, stage: '检测显卡编码' });
+}
+
+export async function selectMergeEncoder(binary: string, tenBit: boolean, signal?: AbortSignal): Promise<MergeEncoder> {
+  checkCancellation(signal);
+  // Keep high bit-depth inputs on the existing software path rather than silently reducing them.
+  if (tenBit) return softwareEncoder;
+  const cached = encoderCache.get(binary);
+  if (cached) return cached;
+  const candidates: MergeEncoder[] = [
+    { name: 'h264_nvenc', label: 'NVIDIA 显卡编码', args: ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', '19', '-b:v', '0'] },
+    { name: 'h264_qsv', label: 'Intel 显卡编码', args: ['-c:v', 'h264_qsv', '-preset', 'fast', '-global_quality', '19'] },
+    { name: 'h264_amf', label: 'AMD 显卡编码', args: ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', '19', '-qp_p', '20'] },
+  ];
+  for (const encoder of candidates) {
+    try {
+      await testHardwareEncoder(binary, encoder, signal);
+      encoderCache.set(binary, encoder);
+      return encoder;
+    } catch { checkCancellation(signal); }
+  }
+  encoderCache.set(binary, softwareEncoder);
+  return softwareEncoder;
+}
+
+async function selectHevcHardwareEncoder(binary: string, tenBit: boolean, quality: number, signal?: AbortSignal): Promise<HevcHardwareProbe> {
+  checkCancellation(signal);
+  const key = JSON.stringify([binary, tenBit, quality]);
+  const cached = hevcEncoderCache.get(key);
+  if (cached) return { encoder: cached };
+  const pixelFormat = tenBit ? 'p010le' : 'nv12';
+  const level = String(quality);
+  const candidates: MergeEncoder[] = [
+    { name: 'hevc_nvenc', label: 'NVIDIA NVENC · HEVC', args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat,
+      '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', level, '-b:v', '0', '-spatial-aq', '1'] },
+    { name: 'hevc_qsv', label: 'Intel Quick Sync · HEVC', args: ['-c:v', 'hevc_qsv', '-pix_fmt', pixelFormat,
+      '-preset', 'medium', '-global_quality', level] },
+    { name: 'hevc_amf', label: 'AMD AMF · HEVC', args: ['-c:v', 'hevc_amf', '-pix_fmt', pixelFormat,
+      '-quality', 'quality', '-rc', 'cqp', '-qp_i', level, '-qp_p', level] },
+  ];
+  let failure = '没有可用的 HEVC 显卡编码器';
+  for (const encoder of candidates) {
+    try {
+      await testHardwareEncoder(binary, encoder, signal);
+      hevcEncoderCache.set(key, encoder);
+      return { encoder };
+    } catch (error) {
+      checkCancellation(signal);
+      if (encoder.name !== 'hevc_nvenc' || !(error instanceof Error)) continue;
+      const message = error.message;
+      const driverVersion = message.match(/minimum required NVIDIA driver for nvenc is ([\d.]+)/i)?.[1];
+      const detail = message.match(/\[hevc_nvenc @ [^\]]+\][ \t]*([^\r\n]+)/i)?.[1]?.trim();
+      if (driverVersion) failure = `NVENC 需要 NVIDIA 驱动 ${driverVersion} 或更新版本`;
+      else if (message.startsWith('无法启动 ')) failure = '无法启动 FFmpeg';
+      else if (message === '检测显卡编码超时') failure = message;
+      else if (detail) failure = `NVENC 初始化失败（${detail.slice(0, 160)}）`;
+    }
+  }
+  // Hardware may be temporarily busy or unavailable. Probe again for the next job.
+  return { failure };
+}
+
+async function probe(path: string, binary: string, signal?: AbortSignal): Promise<Clip> {
   try {
-    const info: Probe = JSON.parse(await run(binary, ['-v', 'error', '-show_streams', '-show_format', '-show_data_hash', 'sha256', '-of', 'json', path], undefined, 30000));
+    const info: Probe = JSON.parse(await run(binary, ['-v', 'error', '-protocol_whitelist', 'file', '-show_streams', '-show_format', '-show_data_hash', 'sha256', '-of', 'json', path],
+      { signal, timeoutMs: 30000, stage: '读取视频信息' }));
     const video = info.streams?.find((stream) => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
     if (!video || !(video.width! > 0) || !(video.height! > 0)) throw new Error('没有可用的视频轨道');
     const videoDuration = Number(video.duration);
@@ -131,7 +229,7 @@ async function probe(path: string, binary: string): Promise<Clip> {
     if (!Number.isFinite(duration) || duration <= 0) throw new Error('无法确定视频时长');
     const audio = info.streams.find((stream) => stream.codec_type === 'audio');
     return { path, duration, hasAudio: !!audio, video, audio, streams: info.streams };
-  } catch (error) { throw new Error(`${path}：${error instanceof Error ? error.message : String(error)}`); }
+  } catch (error) { checkCancellation(signal); throw new Error(`${path}：${error instanceof Error ? error.message : String(error)}`); }
 }
 
 function frameRate(value?: string): number {
@@ -160,8 +258,7 @@ export function chooseMergeSpec(clips: Clip[]) {
 }
 
 // A strict whitelist makes stream copying an optimization, never a compatibility assumption.
-export function canCopyClips(clips: Clip[]): boolean {
-  const signature = (clip: Clip) => {
+export function mergeCopySignature(clip: Clip): string | null {
     const video = clip.video;
     if (!['h264', 'hevc', 'av1'].includes(video.codec_name ?? '') || !video.extradata_hash
       || !video.time_base || !video.pix_fmt || !frameRate(video.avg_frame_rate)
@@ -185,9 +282,35 @@ export function canCopyClips(clips: Clip[]): boolean {
       stream.side_data_list?.filter((item) => item.rotation != null).map((item) => item.rotation) ?? [],
       stream.tags?.rotate ?? null,
     ]));
-  };
-  const first = clips.length > 1 ? signature(clips[0]) : null;
-  return first !== null && clips.every((clip) => signature(clip) === first);
+}
+
+export function canCopyClips(clips: Clip[]): boolean {
+  const first = clips.length > 1 ? mergeCopySignature(clips[0]) : null;
+  return first !== null && clips.every((clip) => mergeCopySignature(clip) === first);
+}
+
+export function mergeSourceInfo(clip: Clip): MergeSourceInfo {
+  const [width, height] = displaySize(clip.video);
+  const rate = frameRate(clip.video.avg_frame_rate) ? clip.video.avg_frame_rate! : clip.video.r_frame_rate || '30';
+  return { path: clip.path, duration: clip.duration, width, height, fps: frameRate(rate) || 30,
+    rate: frameRate(rate) ? rate : '30', codec: clip.video.codec_name ?? 'unknown',
+    audioCodec: clip.audio?.codec_name ?? (clip.hasAudio ? 'unknown' : null), audioChannels: clip.audio?.channels ?? 0,
+    hdr: ['smpte2084', 'arib-std-b67'].includes(clip.video.color_transfer ?? ''), copyKey: mergeCopySignature(clip) };
+}
+
+export async function inspectMergeSources(paths: string[], ffprobe: string, signal?: AbortSignal): Promise<MergeInspection> {
+  const result: MergeInspection = { sources: [], failures: [] };
+  for (const path of paths) {
+    checkCancellation(signal);
+    try {
+      if (!isAbsolute(path) || !(await stat(path)).isFile()) throw new Error('源视频不存在或无法读取');
+      result.sources.push(mergeSourceInfo(await probe(path, ffprobe, signal)));
+    } catch (error) {
+      checkCancellation(signal);
+      result.failures.push({ path, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return result;
 }
 
 export function concatManifest(clips: Clip[]): string {
@@ -200,7 +323,7 @@ export function assertMergeVolume(paths: string[]): void {
   if (volumes.some((volume) => !volume || volume !== volumes[0])) throw new Error('不支持跨盘符合并，请选择同一盘符的视频');
 }
 
-export async function validateMergePaths(videoPaths: unknown): Promise<string[]> {
+export async function validateMergePaths(videoPaths: unknown, signal?: AbortSignal): Promise<string[]> {
   if (!Array.isArray(videoPaths) || videoPaths.some((path) => typeof path !== 'string' || !path.trim())) throw new Error('视频路径无效');
   const paths: string[] = [];
   const seen = new Set<string>();
@@ -211,6 +334,7 @@ export async function validateMergePaths(videoPaths: unknown): Promise<string[]>
   }
   if (paths.length < 2) throw new Error('至少选择两个不同的视频');
   for (const path of paths) {
+    checkCancellation(signal);
     try {
       if (!(await stat(path)).isFile()) throw new Error('不是普通文件');
       await access(path, constants.R_OK);
@@ -220,9 +344,12 @@ export async function validateMergePaths(videoPaths: unknown): Promise<string[]>
 }
 
 export async function mergeVideoFiles(videoPaths: string[], outputPath: string, options: MergeOptions): Promise<string> {
-  assertMergeVolume(videoPaths);
-  const paths = await validateMergePaths(videoPaths);
-  const output = resolve(outputPath);
+  const requested = options.outputSettings ? validateMergeOutput(options.outputSettings) : undefined;
+  const compression = requested?.compression ?? 'off';
+  const { signal } = options;
+  const paths = await validateMergePaths(videoPaths, signal);
+  assertMergeVolume(paths);
+  let output = resolve(outputPath);
   const outputKey = process.platform === 'win32' ? output.toLowerCase() : output;
   const protectedPaths = [...new Set([...paths, ...(options.protectedPaths ?? []).map((path) => resolve(path))])];
   for (const path of protectedPaths) {
@@ -238,50 +365,91 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
   }
   options.onProgress?.(0, { phase: 'checking' });
   const clips: Clip[] = [];
-  for (const path of paths) clips.push(await probe(path, options.ffprobe));
+  const snapshots = new Map<string, Stats>();
+  for (const [index, path] of paths.entries()) {
+    checkCancellation(signal);
+    options.onProgress?.(0, { phase: 'checking', checkedClips: index, totalClips: paths.length, currentClip: path, outputPath: output });
+    snapshots.set(path, await stat(path));
+    clips.push(await probe(path, options.ffprobe, signal));
+  }
   const duration = clips.reduce((sum, clip) => sum + clip.duration, 0);
-  const spec = chooseMergeSpec(clips);
+  const sources = clips.map(mergeSourceInfo);
+  const plan = requested ? planMergeOutput(sources, requested) : undefined;
+  // Old callers keep their existing choice; new workbench exports always send explicit settings.
+  const spec = plan?.target ?? chooseMergeSpec(clips);
+  const hasHdr = sources.some(source => source.hdr);
+  if (hasHdr && !requested?.toneMapHdr) throw new Error('素材包含 HDR，请先确认转换为 SDR 后再合并');
   const temporary = join(dirname(output), `.medianest-merge-${randomUUID()}.mp4`);
   const manifest = `${temporary}.ffconcat`;
+  const filterScript = `${temporary}.filter`;
   let lastProgress = 0;
+  let attempt = 0;
   let method: 'copy' | 'encode' = 'encode';
   let note: string | undefined;
   let encoderLabel: string | undefined;
+  let encoderDetails: string[] | undefined;
+  let verifiedSpec: Pick<MergeProgressInfo, 'width' | 'height' | 'fps' | 'duration'> | undefined;
   const report = (value: number, phase: MergeProgressInfo['phase']) => {
     lastProgress = Math.max(lastProgress, value);
-    options.onProgress?.(lastProgress, { phase, method, width: spec.width, height: spec.height, fps: spec.fps, duration, note, encoder: encoderLabel });
+    options.onProgress?.(lastProgress, { phase, method, ...(verifiedSpec ?? { width: spec.width, height: spec.height, fps: spec.fps, duration }),
+      note, encoder: encoderLabel, encoderDetails, outputPath: output, attempt });
   };
-  const verify = async (expectAudio: boolean, decodeOutput = true) => {
-    const result = await probe(temporary, options.ffprobe);
+  const restart = (message: string) => {
+    attempt++;
+    lastProgress = 0;
+    note = [note, message].filter(Boolean).join(' ');
+  };
+  const processPolicy = (stage: string, phase: 'copying' | 'encoding'): RunPolicy => ({
+    signal, timeoutMs: options.idleTimeoutMs ?? 180_000, stage,
+    onProgressData: createProgressParser(duration, ratio => report(ratio * 0.95, phase)),
+  });
+  const verify = async (expectAudio: boolean) => {
+    const result = await probe(temporary, options.ffprobe, signal);
     if (!(await stat(temporary)).size || result.hasAudio !== expectAudio
+      || (compression !== 'off' && result.video.codec_name !== 'hevc')
+      || (method === 'encode' && (result.video.width !== spec.width || result.video.height !== spec.height))
+      || (method === 'encode' && frameRate(result.video.avg_frame_rate) > 0 && Math.abs(frameRate(result.video.avg_frame_rate) - spec.fps) > .01)
+      || (hasHdr && result.video.color_transfer !== 'bt709')
       || Math.abs(result.duration - duration) > Math.max(0.25, Math.min(2, duration * 0.001))) {
       throw new Error('合并结果校验失败，原视频和已有输出文件已保留');
     }
-    // Stream-copy output is already made from validated input streams. Decode only a short
-    // sample here; reading the entire merged file a second time defeats the speed advantage.
-    {
-      await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
-        '-i', temporary, '-map', '0:V:0', '-map', '0:a:0?', ...(decodeOutput ? [] : ['-t', '2']), '-f', 'null', '-']);
+    // Sample the beginning, end, and a bounded number of joins without decoding the entire result.
+    const offsets = new Set<number>([0, Math.max(0, result.duration - 1.2)]);
+    let position = 0;
+    const boundaries = clips.slice(0, -1).map(clip => (position += clip.duration));
+    const samples = Math.min(method === 'copy' ? 5 : 2, boundaries.length);
+    for (let index = 0; index < samples; index++) {
+      const boundary = boundaries[Math.min(boundaries.length - 1, Math.floor((index + .5) * boundaries.length / samples))];
+      offsets.add(Math.max(0, Math.min(result.duration - 0.6, boundary - 0.4)));
     }
+    for (const offset of [...offsets].sort((a, b) => a - b)) {
+      await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-xerror', '-err_detect', 'explode',
+        '-abort_on', 'empty_output', '-ss', offset.toFixed(3), '-i', temporary, '-map', '0:V:0', '-map', '0:a:0?', '-t', '1.25', '-f', 'null', '-'],
+        { signal, timeoutMs: 45_000, stage: '校验成品 ' + offset.toFixed(1) + ' 秒处' });
+    }
+    const [width, height] = displaySize(result.video);
+    verifiedSpec = { width, height, fps: frameRate(result.video.avg_frame_rate) || frameRate(result.video.r_frame_rate) || spec.fps, duration: result.duration };
   };
   const cleanup = async (path: string) => {
     await unlink(path).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') console.warn('[merge] 临时文件清理失败', path, error.message); });
   };
   try {
     let copied = false;
-    if (canCopyClips(clips)) {
+    if ((plan ? plan.copy : canCopyClips(clips)) && !hasHdr) {
       method = 'copy';
       report(0.01, 'copying');
       try {
         await writeFile(manifest, concatManifest(clips), { encoding: 'utf8', flag: 'wx' });
-        await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats',
-          '-f', 'concat', '-safe', '0', '-i', manifest, '-map', '0:V:0', '-map', '0:a:0?', '-c', 'copy',
-          temporary], createProgressParser(duration, (value) => report(value * 0.95, 'copying')));
+        await run(options.ffmpeg, ['-hide_banner', '-nostdin', '-y', '-xerror', '-progress', 'pipe:1', '-nostats',
+          '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file', '-i', manifest, '-map', '0:V:0', '-map', '0:a:0?', '-c', 'copy',
+          temporary], processPolicy('直接拼接', 'copying'));
         report(0.96, 'verifying');
-        await verify(clips[0].hasAudio, false);
+        await verify(clips[0].hasAudio);
         copied = true;
       } catch (error) {
-        note = '直接拼接未通过，已自动改为重新编码。';
+        checkCancellation(signal);
+        if (isDiskFull(error)) throw error;
+        restart('直接拼接未通过，已自动改为重新编码。');
         console.warn('[merge] copy fallback', error);
         await cleanup(temporary);
       }
@@ -289,48 +457,158 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
     if (!copied) {
       method = 'encode';
       report(0.01, 'encoding');
-      const pixelFormat = clips.some((clip) => /(?:10|12|16)(?:le|be)?$/.test(clip.video.pix_fmt ?? '')) ? 'yuv420p10le' : 'yuv420p';
-      let encoder = await selectMergeEncoder(options.ffmpeg, pixelFormat !== 'yuv420p');
-      encoderLabel = encoder.label;
-      report(lastProgress, 'encoding');
-      const videoInputs = clips.map((clip, index) => `[${index}:V:0]scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)':h=ih,setsar=1,scale=${spec.width}:${spec.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${spec.width}:${spec.height}:(ow-iw)/2:(oh-ih)/2,fps=${spec.rate},format=${pixelFormat},trim=duration=${clip.duration},setpts=PTS-STARTPTS[v${index}]`);
-      const audioInputs = clips.map((clip, index) => clip.hasAudio
-        ? `[${index}:a:0]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${clip.duration},asetpts=PTS-STARTPTS[a${index}]`
-        : `anullsrc=r=48000:cl=stereo,atrim=duration=${clip.duration},asetpts=PTS-STARTPTS[a${index}]`);
-      const inputs = clips.map((_, index) => `[v${index}][a${index}]`).join('');
-      const filters = [...videoInputs, ...audioInputs, `${inputs}concat=n=${clips.length}:v=1:a=1[outv][outa]`].join(';');
-      const encode = (selected: MergeEncoder) => run(options.ffmpeg, [
-        '-hide_banner', '-nostdin', '-y', '-progress', 'pipe:1', '-nostats',
-        ...paths.flatMap((path) => ['-i', path]), '-filter_complex', filters,
-        '-map', '[outv]', '-map', '[outa]', ...selected.args,
-        '-c:a', 'aac', '-b:a', '192k', '-fps_mode', 'cfr', '-avoid_negative_ts', 'make_zero',
-        '-movflags', '+faststart', temporary,
-      ], createProgressParser(duration, (ratio) => report(ratio * 0.95, 'encoding')));
-      try {
-        await encode(encoder);
-      } catch (error) {
-        if (encoder.name === 'libx264') throw error;
-        console.warn('[merge] hardware encoding failed, retrying CPU', encoder.name, error);
-        encoderCache.set(options.ffmpeg, Promise.resolve(softwareEncoder));
-        await cleanup(temporary);
-        encoder = softwareEncoder;
-        encoderLabel = encoder.label;
-        note = [note, '显卡编码不可用，已自动改为 CPU 编码。'].filter(Boolean).join(' ');
-        report(lastProgress, 'encoding');
-        await encode(encoder);
+      const preserveHighBitDepth = (!requested || (compression !== 'off' && !hasHdr))
+        && clips.some(clip => /(?:10|12|16)(?:le|be)?$/.test(clip.video.pix_fmt ?? ''));
+      const pixelFormat = preserveHighBitDepth ? 'yuv420p10le' : 'yuv420p';
+      const compressionQuality = compression === 'off' ? undefined : mergeCompressionCrf[compression];
+      const fallbackEncoder: MergeEncoder = compressionQuality === undefined ? softwareEncoder : {
+        name: 'libx265', label: 'HEVC 高画质压缩（CPU）',
+        args: ['-c:v', 'libx265', '-preset', 'slow', '-crf', String(compressionQuality)],
+      };
+      let encoder = fallbackEncoder;
+      let encodeBinary = options.ffmpeg;
+      const hardwareCandidates = [...new Set([...(options.hevcFfmpegCandidates ?? []), options.ffmpeg])];
+      const failures: string[] = [];
+      let candidateIndex = 0;
+      let ffmpegDescription: string | undefined;
+      const tryHevcHardware = async (quality: number) => {
+        encoder = fallbackEncoder;
+        encodeBinary = options.ffmpeg;
+        while (candidateIndex < hardwareCandidates.length) {
+          const binary = hardwareCandidates[candidateIndex++];
+          const hardware = await selectHevcHardwareEncoder(binary, preserveHighBitDepth, quality, signal);
+          const description = await describeMergeFfmpeg(binary, signal);
+          if ('encoder' in hardware) {
+            encoder = hardware.encoder;
+            encodeBinary = binary;
+            ffmpegDescription = description;
+            return;
+          }
+          failures.push(`${description}：${hardware.failure}`);
+        }
+        ffmpegDescription = undefined;
+      };
+      if (compressionQuality === undefined) {
+        encoder = await selectMergeEncoder(options.ffmpeg, preserveHighBitDepth, signal);
+      } else if (requested?.compressionEncoder === 'auto') {
+        await tryHevcHardware(compressionQuality);
+        if (encoder === fallbackEncoder) note = [note, '显卡编码初始化失败，已改用 CPU 编码。'].filter(Boolean).join(' ');
       }
-      report(0.96, 'verifying');
-      await verify(true);
+      const expectAudio = clips.some(clip => clip.hasAudio);
+      const videoInputs = clips.map((clip, index) => {
+        const toneMap = sources[index].hdr
+          ? 'zscale=transfer=linear:npl=100,format=gbrpf32le,tonemap=tonemap=hable:desat=0,zscale=primaries=bt709:transfer=bt709:matrix=bt709:range=limited,'
+          : '';
+        const fit = requested?.fit === 'cover'
+          ? `scale=${spec.width}:${spec.height}:force_original_aspect_ratio=increase:force_divisible_by=2,crop=${spec.width}:${spec.height},setsar=1`
+          : `scale=${spec.width}:${spec.height}:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,pad=${spec.width}:${spec.height}:(ow-iw)/2:(oh-ih)/2`;
+        return `[${index}:V:0]setpts=PTS-STARTPTS,${toneMap}scale=w='max(2,trunc(iw*if(gt(sar,0),sar,1)/2)*2)':h=ih,setsar=1,${fit},fps=${spec.rate},format=${pixelFormat},trim=duration=${clip.duration},setpts=PTS-STARTPTS[v${index}]`;
+      });
+      const audioInputs = expectAudio ? clips.map((clip, index) => clip.hasAudio
+        ? `[${index}:a:0]aresample=async=1:first_pts=0,aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${clip.duration},asetpts=PTS-STARTPTS[a${index}]`
+        : `anullsrc=r=48000:cl=stereo,atrim=duration=${clip.duration},asetpts=PTS-STARTPTS[a${index}]`) : [];
+      const inputs = clips.map((_, index) => `[v${index}]${expectAudio ? '[a' + index + ']' : ''}`).join('');
+      const filters = [...videoInputs, ...audioInputs, `${inputs}concat=n=${clips.length}:v=1:a=${Number(expectAudio)}[outv]${expectAudio ? '[outa]' : ''}`].join(';');
+      const useFilterFile = filters.length > 8000;
+      const graphValue = useFilterFile ? filterScript : filters;
+      if (useFilterFile) await writeFile(filterScript, filters, { encoding: 'utf8', flag: 'wx' });
+      const encode = async (binary: string, selected: MergeEncoder) => {
+        const graphOption = useFilterFile ? '-/filter_complex' : '-filter_complex';
+        const args = [
+          '-hide_banner', '-nostdin', '-y', '-v', 'warning', '-progress', 'pipe:1', '-nostats',
+          // User clips sometimes contain isolated truncated H.264 NAL units. A
+          // strict global -xerror/-err_detect explode aborts the entire group,
+          // even when FFmpeg can discard that packet and decode the rest. Keep
+          // this tolerance scoped to source inputs; output verification below
+          // remains strict so a broken result is never published.
+          ...paths.flatMap((path) => ['-fflags', '+discardcorrupt', '-err_detect', 'ignore_err', '-protocol_whitelist', 'file', '-i', path]),
+          graphOption, graphValue,
+          '-map', '[outv]', ...(expectAudio ? ['-map', '[outa]', '-c:a', 'aac', '-b:a', '192k'] : []), ...selected.args,
+          ...(compression !== 'off' ? ['-tag:v', 'hvc1'] : []),
+          ...(requested ? ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'] : []),
+          ...(requested && selected.name === 'libx264' ? ['-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709'] : []),
+          '-fps_mode', 'cfr', '-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', temporary,
+        ];
+        if (process.platform === 'win32' && args.reduce((length, arg) => length + arg.length + 3, binary.length) > 32_000)
+          throw new Error('素材过多或文件路径过长，请将片段分批合并');
+        const stage = compression === 'off' ? '重新编码' : 'HEVC 压缩';
+        try {
+          await run(binary, args, processPolicy(stage, 'encoding'));
+        } catch (error) {
+          checkCancellation(signal);
+          // Older FFmpeg versions use the dedicated filter script option.
+          if (graphOption !== '-/filter_complex' || !(error instanceof Error)
+            || !/Unrecognized option ['"]\/?filter_complex['"]/i.test(error.message)) throw error;
+          const optionIndex = args.indexOf(graphOption);
+          const legacyArgs = [...args];
+          legacyArgs[optionIndex] = '-filter_complex_script';
+          await run(binary, legacyArgs, processPolicy(stage, 'encoding'));
+        }
+        report(0.96, 'verifying');
+        await verify(expectAudio);
+      };
+      let h264HardwareFailed = false;
+      for (;;) {
+        encoderLabel = encoder.label;
+        if (compressionQuality !== undefined) {
+          ffmpegDescription ??= await describeMergeFfmpeg(encodeBinary, signal);
+          encoderDetails = [...failures, `${ffmpegDescription}：${encoder.name}`];
+        }
+        report(lastProgress, 'encoding');
+        try {
+          await encode(encodeBinary, encoder);
+          break;
+        } catch (error) {
+          checkCancellation(signal);
+          if (isDiskFull(error) || encoder === fallbackEncoder) throw error;
+          console.warn('[merge] hardware encoding failed', encoder.name, error);
+          await cleanup(temporary);
+          if (compressionQuality === undefined) {
+            h264HardwareFailed = true;
+            encoder = fallbackEncoder;
+          } else {
+            hevcEncoderCache.delete(JSON.stringify([encodeBinary, preserveHighBitDepth, compressionQuality]));
+            const stage = lastProgress >= 0.96 ? '成品校验失败' : '编码失败';
+            const detail = error instanceof Error ? error.message : String(error);
+            failures.push(`${ffmpegDescription ?? encodeBinary}：${encoder.name} ${stage}。${detail}`);
+            await tryHevcHardware(compressionQuality);
+          }
+          restart(encoder === fallbackEncoder ? '显卡编码未通过，已自动改为 CPU 编码。' : '已改用另一个 FFmpeg 重试显卡编码。');
+        }
+      }
+      if (h264HardwareFailed) encoderCache.set(options.ffmpeg, softwareEncoder);
     }
-    report(0.99, 'verifying');
+    for (const [path, before] of snapshots) {
+      checkCancellation(signal);
+      const after = await stat(path).catch(() => null);
+      if (!after || before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino || before.dev !== after.dev)
+        throw new Error(`合并期间源视频发生变化，请确认文件下载或移动完成后重试：${path}`);
+    }
+    checkCancellation(signal);
+    report(0.99, 'publishing');
     // Publish only after verification: failed encoding must not truncate an existing output.
     if (options.noOverwrite) {
-      await publishMergeOutput(temporary, output);
+      for (let collisions = 0; ; collisions++) {
+        checkCancellation(signal);
+        try { await publishMergeOutput(temporary, output); break; }
+        catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || !options.nextOutput || collisions >= 8) throw error;
+          output = resolve(await options.nextOutput());
+          if (dirname(output) !== dirname(temporary) || protectedPaths.some(path =>
+            process.platform === 'win32' ? path.toLowerCase() === output.toLowerCase() : path === output))
+            throw new Error('备用输出文件路径无效');
+          report(0.99, 'publishing');
+        }
+      }
     } else await rename(temporary, output);
     report(1, 'complete');
     return output;
+  } catch (error) {
+    if (isDiskFull(error)) throw Object.assign(new Error(diskFullMessage), { cause: error });
+    throw error;
   } finally {
     await cleanup(temporary);
     await cleanup(manifest);
+    await cleanup(filterScript);
   }
 }

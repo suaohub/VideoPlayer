@@ -1,14 +1,18 @@
-import { app, BrowserWindow, ipcMain, dialog, protocol, shell, globalShortcut, nativeTheme } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, protocol, shell, nativeTheme } from 'electron';
 import { WINDOW_MIN_WIDTH } from '../src/layout';
 import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync, mkdirSync, renameSync, copyFileSync, rmSync, rmdirSync, statSync } from 'fs';
-import { readFile as readFileAsync, rm as rmAsync, unlink as unlinkAsync } from 'fs/promises';
+import { readFile as readFileAsync, rm as rmAsync, stat as statAsync, unlink as unlinkAsync } from 'fs/promises';
 import { isAbsolute, join, parse, relative, resolve, sep } from 'path';
 import { initDatabase, getDb } from './db';
 import {
-  initMpv, playVideo, stopMpv, togglePause, seek, seekRelative, setVolume, setSpeed,
-  syncMpvWindowBounds, hideMpvWindow, writeWallpaperJpeg, rotateVideo, toggleVideoMirror,
+  initMpv, playVideo, stopMpv, togglePause, seek, seekRelative, setVolume, setSpeed, setMute, applyPlayerShortcuts,
+  syncMpvWindowBounds, hideMpvWindow, writeWallpaperJpeg,
 } from './mpv';
-import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, refreshImportedFolders, refreshImportedSubfolders } from './scanner';
+import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, migrateComicLibrary, refreshImportedFolders, refreshImportedSubfolders } from './scanner';
+import { comicWorkPath, listComicBook } from './comics';
+import { getMusicArtwork } from './musicArtwork';
+import { cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, saveAudioCaption } from './audioTranscription';
+import type { AudioTranscriptionModel } from '../src/types';
 import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
@@ -19,10 +23,17 @@ import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolder
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
 import { createReadStream } from 'fs';
 import { Readable } from 'stream';
-import { mergeVideoFiles, validateMergePaths, chooseMergeOutput } from './merge';
+import { mergeVideoFiles, validateMergePaths, chooseMergeOutput, inspectMergeSources } from './merge';
+import type { MergeOutputSettings } from '../src/mergeOutput';
+import { clearPlaybackHistory, getFileAnalysis, markMergedSourcesForDeletion } from './queries';
+import { measureFileStorage } from './fileStorage';
+import { deleteDirectoryVerified } from './deleteDirectory';
+import { appendFileSync } from 'node:fs';
+import { getPlayerShortcuts, checkPlayerShortcuts, SHORTCUT_SETTING } from './shortcuts';
 
 // Keep the historical data directory so the MediaNest rename preserves existing libraries.
-app.setPath('userData', join(app.getPath('appData'), 'videoplayer'));
+const defaultUserData = join(app.getPath('appData'), 'videoplayer');
+app.setPath('userData', defaultUserData);
 
 // Development preview can run in restricted environments where the default
 // per-user Electron data directory is not writable.
@@ -40,6 +51,10 @@ const IMAGE_MIME: Record<string, string> = {
 // 注册 media:// 为特权 scheme：支持 fetch/流式/Range，供「刷视频」应用内 <video> 播放并可 seek。
 // 必须在 app ready 之前、模块顶层调用。
 protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'comic',
+    privileges: { secure: true, stream: true, supportFetchAPI: true, corsEnabled: true },
+  },
   {
     scheme: 'media',
     privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true },
@@ -60,6 +75,9 @@ function sendOperationProgress(kind: 'delete' | 'organize', current: number, tot
 
 function createWindow() {
   const bootTheme = getSetting('theme') === 'day' ? 'day' : 'night';
+  const savedPalette = getSetting('themePalette');
+  const bootPalette = ['sunset', 'forest', 'lunar'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
+  const bootQuery = new URLSearchParams({ theme: bootTheme, palette: bootPalette });
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 720,
@@ -79,10 +97,10 @@ function createWindow() {
   mainWindow.center();
 
   if (process.env.NODE_ENV === 'development') {
-    mainWindow.loadURL(`http://127.0.0.1:5173/?theme=${bootTheme}`);
+    mainWindow.loadURL(`http://127.0.0.1:5173/?${bootQuery}`);
     if (process.env.MEDIANEST_DEVTOOLS === '1') mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { query: { theme: bootTheme } });
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { query: { theme: bootTheme, palette: bootPalette } });
   }
 
   mainWindow.on('closed', () => {
@@ -107,9 +125,7 @@ function createWindow() {
   mainWindow.on('minimize', hideMpvWindow);
 }
 
-app.whenReady().then(() => {
-  console.log('[shortcut] rotate registered:', globalShortcut.register('CommandOrControl+Alt+R', () => rotateVideo()));
-  console.log('[shortcut] mirror registered:', globalShortcut.register('CommandOrControl+Alt+M', () => toggleVideoMirror()));
+app.whenReady().then(async () => {
   protocol.handle('thumb', async (request) => {
     const filePath = thumbnailFilePathFromUrl(request.url);
     if (!filePath) {
@@ -126,14 +142,22 @@ app.whenReady().then(() => {
   });
 
   // 漫画页图片：comic:///<encodeURIComponent(路径)> → 读取本地图片（仅限图片扩展名）
-  protocol.handle('comic', (request) => {
+  protocol.handle('comic', async (request) => {
     const filePath = comicFilePathFromUrl(request.url);
-    if (!filePath || !existsSync(filePath)) {
+    if (!filePath) return new Response(null, { status: 404 });
+    let fileSize: number;
+    try {
+      fileSize = (await statAsync(filePath)).size;
+    } catch {
       return new Response(null, { status: 404 });
     }
     const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
-    return new Response(new Uint8Array(readFileSync(filePath)), {
-      headers: { 'Content-Type': IMAGE_MIME[ext] ?? 'application/octet-stream' },
+    const stream = createReadStream(filePath);
+    return new Response(Readable.toWeb(stream) as ReadableStream, {
+      headers: {
+        'Content-Type': IMAGE_MIME[ext] ?? 'application/octet-stream',
+        'Content-Length': String(fileSize),
+      },
     });
   });
 
@@ -191,6 +215,7 @@ app.whenReady().then(() => {
     });
   });
   initDatabase(); // Windows-only：启动时直接初始化 SQLite 数据库。
+  await migrateComicLibrary();
   nativeTheme.themeSource = getSetting('theme') === 'day' ? 'light' : 'dark';
 
   // 注册缩略图队列事件 → 转发给渲染进程（生成一张就地替换一张卡 + 进度）
@@ -222,6 +247,22 @@ app.on('before-quit', (event) => {
 });
 
 // ---------- mpv IPC handlers（薄转发，实现见 ./mpv.ts） ----------
+ipcMain.handle('get-player-shortcuts', () => checkPlayerShortcuts(getPlayerShortcuts()));
+ipcMain.handle('check-player-shortcuts', (_event, bindings: unknown) => checkPlayerShortcuts(bindings));
+ipcMain.handle('save-player-shortcuts', (_event, bindings: unknown) => {
+  const checked = checkPlayerShortcuts(bindings);
+  if (checked.issues.length) return { ...checked, success: false, appliedToPlayer: false };
+  const previous = getPlayerShortcuts();
+  // Write the config before committing the preference so a filesystem error
+  // leaves the previous setting intact. Runtime sections update in IPC order.
+  try {
+    const appliedToPlayer = applyPlayerShortcuts(checked.bindings, previous);
+    setSetting(SHORTCUT_SETTING, JSON.stringify(checked.bindings));
+    return { ...checked, success: true, appliedToPlayer };
+  } catch (error) {
+    return { ...checked, success: false, appliedToPlayer: false, error: String(error) };
+  }
+});
 
 // ---------- mpv 播放控制 IPC handlers（实现见 ./mpv.ts） ----------
 
@@ -277,6 +318,11 @@ ipcMain.handle('set-speed', async (event, speed: number) => {
   return { success: true };
 });
 
+ipcMain.handle('set-mute', async (_event, muted: boolean) => {
+  setMute(muted);
+  return { success: true };
+});
+
 // ---------- 播放历史与断点 ----------
 // 渲染进程通常传 videoId；mpv 内部则按文件路径写入，因此这里同时兼容两种标识。
 ipcMain.handle('get-playback-progress', async (event, videoIdOrPath: number | string) => {
@@ -322,6 +368,11 @@ ipcMain.handle('clear-playback-progress', async (event, videoIdOrPath: number | 
     console.error('[clear-playback-progress] failed:', error);
     return { success: false, error: String(error) };
   }
+});
+
+ipcMain.handle('clear-playback-history', async () => {
+  try { return { success: true, ...clearPlaybackHistory() }; }
+  catch (error) { return { success: false, error: String(error) }; }
 });
 
 ipcMain.handle('get-recent-playback', async (event, limit?: number) => {
@@ -464,6 +515,29 @@ ipcMain.handle('read-text-file', async (event, filePath: string) => {
 });
 
 // 列出一部漫画（文件夹）里的所有页图片，返回自然排序后的 comic:// URL 数组
+ipcMain.handle('get-comic-book', async (_event, directory: string) => {
+  try {
+    const source = getDb().prepare(`SELECT COALESCE(root.path, f.path) importRoot FROM videos v
+      JOIN folders f ON v.folder_id = f.id LEFT JOIN folders root ON root.id = f.import_root_id WHERE v.path = ?`).get(directory) as { importRoot: string } | undefined;
+    const workPath = source ? comicWorkPath(directory, source.importRoot) : directory;
+    const book = await listComicBook(workPath, false);
+    if (workPath !== directory) book.initialChapterPath = directory;
+    return book.chapters.length ? { success: true, book } : { success: false, error: '作品文件夹中没有可阅读的图片' };
+  } catch (error) {
+    return { success: false, error: `无法读取作品目录，${String(error)}` };
+  }
+});
+
+ipcMain.handle('get-music-artwork', (_event, filePath: string) => getMusicArtwork(filePath));
+ipcMain.handle('get-audio-captions', (_event, filePath: string) => getAudioCaptions(app.getPath('userData'), filePath));
+ipcMain.handle('save-audio-caption', (_event, filePath: string, format: 'lrc' | 'srt', content: string, model?: AudioTranscriptionModel | null) =>
+  saveAudioCaption(app.getPath('userData'), filePath, format, content, model));
+ipcMain.handle('generate-audio-captions', (event, filePath: string, language: 'zh' | 'auto' | 'en', overwriteSidecar = false, model: AudioTranscriptionModel = 'base') =>
+  generateAudioCaptions(app.getPath('userData'), filePath, language, progress => {
+    if (!event.sender.isDestroyed()) event.sender.send('audio-transcription-progress', { ...progress, filePath });
+  }, overwriteSidecar, model));
+ipcMain.handle('cancel-audio-transcription', () => cancelAudioTranscription());
+
 ipcMain.handle('list-comic-pages', async (event, comicDir: string) => {
   try {
     if (!comicDir || !existsSync(comicDir)) {
@@ -500,6 +574,23 @@ ipcMain.handle('select-organize-output-folder', async () => {
   };
 });
 
+ipcMain.handle('select-merge-output-folder', async (_event, defaultPath?: string) => {
+  if (!mainWindow) return null;
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openDirectory'], title: '选择合并视频的保存目录', defaultPath,
+  });
+  return result.canceled ? null : result.filePaths[0] ?? null;
+});
+
+ipcMain.handle('mark-merged-sources-for-deletion', async (_event, sources: { id: number; path: string }[], outputPath: string) => {
+  try {
+    if (!(await statAsync(outputPath).catch(() => null))?.isFile()) throw new Error('找不到合并成品，未移入原片');
+    return { success: true, count: markMergedSourcesForDeletion(sources) };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
 // 选择视频文件（可多选）
 ipcMain.handle('select-video-files', async () => {
   if (!mainWindow) return { canceled: true, paths: [] };
@@ -514,33 +605,56 @@ ipcMain.handle('select-video-files', async () => {
 });
 
 // Only one merge may own the progress channel at a time.
-let mergeRunning = false;
-ipcMain.handle('merge-videos', async (_event, videoPaths: string[], _totalDuration?: number, protectedPaths?: string[], outputName?: string) => {
+let activeMerge: { sender: Electron.WebContents; controller: AbortController } | null = null;
+ipcMain.handle('inspect-merge-sources', async (_event, paths: unknown) => {
+  if (!Array.isArray(paths) || paths.length > 500 || paths.some(path => typeof path !== 'string' || !isAbsolute(path)))
+    throw new Error('视频路径无效，单次最多检查 500 个片段');
+  return inspectMergeSources([...new Set(paths)], resolveBinary('ffprobe'));
+});
+ipcMain.handle('cancel-merge', (event) => {
+  if (activeMerge?.sender === event.sender) activeMerge.controller.abort();
+});
+ipcMain.handle('merge-videos', async ({ sender }, videoPaths: string[], _totalDuration?: number, protectedPaths?: string[], outputName?: string, outputDirectory?: string, outputSettings?: MergeOutputSettings) => {
   if (!mainWindow) return { success: false, error: '窗口未就绪' };
-  if (mergeRunning) return { success: false, error: '已有视频合并任务正在进行' };
-  mergeRunning = true;
+  if (activeMerge) return { success: false, error: '已有视频合并任务正在进行' };
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  activeMerge = { sender, controller };
+  sender.once('destroyed', abort);
   try {
-    const paths = await validateMergePaths(videoPaths);
-    const protectedInputs = protectedPaths === undefined ? paths : await validateMergePaths(protectedPaths);
-    const output = await chooseMergeOutput(paths, outputName);
-    await mergeVideoFiles(paths, output, {
+    const paths = await validateMergePaths(videoPaths, controller.signal);
+    // Other groups reserve filenames, but an unreadable clip in a different group cannot block this group.
+    if (protectedPaths !== undefined && (!Array.isArray(protectedPaths) || protectedPaths.some(path => typeof path !== 'string' || !path.trim()))) throw new Error('视频路径无效');
+    const nextOutput = () => chooseMergeOutput(paths, outputName, outputDirectory);
+    // A preview can use its own encoder even when the current profile cannot see the per-user tools.
+    const toolRoots = [app.isPackaged ? process.resourcesPath : app.getAppPath(), app.getPath('userData'), defaultUserData];
+    const hevcFfmpegCandidates = process.platform === 'win32' ? [...new Set(toolRoots)]
+      .map(directory => join(directory, 'media-tools', 'hevc', 'ffmpeg.exe')).filter(path => existsSync(path)) : [];
+    const output = await mergeVideoFiles(paths, await nextOutput(), {
       ffmpeg: resolveBinary('ffmpeg'), ffprobe: resolveBinary('ffprobe'),
-      protectedPaths: protectedInputs,
+      hevcFfmpegCandidates,
+      protectedPaths: protectedPaths ?? paths,
       noOverwrite: true,
-      onProgress: (ratio, info) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('merge-progress', ratio, { ...info, outputPath: output }); },
+      signal: controller.signal, nextOutput,
+      outputSettings,
+      onProgress: (ratio, info) => { if (!sender.isDestroyed()) sender.send('merge-progress', ratio, info); },
     });
     let warning: string | undefined;
     try {
       importFiles([output]);
-      mainWindow?.webContents.send('import-done');
+      if (!sender.isDestroyed()) sender.send('import-done');
     } catch (error) {
       warning = '合并文件已保存，但导入媒体库失败：' + String(error);
     }
     return { success: true, path: output, warning };
   } catch (error) {
+    if (controller.signal.aborted) return { success: false, canceled: true };
     console.error('[merge] failed', error);
     return { success: false, error: error instanceof Error ? error.message : String(error) };
-  } finally { mergeRunning = false; }
+  } finally {
+    sender.removeListener('destroyed', abort);
+    activeMerge = null;
+  }
 });
 
 // 导入文件夹（扫描 + 入库），带进度推送
@@ -1053,6 +1167,10 @@ ipcMain.handle('organize-folders', async (event, folderIds: number[], destinatio
   }
 });
 
+ipcMain.handle('get-file-analysis', async () => {
+  return measureFileStorage(getFileAnalysis() as import('../src/fileAnalysis').FileAnalysisData);
+});
+
 // 获取目录树（可按媒体类型过滤）
 ipcMain.handle('get-folder-tree', async (event, mediaType?: MediaType) => {
   return getFolderTree(mediaType);
@@ -1324,6 +1442,9 @@ ipcMain.handle('delete-folders-from-disk', async (event, folderIds: number[]) =>
     for (const [index, target] of effectiveTargets.entries()) {
       sendOperationProgress('delete', index, effectiveTargets.length, target.path);
       const resolvedTargetPath = resolve(target.path);
+      const logDeletion = (status: string, error?: string) => {
+        try { appendFileSync(join(app.getPath('userData'), 'folder-deletions.log'), JSON.stringify({ time: new Date().toISOString(), path: resolvedTargetPath, status, error }) + '\n', 'utf8'); } catch { /* Logging must not block deletion. */ }
+      };
       // 目录记录不应指向磁盘根目录；禁止误删整块磁盘。
       if (/^[A-Za-z]:\\?$/.test(resolvedTargetPath)) {
         errors.push(`「${target.name}」：不允许删除磁盘根目录。`);
@@ -1332,8 +1453,10 @@ ipcMain.handle('delete-folders-from-disk', async (event, folderIds: number[]) =>
       }
 
       try {
+        logDeletion('started');
         // 使用异步删除，避免递归删除大型目录时阻塞 Electron 主进程。
-        await rmAsync(resolvedTargetPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 });
+        await deleteDirectoryVerified(resolvedTargetPath);
+        logDeletion('disk-verified-absent');
         const result = deleteFolderCascade(target.id, true);
         for (const url of result.thumbnailUrls) {
           const file = thumbnailFilePathFromUrl(url);
@@ -1344,7 +1467,9 @@ ipcMain.handle('delete-folders-from-disk', async (event, folderIds: number[]) =>
         deletedFolderCount++;
         videoCount += result.videoCount;
         thumbCount += result.thumbnailUrls.length;
+        logDeletion('completed');
       } catch (error) {
+        logDeletion('failed', error instanceof Error ? error.message : String(error));
         failedFolderIds.push(target.id);
         errors.push(`「${target.name}」：${error instanceof Error ? error.message : String(error)}`);
       }

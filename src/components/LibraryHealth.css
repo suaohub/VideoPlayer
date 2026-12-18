@@ -37,6 +37,9 @@
 .health-metadata-progress { padding: 4px 12px 10px; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .health-metadata-progress-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 7px; }
 .health-metadata-progress-summary strong { font-weight: 600; }
+.health-progress-dismiss { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; margin: -2px 6px -2px 0; padding: 3px; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.health-progress-dismiss:hover { background: var(--accent-soft); color: var(--accent); }
+.health-progress-dismiss:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .health-metadata-progress progress { display: block; width: 100%; height: 8px; accent-color: var(--accent); }
 .health-task-warning { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-top: 10px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warning) 32%, var(--line-default)); border-radius: 8px; background: color-mix(in srgb, var(--warning) 7%, var(--surface-1)); color: var(--text-secondary); line-height: 1.6; }
 .health-task-warning button { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; padding: 3px 0; border: 0; background: transparent; color: var(--accent); font: inherit; cursor: pointer; }

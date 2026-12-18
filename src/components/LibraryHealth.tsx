@@ -14,6 +14,7 @@ import {
   Sparkles,
   Tags,
   Trash2,
+  X,
 } from 'lucide-react';
 import { MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
 import './LibraryHealth.css';
@@ -27,6 +28,8 @@ interface LibraryHealthProps {
   thumbnailProgress: ThumbnailProgress | null;
   generatingMetadata: boolean;
   metadataProgress: MetadataGenerationProgress | null;
+  onDismissMetadata: () => void;
+  onDismissThumbnails: () => void;
   onGenerateMetadata: () => void;
   onRefresh: () => void;
   onGenerateThumbnails: () => void;
@@ -99,6 +102,8 @@ export function LibraryHealth({
   thumbnailProgress,
   generatingMetadata,
   metadataProgress,
+  onDismissMetadata,
+  onDismissThumbnails,
   onGenerateMetadata,
   onRefresh,
   onGenerateThumbnails,
@@ -171,13 +176,13 @@ export function LibraryHealth({
         <div className="health-issue-list">
           <IssueCard icon={<Database size={17} />} title="视频编码信息" description={generatingMetadata ? (metadataProgress?.paused ? '播放期间暂停，退出播放后继续。' : '正在并行获取视频编码信息，同时补齐时长与分辨率。') : '仅在此手动生成编码、位深和音轨信息，不再空闲时自动扫描。'} count={metadataProgress ? `${processedMetadata.toLocaleString()} / ${metadataProgress.total.toLocaleString()}` : generatingMetadata ? '准备中…' : '手动生成'} action={generatingMetadata ? undefined : '生成视频编码信息'} onAction={generatingMetadata ? undefined : onGenerateMetadata} tone="neutral" />
           {metadataProgress && <div className="health-metadata-progress" role="status">
-            <div className="health-metadata-progress-summary"><strong>{metadataProgress.error ? '获取失败' : metadataProgress.done && metadataProgress.total === 0 ? '没有需要补充编码信息的视频' : metadataProgress.done ? '处理完成' : metadataProgress.paused ? '已暂停，等待播放结束' : '编码信息获取中'} · {metadataPercent}%</strong><span>成功 {metadataProgress.completed.toLocaleString()} · 失败 {metadataProgress.failed.toLocaleString()} · 正在处理 {metadataProgress.active}</span></div>
+            <div className="health-metadata-progress-summary"><strong>{metadataProgress.done && <button className="health-progress-dismiss" aria-label="收起编码信息任务结果" title="收起结果" onClick={onDismissMetadata}><X size={13} /></button>}{metadataProgress.error ? '获取失败' : metadataProgress.done && metadataProgress.total === 0 ? '没有需要补充编码信息的视频' : metadataProgress.done ? '处理完成' : metadataProgress.paused ? '已暂停，等待播放结束' : '编码信息获取中'} · {metadataPercent}%</strong><span>成功 {metadataProgress.completed.toLocaleString()} · 失败 {metadataProgress.failed.toLocaleString()} · 正在处理 {metadataProgress.active}</span></div>
             <progress aria-label="视频编码信息获取进度" max={metadataProgress.total || 1} value={metadataProgress.total === 0 && metadataProgress.done ? 1 : processedMetadata} />
           </div>}
           <IssueCard icon={<AlertTriangle size={17} />} title="文件无法访问" description={offline > 0 ? '包含离线盘符；连接后重新检查。' : '数据库中有记录，但当前路径不可访问。'} count={pendingValue(missing) === '0' ? '0 个' : pendingValue(missing) + ' 个'} action={missing > 0 ? '连接后重检' : undefined} onAction={missing > 0 ? onRefresh : undefined} tone={missing > 0 ? 'danger' : 'neutral'} />
           <IssueCard icon={<ImageOff size={17} />} title="缺少预览缩略图" description="单个视频最多处理 30 秒，超时移出本轮队列并记录失败。" count={`${pendingValue(health?.missingThumbnails)} 个`} action={health?.missingThumbnails && !generatingThumbnails ? '生成预览' : undefined} onAction={health?.missingThumbnails && !generatingThumbnails ? onGenerateThumbnails : undefined} secondaryAction={generatingThumbnails ? (changingThumbnailSpeed ? '切换中…' : thumbnailProgress?.boosted ? '恢复普通速度' : '切换全速') : health?.missingThumbnails ? '全速生成' : undefined} onSecondaryAction={generatingThumbnails ? () => onSetThumbnailBoost(!thumbnailProgress?.boosted) : health?.missingThumbnails ? onGenerateThumbnailsBoost : undefined} secondaryActionDisabled={changingThumbnailSpeed} tone={health?.missingThumbnails ? 'warning' : 'neutral'} />
           {thumbnailProgress && thumbnailProgress.total > 0 && <div className="health-metadata-progress" role="status">
-            <div className="health-metadata-progress-summary"><strong>缩略图{thumbnailProgress.finished ? '处理结束' : thumbnailProgress.paused ? '已暂停' : thumbnailProgress.active > 0 ? '生成中' : '排队中'}{!thumbnailProgress.finished ? ` · ${thumbnailProgress.boosted ? '全速' : '普通速度'}` : ''} · {Math.round(thumbnailProgress.done / thumbnailProgress.total * 100)}%</strong><span>已处理 {thumbnailProgress.done.toLocaleString()} / {thumbnailProgress.total.toLocaleString()} · 成功 {thumbnailProgress.completed} · 失败 {thumbnailProgress.failed}{thumbnailProgress.skipped > 0 ? ` · 跳过 ${thumbnailProgress.skipped}` : ''} · 正在处理 {thumbnailProgress.active} · 排队 {thumbnailProgress.pending}</span></div>
+            <div className="health-metadata-progress-summary"><strong>{thumbnailProgress.finished && <button className="health-progress-dismiss" aria-label="收起缩略图任务结果" title="收起结果" onClick={onDismissThumbnails}><X size={13} /></button>}缩略图{thumbnailProgress.finished ? '处理结束' : thumbnailProgress.paused ? '已暂停' : thumbnailProgress.active > 0 ? '生成中' : '排队中'}{!thumbnailProgress.finished ? ` · ${thumbnailProgress.boosted ? '全速' : '普通速度'}` : ''} · {Math.round(thumbnailProgress.done / thumbnailProgress.total * 100)}%</strong><span>已处理 {thumbnailProgress.done.toLocaleString()} / {thumbnailProgress.total.toLocaleString()} · 成功 {thumbnailProgress.completed} · 失败 {thumbnailProgress.failed}{thumbnailProgress.skipped > 0 ? ` · 跳过 ${thumbnailProgress.skipped}` : ''} · 正在处理 {thumbnailProgress.active} · 排队 {thumbnailProgress.pending}</span></div>
             <progress aria-label="缩略图生成进度" max={thumbnailProgress.total} value={Math.min(thumbnailProgress.done, thumbnailProgress.total)} />
             {thumbnailProgress.failed > 0 && <div className="health-task-warning" role="status"><span>{thumbnailProgress.finished ? '本轮部分生成失败' : '本轮已有生成失败'}：{thumbnailProgress.failed} 个。可查看文件路径、超时或解码原因，处理后重新生成。</span><button type="button" onClick={() => { setShowFailures(true); document.getElementById('health-thumbnail-failures')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>查看失败日志<ChevronRight size={14} /></button></div>}
           </div>}

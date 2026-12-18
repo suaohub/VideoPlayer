@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus } from 'lucide-react';
 import { OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
+import { formatBytes } from '../formatBytes';
 import { findTarget, keysToDir, Rect } from '../spatialNav';
 import { computeMasonry, CardLayout, CARD_INFO_HEIGHT } from '../masonry';
 import { computeListLayout, visibleListRange } from '../listLayout';
@@ -48,10 +49,7 @@ const EMPTY_ORGANIZE_CATEGORIES: OrganizeCategory[] = [];
 type MoveBehavior = 'auto' | 'smooth' | 'linear';
 
 function formatSize(bytes: number): string {
-  if (bytes >= 1e9) return (bytes / 1e9).toFixed(1) + ' GB';
-  if (bytes >= 1e6) return (bytes / 1e6).toFixed(0) + ' MB';
-  if (bytes >= 1e3) return (bytes / 1e3).toFixed(0) + ' KB';
-  return bytes + ' B';
+  return formatBytes(bytes);
 }
 
 function formatMediaSpecs(video: Video): string[] {
@@ -371,7 +369,7 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
           </>
         )}
       </div>
-      <div style={{ padding: '6px 10px', flex: 1, minHeight: 0 }}>
+      <div className="video-card-copy" style={{ padding: '6px 10px', flex: 1, minHeight: 0 }}>
         <div className="video-card-name" style={{
           fontSize: 13, fontWeight: 500, lineHeight: 1.3,
           overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',

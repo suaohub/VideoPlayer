@@ -1,102 +1,423 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
-  Music2, Play, Pause, X, Volume2, VolumeX,
-  Rewind, FastForward,
+  Clock3, FileText, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
+  ArrowLeft, ChevronDown, LoaderCircle, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
 } from 'lucide-react';
-import { Video } from '../types';
+import { AudioCaptionData, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress, Video } from '../types';
 import { api } from '../api';
+import { getActiveCaptionIndex, parseAudioCaptionText } from '../audioCaptions';
+import forestArtwork from '../assets/themes/forest.webp';
 import './MusicPlayer.css';
 
 interface MusicPlayerProps {
   video: Video;
+  playlist: Video[];
+  onSelectTrack: (video: Video) => void;
   onClose: () => void;
 }
 
-const SPEEDS = [0.5, 1, 1.25, 1.5, 2];
+type RepeatMode = 'off' | 'all' | 'one';
+type BatchCaptionProgress = {
+  total: number;
+  current: number;
+  trackName: string;
+  completed: number;
+  skipped: number;
+  failed: number;
+  fallback: number;
+};
+const SLEEP_OPTIONS = [0, 15, 30, 60];
 
-// 秒 -> h:mm:ss / m:ss
-function formatTime(sec: number): string {
-  if (!Number.isFinite(sec) || sec < 0) sec = 0;
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.floor(sec % 60);
-  if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  return `${m}:${s.toString().padStart(2, '0')}`;
+function formatTime(seconds: number): string {
+  const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
+  const hours = Math.floor(safe / 3600);
+  const minutes = Math.floor((safe % 3600) / 60);
+  const remaining = safe % 60;
+  return hours
+    ? hours + ':' + String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
+    : minutes + ':' + String(remaining).padStart(2, '0');
 }
 
-// 从文件名推断“标题 / 艺术家”：优先解析 "艺术家 - 标题"
-function parseTitle(name: string): { title: string; artist: string | null } {
-  const base = name.replace(/\.[^.]+$/, '');
-  const m = base.split(/\s+-\s+/);
-  if (m.length >= 2) {
-    return { artist: m[0].trim(), title: m.slice(1).join(' - ').trim() };
-  }
-  return { title: base, artist: null };
+function parseTitle(name: string) {
+  const parts = name.replace(/\.[^.]+$/, '').split(/\s+-\s+/);
+  return parts.length > 1
+    ? { title: parts.slice(1).join(' - '), artist: parts[0] }
+    : { title: parts[0], artist: '本地音乐' };
 }
 
-export function MusicPlayer({ video, onClose }: MusicPlayerProps) {
+export function MusicPlayer({ video, playlist, onSelectTrack, onClose }: MusicPlayerProps) {
   const [ready, setReady] = useState(false);
-  const [message, setMessage] = useState('正在加载音频...');
+  const [message, setMessage] = useState('正在加载音频…');
   const [paused, setPaused] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(video.duration ?? 0);
   const [volume, setVolume] = useState(100);
   const [speed, setSpeed] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
+  const [shuffle, setShuffle] = useState(false);
+  const [sleepMinutes, setSleepMinutes] = useState(0);
+  const [sleepDeadline, setSleepDeadline] = useState<number | null>(null);
+  const [sleepRemaining, setSleepRemaining] = useState(0);
+  const [artwork, setArtwork] = useState<string | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState<'speed' | 'sleep' | null>(null);
+  const [captionsOpen, setCaptionsOpen] = useState(false);
+  const [captionData, setCaptionData] = useState<AudioCaptionData | null>(null);
+  const [captionFormat, setCaptionFormat] = useState<AudioCaptionFormat>('lrc');
+  const [captionLanguage, setCaptionLanguage] = useState<AudioTranscriptionLanguage>('zh');
+  const [transcriptionModel, setTranscriptionModel] = useState<AudioTranscriptionModel>('base');
+  const [captionEditing, setCaptionEditing] = useState(false);
+  const [captionDraft, setCaptionDraft] = useState('');
+  const [captionStatus, setCaptionStatus] = useState('');
+  const [transcribing, setTranscribing] = useState(false);
+  const [transcriptionProgress, setTranscriptionProgress] = useState<AudioTranscriptionProgress | null>(null);
+  const [batchTranscribing, setBatchTranscribing] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<BatchCaptionProgress | null>(null);
   const seekingRef = useRef(false);
   const initializingRef = useRef(true);
   const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+  const optionsRef = useRef<HTMLDivElement>(null);
+  const onEndedRef = useRef<() => void>(() => {});
+  const endedRef = useRef(false);
+  const transcriptionPathRef = useRef<string | null>(null);
+  const batchCurrentPathRef = useRef<string | null>(null);
+  const transcriptionModeRef = useRef<'single' | 'batch' | null>(null);
+  const batchCancelRequestedRef = useRef(false);
+  const transcriptionModelTouchedRef = useRef(false);
 
   const { title, artist } = parseTitle(video.name);
+  const currentIndex = playlist.findIndex(track => track.path === video.path);
+  const orderedPlaylist = playlist.length ? playlist : [video];
+  const captionBatchTracks = Array.from(new Map(orderedPlaylist.map(track => [track.path, track])).values());
+  const progress = duration > 0 ? Math.min(100, position / duration * 100) : 0;
+  const repeatLabel = repeatMode === 'one' ? '单曲循环' : repeatMode === 'all' ? '列表循环' : '不循环';
+  const selectedCaptionText = captionFormat === 'lrc' ? captionData?.lrc ?? '' : captionData?.srt ?? '';
+  const selectedCaptionModel = captionData?.transcriptionModels?.[captionFormat];
+  const captionModelLabel = selectedCaptionModel === 'small' ? '高精度模型生成' : selectedCaptionModel === 'base' ? '标准模型生成' : '模型来源未记录';
+  const captionLines = parseAudioCaptionText(captionFormat, selectedCaptionText);
+  const activeCaptionIndex = getActiveCaptionIndex(captionLines, position);
+  const firstVisibleCaption = Math.max(0, activeCaptionIndex - 2);
+  const visibleCaptionLines = captionLines.slice(firstVisibleCaption, Math.max(firstVisibleCaption + 5, 5));
+  const batchSettledCount = batchProgress ? batchProgress.completed + batchProgress.skipped + batchProgress.failed : 0;
+  const batchPercent = batchProgress?.total
+    ? Math.min(100, batchSettledCount / batchProgress.total * 100)
+    : 0;
 
-  // 启动 mpv 播放 + 订阅状态 + 恢复用户设置
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    let active = true;
+    void api.getSetting('audioTranscriptionModel').then(value => {
+      if (active && !transcriptionModelTouchedRef.current) {
+        setTranscriptionModel(value === 'small' ? 'small' : 'base');
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!optionsRef.current?.contains(event.target as Node)) setOptionsOpen(null);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [optionsOpen]);
+  useEffect(() => {
+    let active = true;
+    setArtwork(null);
+    void api.getMusicArtwork(video.path).then(value => { if (active) setArtwork(value); }).catch(() => { if (active) setArtwork(null); });
+    return () => { active = false; };
+  }, [video.path]);
+
+  useEffect(() => {
+    let active = true;
+    setCaptionData(null);
+    setCaptionFormat('lrc');
+    setCaptionEditing(false);
+    setCaptionStatus('');
+    if (transcriptionModeRef.current !== 'batch') setTranscribing(false);
+    setTranscriptionProgress(null);
+    void api.getAudioCaptions(video.path).then(result => {
+      if (!active) return;
+      if (!result.success) {
+        setCaptionStatus(result.error ?? '无法读取字幕文件');
+        return;
+      }
+      setCaptionData(result);
+      if (!result.lrc?.trim() && result.srt?.trim()) setCaptionFormat('srt');
+    }).catch(error => {
+      if (active) setCaptionStatus(String(error));
+    });
+    return () => {
+      active = false;
+      if (transcriptionModeRef.current === 'single' && transcriptionPathRef.current === video.path) {
+        transcriptionPathRef.current = null;
+        transcriptionModeRef.current = null;
+        void api.cancelAudioTranscription();
+      }
+    };
+  }, [video.path]);
+
+  useEffect(() => api.onAudioTranscriptionProgress(progress => {
+    if (batchCurrentPathRef.current) {
+      if (progress.filePath === batchCurrentPathRef.current) setTranscriptionProgress(progress);
+      return;
+    }
+    if (progress.filePath !== video.path) return;
+    setTranscriptionProgress(progress);
+  }), [video.path]);
+
+  useEffect(() => () => {
+    if (transcriptionModeRef.current === 'batch') {
+      batchCancelRequestedRef.current = true;
+      void api.cancelAudioTranscription();
+    }
+  }, []);
+
+  const generateCaptions = async () => {
+    const overwriteSidecar = Boolean(captionData?.sidecarLrcExists);
+    if (overwriteSidecar && !window.confirm(`同一文件夹中已存在“${video.name.replace(/\.[^.]+$/, '')}.lrc”。重新生成会覆盖这份歌词，是否继续？`)) return;
+    setCaptionStatus('');
+    setCaptionEditing(false);
+    setTranscribing(true);
+    setTranscriptionProgress({ phase: 'engine', percent: 0, message: '正在准备本地识别' });
+    transcriptionPathRef.current = video.path;
+    transcriptionModeRef.current = 'single';
+    let result: AudioCaptionData;
+    try {
+      result = await api.generateAudioCaptions(video.path, captionLanguage, overwriteSidecar, transcriptionModel);
+    } catch (error) {
+      if (transcriptionPathRef.current !== video.path) return;
+      transcriptionPathRef.current = null;
+      transcriptionModeRef.current = null;
+      setTranscribing(false);
+      setTranscriptionProgress(null);
+      setCaptionStatus(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (transcriptionPathRef.current !== video.path) return;
+    transcriptionPathRef.current = null;
+    transcriptionModeRef.current = null;
+    setTranscribing(false);
+    setTranscriptionProgress(null);
+    if (!result.success) {
+      setCaptionStatus(result.error ?? '语音识别失败');
+      return;
+    }
+    setCaptionData(result);
+    setCaptionFormat(result.lrc?.trim() ? 'lrc' : 'srt');
+    const status = result.lrc?.trim() || result.srt?.trim()
+      ? result.lrcLocation === 'sidecar' ? 'LRC 歌词已保存到音频同一文件夹。' : '音频文件夹不可写，LRC 歌词已保存在 MediaNest 数据目录。'
+      : '未识别到语音内容';
+    setCaptionStatus([status, result.warning].filter(Boolean).join(' '));
+  };
+
+  const generatePlaylistCaptions = async () => {
+    if (batchTranscribing || transcribing || captionEditing || captionBatchTracks.length === 0) return;
+    batchCancelRequestedRef.current = false;
+    transcriptionModeRef.current = 'batch';
+    transcriptionPathRef.current = video.path;
+    setBatchTranscribing(true);
+    setTranscribing(false);
+    setTranscriptionProgress(null);
+    setCaptionStatus('');
+    setBatchProgress({ total: captionBatchTracks.length, current: 0, trackName: '', completed: 0, skipped: 0, failed: 0, fallback: 0 });
+
+    let completed = 0;
+    let skipped = 0;
+    let failed = 0;
+    let fallback = 0;
+    let firstError = '';
+    let cancelled = false;
+
+    for (let index = 0; index < captionBatchTracks.length; index += 1) {
+      if (batchCancelRequestedRef.current) {
+        cancelled = true;
+        break;
+      }
+      const track = captionBatchTracks[index];
+      setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
+      try {
+        const existing = await api.getAudioCaptions(track.path);
+        if (!existing.success) throw new Error(existing.error ?? '无法读取现有歌词');
+        if (batchCancelRequestedRef.current) {
+          cancelled = true;
+          break;
+        }
+        if (existing.sidecarLrcExists) {
+          skipped += 1;
+          setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
+          continue;
+        }
+        if (existing.lrc?.trim()) {
+          const saved = await api.saveAudioCaption(track.path, 'lrc', existing.lrc);
+          if (!saved.success) throw new Error(saved.error ?? '无法将已有歌词保存到音频文件夹');
+          if (saved.location === 'appdata') fallback += 1;
+          completed += 1;
+          setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
+          continue;
+        }
+
+        batchCurrentPathRef.current = track.path;
+        setTranscribing(true);
+        const result = await api.generateAudioCaptions(track.path, captionLanguage, false, transcriptionModel);
+        batchCurrentPathRef.current = null;
+        setTranscribing(false);
+        setTranscriptionProgress(null);
+        if (!result.success) {
+          if (batchCancelRequestedRef.current || result.error === '识别任务已取消') {
+            cancelled = true;
+            break;
+          }
+          throw new Error(result.error ?? '语音识别失败');
+        }
+        if (result.lrcLocation === 'appdata') fallback += 1;
+        completed += 1;
+        if (batchCancelRequestedRef.current) {
+          cancelled = true;
+          break;
+        }
+      } catch (error) {
+        batchCurrentPathRef.current = null;
+        setTranscribing(false);
+        setTranscriptionProgress(null);
+        if (batchCancelRequestedRef.current) {
+          cancelled = true;
+          break;
+        }
+        failed += 1;
+        firstError ||= `${track.name}，${error instanceof Error ? error.message : String(error)}`;
+      }
+      setBatchProgress({ total: captionBatchTracks.length, current: index + 1, trackName: track.name, completed, skipped, failed, fallback });
+    }
+
+    setBatchProgress(current => current ? { ...current, completed, skipped, failed, fallback } : current);
+    batchCurrentPathRef.current = null;
+    transcriptionPathRef.current = null;
+    transcriptionModeRef.current = null;
+    setTranscribing(false);
+    setTranscriptionProgress(null);
+    setBatchTranscribing(false);
+    const summary = `批量处理${cancelled ? '已取消' : '完成'}，生成或迁移 ${completed} 首，跳过已有歌词 ${skipped} 首，失败 ${failed} 首。`;
+    const fallbackNote = fallback ? `其中 ${fallback} 首因文件夹不可写，保存在 MediaNest 数据目录。` : '';
+    const errorNote = firstError ? `首个错误：${firstError}` : '';
+    setCaptionStatus([summary, fallbackNote, errorNote].filter(Boolean).join(' '));
+  };
+
+  const cancelCaptionWork = () => {
+    if (batchTranscribing) {
+      batchCancelRequestedRef.current = true;
+      setCaptionStatus('正在停止当前音频识别，随后会结束批量任务。');
+    }
+    void api.cancelAudioTranscription();
+  };
+
+  const saveCaptionEdits = async () => {
+    const result = await api.saveAudioCaption(video.path, captionFormat, captionDraft, captionData?.transcriptionModels?.[captionFormat] ?? null);
+    if (!result.success) {
+      setCaptionStatus(result.error ?? '保存失败');
+      return;
+    }
+    setCaptionData(current => {
+      const transcriptionModels = { ...current?.transcriptionModels };
+      const model = current?.transcriptionModels?.[captionFormat];
+      if (model) transcriptionModels[captionFormat] = model;
+      else delete transcriptionModels[captionFormat];
+      return {
+        success: true,
+        source: captionFormat === 'lrc' && result.location === 'sidecar' ? 'sidecar' : 'generated',
+        lrc: captionFormat === 'lrc' ? captionDraft : current?.lrc ?? null,
+        srt: captionFormat === 'srt' ? captionDraft : current?.srt ?? null,
+        transcriptionModels,
+        sidecarLrcExists: captionFormat === 'lrc' && result.location === 'sidecar' ? true : current?.sidecarLrcExists,
+        lrcLocation: captionFormat === 'lrc' ? result.location : current?.lrcLocation,
+      };
+    });
+    setCaptionEditing(false);
+    const status = captionFormat === 'lrc'
+      ? result.location === 'sidecar' ? '校对后的 LRC 已保存到音频同一文件夹。' : result.warning ?? '校对后的 LRC 已保存到 MediaNest 数据目录。'
+      : '校对后的 SRT 已保存到 MediaNest 数据目录。';
+    setCaptionStatus([status, result.warning && result.warning !== status ? result.warning : ''].filter(Boolean).join(' '));
+  };
+
+  const moveLyricsBesideAudio = async () => {
+    if (!captionData?.lrc) return;
+    if (captionData.sidecarLrcExists && !window.confirm(`同一文件夹中已存在“${video.name.replace(/\.[^.]+$/, '')}.lrc”。保存会覆盖该文件，是否继续？`)) return;
+    const result = await api.saveAudioCaption(video.path, 'lrc', captionData.lrc, captionData.transcriptionModels?.lrc ?? null);
+    if (!result.success) {
+      setCaptionStatus(result.error ?? '保存歌词失败');
+      return;
+    }
+    setCaptionData(current => current ? {
+      ...current,
+      source: result.location === 'sidecar' ? 'sidecar' : 'generated',
+      sidecarLrcExists: result.location === 'sidecar' || current.sidecarLrcExists,
+      lrcLocation: result.location,
+    } : current);
+    const status = result.location === 'sidecar' ? 'LRC 歌词已保存到音频同一文件夹。' : '音频文件夹不可写，歌词已保存在 MediaNest 数据目录。';
+    setCaptionStatus([status, result.warning].filter(Boolean).join(' '));
+  };
+
   useEffect(() => {
     let active = true;
     setReady(false);
-    setMessage('正在加载音频...');
+    setMessage('正在加载音频…');
     setPosition(0);
+    setDuration(video.duration ?? 0);
     initializingRef.current = true;
+    endedRef.current = false;
 
     (async () => {
-      const savedVolume = await api.getSetting('playerVolume');
-      const savedSpeed = await api.getSetting('playerSpeed');
+      const [savedVolume, savedSpeed, savedMute] = await Promise.all([
+        api.getSetting('playerVolume'), api.getSetting('playerSpeed'), api.getSetting('playerMute'),
+      ]);
       if (!active) return;
-
-      const vol = savedVolume ? Number(savedVolume) : 100;
-      const spd = savedSpeed ? Number(savedSpeed) : 1;
-      setVolume(vol);
-      setSpeed(spd);
-
-      const result = await api.playVideo(video.path, { alertOnError: false });
+      const nextVolume = savedVolume ? Number(savedVolume) : 100;
+      const nextSpeed = savedSpeed ? Number(savedSpeed) : 1;
+      const nextMute = savedMute === 'yes';
+      setVolume(nextVolume);
+      setSpeed(nextSpeed);
+      setMuted(nextMute);
+      const result = await api.playVideo(video.path, {
+        alertOnError: false,
+        playlistPaths: [video.path],
+      });
       if (!active) return;
-      if (result.success) {
-        setReady(true);
-        setMessage('');
-        await api.setVolume(vol);
-        await api.setSpeed(spd);
-        setTimeout(() => { initializingRef.current = false; }, 300);
-      } else {
-        setMessage(`播放失败：${result.error ?? '未知错误'}`);
+      if (!result.success) {
+        setMessage('播放失败：' + (result.error ?? '未知错误'));
+        initializingRef.current = false;
+        return;
+      }
+      setReady(true);
+      setMessage('');
+      await Promise.all([api.setVolume(nextVolume), api.setSpeed(nextSpeed), api.setMuted(nextMute)]);
+      window.setTimeout(() => { initializingRef.current = false; }, 300);
+    })().catch(error => {
+      if (active) {
+        setMessage('播放失败：' + String(error));
         initializingRef.current = false;
       }
-    })();
+    });
 
     const offs = [
-      api.onTimePosition((p) => { if (!seekingRef.current) setPosition(p); }),
-      api.onDuration((d) => { if (d > 0) setDuration(d); }),
-      api.onPaused((p) => setPaused(!!p)),
-      api.onVolume((v) => { if (!initializingRef.current) setVolume(Math.round(v)); }),
-      api.onSpeed((s) => { if (!initializingRef.current) setSpeed(s); }),
+      api.onTimePosition(value => { if (!seekingRef.current) setPosition(value); }),
+      api.onDuration(value => { if (value > 0) setDuration(value); }),
+      api.onPaused(value => setPaused(value)),
+      api.onVolume(value => { if (!initializingRef.current) setVolume(Math.round(value)); }),
+      api.onSpeed(value => { if (!initializingRef.current) setSpeed(value); }),
+      api.onMute(value => { if (!initializingRef.current) setMuted(value); }),
+      api.onEnded(() => {
+        if (active && !endedRef.current) {
+          endedRef.current = true;
+          onEndedRef.current();
+        }
+      }),
       api.onStopped(() => { if (active) onCloseRef.current(); }),
     ];
-
     return () => {
       active = false;
-      offs.forEach((off) => off?.());
-      api.stopVideo();
+      offs.forEach(off => off?.());
+      void api.stopVideo();
     };
   }, [video.path]);
 
@@ -105,144 +426,234 @@ export function MusicPlayer({ video, onClose }: MusicPlayerProps) {
     onClose();
   }, [onClose]);
 
-  // 键盘：Esc 关闭 / 空格 暂停 / 左右 快进退 / Delete 标记删除
+  const selectRelative = useCallback((direction: -1 | 1) => {
+    if (!playlist.length) return;
+    const start = currentIndex >= 0 ? currentIndex : 0;
+    let nextIndex = start + direction;
+    if (shuffle && direction > 0 && playlist.length > 1) {
+      do { nextIndex = Math.floor(Math.random() * playlist.length); } while (nextIndex === start);
+    }
+    if (repeatMode === 'all') nextIndex = (nextIndex + playlist.length) % playlist.length;
+    if (nextIndex >= 0 && nextIndex < playlist.length) {
+      onSelectTrack(playlist[nextIndex]);
+    } else if (direction < 0) {
+      void api.seek(0);
+    } else {
+      void closePlayer();
+    }
+  }, [playlist, currentIndex, shuffle, repeatMode, onSelectTrack, closePlayer]);
+
+  onEndedRef.current = () => {
+    if (repeatMode === 'one') {
+      void api.seek(0);
+      endedRef.current = false;
+      return;
+    }
+    selectRelative(1);
+  };
+
+  useEffect(() => {
+    if (!sleepDeadline) {
+      setSleepRemaining(0);
+      return;
+    }
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((sleepDeadline - Date.now()) / 1000));
+      setSleepRemaining(remaining);
+      if (remaining === 0) {
+        setSleepDeadline(null);
+        setSleepMinutes(0);
+        void closePlayer();
+      }
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [sleepDeadline, closePlayer]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') { closePlayer(); return; }
-      if (event.key === ' ') { event.preventDefault(); api.togglePause(); return; }
-      if (event.key === 'ArrowLeft') { api.seekRelative(-5); return; }
-      if (event.key === 'ArrowRight') { api.seekRelative(5); return; }
-      if (event.key === 'Delete') {
-        event.preventDefault();
-        api.toggleMarkedForDeletion(video.id).then(() => {
-          closePlayer();
-        });
-        return;
-      }
+      if (event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))) return;
+      if (event.key === 'Escape') { void closePlayer(); return; }
+      if (event.code === 'Space') { event.preventDefault(); void api.togglePause(); return; }
+      if (event.key === 'ArrowLeft') { void api.seekRelative(-10); return; }
+      if (event.key === 'ArrowRight') { void api.seekRelative(10); return; }
+      if (event.key === 'ArrowUp') { event.preventDefault(); selectRelative(-1); return; }
+      if (event.key === 'ArrowDown') { event.preventDefault(); selectRelative(1); }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closePlayer, position, duration, video.id]);
+  }, [closePlayer, selectRelative]);
 
-  const onSeekInput = (value: number) => { seekingRef.current = true; setPosition(value); };
-  const onSeekCommit = (value: number) => {
+  const seekTo = (value: number) => {
     seekingRef.current = false;
-    api.seek(value);
     setPosition(value);
+    void api.seek(value);
   };
-  const changeVolume = (v: number) => {
-    setVolume(v);
-    api.setVolume(v);
-    api.setSetting('playerVolume', String(v));
+  const changeVolume = (value: number) => {
+    setVolume(value);
+    setMuted(value === 0);
+    void api.setVolume(value);
+    void api.setSetting('playerVolume', String(value));
+    void api.setMuted(value === 0);
+    void api.setSetting('playerMute', value === 0 ? 'yes' : 'no');
   };
-  const changeSpeed = (s: number) => {
-    setSpeed(s);
-    api.setSpeed(s);
-    api.setSetting('playerSpeed', String(s));
+  const toggleMute = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    void api.setMuted(nextMuted);
+    void api.setSetting('playerMute', nextMuted ? 'yes' : 'no');
   };
-  const skip = (delta: number) => {
-    const next = Math.min(duration, Math.max(0, position + delta));
-    onSeekCommit(next);
-  };
-
-  const progress = duration > 0 ? Math.min(position / duration, 1) : 0;
 
   return (
-    <div className="music-player">
-      {/* 模糊放大的背景层 */}
-      <div className="music-player-bg" aria-hidden="true" />
-
-      <button className="music-player-close" onClick={closePlayer} title="关闭 (Esc)">
-        <X size={22} />
-      </button>
-
-      <div className="music-player-body">
-        {/* 旋转唱片 / 封面 */}
-        <div className={'music-art' + (paused || !ready ? '' : ' spinning')}>
-          <div className="music-art-inner">
-            <Music2 size={96} strokeWidth={1.2} />
-          </div>
-          <div className="music-art-hole" />
-        </div>
-
-        {/* 标题 / 艺术家 */}
-        <div className="music-meta">
-          <div className="music-title" title={video.name}>{title}</div>
-          <div className="music-artist">{artist ?? '未知艺术家'}</div>
-        </div>
-
-        {!ready && <div className="music-status">{message}</div>}
-
-        {/* 进度条 */}
-        <div className="music-progress-row">
-          <span className="music-time">{formatTime(position)}</span>
-          <div className="music-seek-wrap">
-            <input
-              className="music-seek app-range"
-              type="range"
-              min={0}
-              max={Math.max(duration, 0.1)}
-              step="any"
-              value={Math.min(position, duration || 0)}
-              style={{ ['--range-progress' as string]: `${progress * 100}%` }}
-              onChange={(e) => onSeekInput(Number(e.target.value))}
-              onMouseUp={(e) => onSeekCommit(Number((e.target as HTMLInputElement).value))}
-              onKeyUp={(e) => onSeekCommit(Number((e.target as HTMLInputElement).value))}
-            />
-          </div>
-          <span className="music-time">{formatTime(duration)}</span>
-        </div>
-
-        {/* 主控制区 */}
-        <div className="music-controls">
-          <button className="music-ctrl-btn" onClick={() => skip(-10)} title="后退 10 秒">
-            <Rewind size={24} />
+    <div className="music-player" aria-label="音乐播放器">
+      <div className="music-player-bg" aria-hidden="true" style={{ backgroundImage: `url("${artwork ?? forestArtwork}")` }} />
+      <header className="music-player-topbar">
+        <button className="music-back" onClick={() => void closePlayer()} aria-label="关闭播放器"><ArrowLeft size={20} /><span>音乐</span></button><span className="music-brand">MediaNest</span>
+        <div className="music-top-actions">
+          <button className="music-icon-btn" onClick={() => setQueueOpen(open => !open)} title="播放队列" aria-label="播放队列" aria-expanded={queueOpen}>
+            <ListMusic size={18} /><span>播放队列 · {orderedPlaylist.length}</span>
           </button>
-          <button
-            className="music-play-btn"
-            onClick={() => api.togglePause()}
-            title={paused ? '播放 (空格)' : '暂停 (空格)'}
-          >
-            {paused ? <Play size={30} /> : <Pause size={30} />}
+          <button className={'music-icon-btn music-captions-toggle' + (captionsOpen ? ' is-active' : '')} onClick={() => setCaptionsOpen(open => !open)} title="歌词与字幕" aria-label="歌词与字幕" aria-expanded={captionsOpen}>
+            <FileText size={17} /><span>歌词 / 字幕</span>
           </button>
-          <button className="music-ctrl-btn" onClick={() => skip(10)} title="前进 10 秒">
-            <FastForward size={24} />
-          </button>
+          <button className="music-icon-btn music-close-btn" onClick={() => void closePlayer()} title="关闭播放器 (Esc)" aria-label="退出音乐播放"><X size={19} /></button>
         </div>
-
-        {/* 底部：音量 + 倍速 */}
-        <div className="music-bottom">
-          <div className="music-volume">
-            <button
-              className="music-icon-btn"
-              onClick={() => changeVolume(volume > 0 ? 0 : 100)}
-              title={volume > 0 ? '静音' : '取消静音'}
-            >
-              {volume > 0 ? <Volume2 size={18} /> : <VolumeX size={18} />}
-            </button>
-            <input
-              className="music-volume-slider app-range"
-              type="range"
-              min={0}
-              max={100}
-              value={volume}
-              style={{ ['--range-progress' as string]: `${volume}%` }}
-              onChange={(e) => changeVolume(Number(e.target.value))}
-            />
+      </header>
+      <div className="music-player-layout">
+        <main className="music-player-main">
+          <div className="music-stage">
+            <div className="music-art">
+              <img src={artwork ?? forestArtwork} alt={artwork ? title + ' 封面' : '山野插画封面'} onError={() => setArtwork(null)} />
+              {!artwork && <div className="music-art-caption" aria-hidden="true"><Music2 size={21} /><span>MediaNest Music</span></div>}
+            </div>
+            <div className="music-now-copy">
+              {captionsOpen ? <section className="music-captions-panel" aria-label="歌词与字幕">
+                <header className="music-captions-heading">
+                  <div><span className="music-section-label">歌词 / 字幕</span><h2 title={title}>{title}</h2><p>{artist}</p></div>
+                </header>
+                <div className="music-caption-tools">
+                  <div className="music-caption-formats" role="tablist" aria-label="字幕格式">
+                    <button role="tab" aria-selected={captionFormat === 'lrc'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('lrc'); setCaptionEditing(false); }}>歌词 LRC</button>
+                    <button role="tab" aria-selected={captionFormat === 'srt'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('srt'); setCaptionEditing(false); }}>字幕 SRT</button>
+                  </div>
+                  <span className="music-caption-origin" title={selectedCaptionText.trim() ? '识别精度设置只影响新生成的字幕' : '生成字幕后会显示本次使用的模型'}>
+                    {selectedCaptionText.trim() ? captionModelLabel : '尚未生成'}
+                  </span>
+                  <div className="music-caption-settings">
+                    <label className="music-caption-language">语言
+                      <select value={captionLanguage} disabled={batchTranscribing || transcribing} onChange={event => setCaptionLanguage(event.target.value as AudioTranscriptionLanguage)}>
+                        <option value="zh">中文</option><option value="auto">自动识别</option><option value="en">英语</option>
+                      </select>
+                    </label>
+                    <label className="music-caption-language">识别精度
+                      <select value={transcriptionModel} disabled={batchTranscribing || transcribing} onChange={event => {
+                        const model = event.target.value as AudioTranscriptionModel;
+                        transcriptionModelTouchedRef.current = true;
+                        setTranscriptionModel(model);
+                        void api.setSetting('audioTranscriptionModel', model);
+                      }}>
+                        <option value="base">标准 · 148 MB</option><option value="small">高精度 · 488 MB</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+                {captionEditing ? <textarea className="music-caption-editor" aria-label={captionFormat === 'lrc' ? '编辑歌词' : '编辑字幕'} value={captionDraft} onChange={event => setCaptionDraft(event.target.value)} spellCheck={false} /> : <div className="music-caption-lines" aria-live="polite">
+                  {visibleCaptionLines.length ? visibleCaptionLines.map((line, index) => {
+                    const lineIndex = firstVisibleCaption + index;
+                    return <p key={`${line.start}-${lineIndex}`} className={lineIndex === activeCaptionIndex ? 'is-current' : ''}>{line.text}</p>;
+                  }) : <div className="music-caption-empty"><FileText size={20} /><span>还没有歌词或字幕</span><small>生成后可以在这里同步查看和校对</small></div>}
+                </div>}
+                <div className="music-caption-actions">
+                  <div className="music-caption-secondary-actions">
+                    {captionEditing ? <button className="music-caption-action" onClick={() => void saveCaptionEdits()}><Save size={14} />保存校对</button> : <button className="music-caption-action" onClick={() => { setCaptionDraft(selectedCaptionText); setCaptionEditing(true); }}><Pencil size={14} />校对文本</button>}
+                    {!captionEditing && !batchTranscribing && captionData?.lrc && captionData.lrcLocation === 'appdata' && <button className="music-caption-action" onClick={() => void moveLyricsBesideAudio()}><Save size={14} />保存到音频文件夹</button>}
+                  </div>
+                  <div className="music-caption-primary-actions">
+                  {batchTranscribing
+                    ? <button className="music-caption-action is-cancel" onClick={cancelCaptionWork}><X size={14} />停止批量</button>
+                    : transcribing
+                      ? <button className="music-caption-action is-cancel" onClick={cancelCaptionWork}><X size={14} />取消识别</button>
+                      : <>
+                        <button className="music-caption-action is-generate" disabled={captionEditing} onClick={() => void generateCaptions()}><Sparkles size={14} />{captionLines.length ? '重新生成' : '生成歌词 / 字幕'}</button>
+                        <button className="music-caption-action" disabled={captionEditing || captionBatchTracks.length === 0} onClick={() => void generatePlaylistCaptions()} title="逐首处理当前播放队列，跳过已有同名歌词">批量队列 · {captionBatchTracks.length}</button>
+                      </>}
+                  </div>
+                </div>
+                {batchProgress && <div className="music-caption-progress music-caption-batch-progress" role="status">
+                  <div className="music-caption-progress-copy"><span>{batchTranscribing ? `批量处理 ${batchProgress.current}/${batchProgress.total}` : `批量处理结果 ${batchProgress.total} 首`}</span>{batchProgress.trackName && <span className="music-caption-batch-track" title={batchProgress.trackName}>{batchProgress.trackName}</span>}</div>
+                  <div className="music-caption-progress-track"><span style={{ width: `${batchPercent}%` }} /></div>
+                  <div className="music-caption-progress-summary">已生成或迁移 {batchProgress.completed} 首 · 已有歌词跳过 {batchProgress.skipped} 首 · 失败 {batchProgress.failed} 首{batchProgress.fallback ? ` · 保存到应用数据 ${batchProgress.fallback} 首` : ''}</div>
+                  {batchTranscribing && transcriptionProgress && <div className="music-caption-progress-copy music-caption-batch-detail"><LoaderCircle size={13} className="is-spinning" /><span>{transcriptionProgress.message}</span>{transcriptionProgress.percent !== null && <span>{Math.round(transcriptionProgress.percent)}%</span>}</div>}
+                </div>}
+                {transcribing && transcriptionProgress && !batchTranscribing && <div className="music-caption-progress" role="status">
+                  <div className="music-caption-progress-copy"><LoaderCircle size={14} className="is-spinning" /><span>{transcriptionProgress.message}</span>{transcriptionProgress.percent !== null && <span>{Math.round(transcriptionProgress.percent)}%</span>}</div>
+                  {transcriptionProgress.percent !== null && <div className="music-caption-progress-track"><span style={{ width: `${Math.max(0, Math.min(100, transcriptionProgress.percent))}%` }} /></div>}
+                </div>}
+                {captionStatus && <p className="music-caption-status" role="status">{captionStatus}</p>}
+                {!transcribing && <p className="music-caption-local-note">高精度模型首次下载约 488 MB。Whisper 对清晰语音效果更好，歌曲歌词建议校对。</p>}
+              </section> : <>
+                <span className="music-section-label">{!ready ? '正在准备' : paused ? '已暂停' : '正在播放'}</span>
+                <h1 title={title}>{title}</h1><p>{artist}</p><div className="music-file-details"><span>{video.ext.replace('.', '').toUpperCase()}</span>{video.audio_codec && <span>{video.audio_codec.toUpperCase()}</span>}<span>{formatTime(duration)}</span></div>
+                {message && <div className="music-status" role="status">{message}</div>}
+              </>}
+            </div>
           </div>
-
-          <div className="music-speed">
-            {SPEEDS.map((s) => (
-              <button
-                key={s}
-                className={'music-speed-btn' + (Math.abs(speed - s) < 0.01 ? ' active' : '')}
-                onClick={() => changeSpeed(s)}
-              >
-                {s}x
-              </button>
-            ))}
+          <div className="music-player-dock"><div className="music-transport">
+            <input aria-label="播放进度" className="music-seek app-range" type="range" min={0} max={Math.max(1, duration)} step="any" value={Math.min(position, duration || 0)} style={{ '--range-progress': progress + '%' } as CSSProperties}
+              onChange={event => { seekingRef.current = true; setPosition(Number(event.target.value)); }}
+              onPointerUp={event => seekTo(Number(event.currentTarget.value))}
+              onKeyUp={event => seekTo(Number(event.currentTarget.value))} />
+            <div className="music-time-row"><span>{formatTime(position)}</span><span>{duration ? '-' + formatTime(duration - position) : 'LIVE'}</span></div>
+            <div className="music-transport-controls">
+              <button className={'music-icon-btn music-secondary' + (shuffle ? ' is-active' : '')} onClick={() => setShuffle(value => !value)} title="随机播放" aria-label="随机播放" aria-pressed={shuffle}><Shuffle size={18} /></button>
+              <button className="music-icon-btn music-secondary" onClick={() => selectRelative(-1)} title="上一首" aria-label="上一首"><SkipBack size={21} /></button>
+              <button className="music-main-play" onClick={() => void api.togglePause()} disabled={!ready} title={paused ? '播放 (空格)' : '暂停 (空格)'} aria-label={paused ? '播放' : '暂停'}>{paused ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}</button>
+              <button className="music-icon-btn music-secondary" onClick={() => selectRelative(1)} title="下一首" aria-label="下一首"><SkipForward size={21} /></button>
+              <button className={'music-icon-btn music-secondary' + (repeatMode !== 'off' ? ' is-active' : '')} onClick={() => setRepeatMode(mode => mode === 'off' ? 'all' : mode === 'all' ? 'one' : 'off')} title={repeatLabel} aria-label={repeatLabel} aria-pressed={repeatMode !== 'off'}>{repeatMode === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}</button>
+            </div>
           </div>
-        </div>
+          <footer className="music-player-footer">
+            <div className="music-volume-control">
+              <button className="music-icon-btn" onClick={toggleMute} title={muted ? '取消静音' : '静音'} aria-label={muted ? '取消静音' : '静音'}>{muted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+              <input aria-label="音量" className="music-volume-slider app-range" type="range" min={0} max={100} value={volume} style={{ '--range-progress': volume + '%' } as CSSProperties} onChange={event => changeVolume(Number(event.target.value))} />
+              <span>{volume}%</span>
+            </div>
+            <div className="music-playback-options" ref={optionsRef}>
+              <div className="music-option">
+                <button className="music-option-trigger" aria-label="播放速度" aria-expanded={optionsOpen === 'speed'} onClick={() => setOptionsOpen(value => value === 'speed' ? null : 'speed')}>{speed}×<ChevronDown size={13} /></button>
+                {optionsOpen === 'speed' && <div className="music-option-menu" role="menu" aria-label="选择播放速度">{[0.75, 1, 1.25, 1.5, 2].map(value => <button key={value} role="menuitemradio" aria-checked={speed === value} onClick={() => {
+                  setSpeed(value);
+                  void api.setSpeed(value);
+                  void api.setSetting('playerSpeed', String(value));
+                  setOptionsOpen(null);
+                }}>{value}×</button>)}</div>}
+              </div>
+              <div className="music-option">
+                <button className="music-option-trigger" aria-label="睡眠定时" aria-expanded={optionsOpen === 'sleep'} onClick={() => setOptionsOpen(value => value === 'sleep' ? null : 'sleep')}><Clock3 size={15} />{sleepRemaining ? formatTime(sleepRemaining) : '定时关闭'}<ChevronDown size={13} /></button>
+                {optionsOpen === 'sleep' && <div className="music-option-menu" role="menu" aria-label="选择定时关闭">{SLEEP_OPTIONS.map(minutes => <button key={minutes} role="menuitemradio" aria-checked={sleepMinutes === minutes} onClick={() => {
+                  setSleepMinutes(minutes);
+                  setSleepDeadline(minutes ? Date.now() + minutes * 60_000 : null);
+                  setOptionsOpen(null);
+                }}>{minutes ? minutes + ' 分钟后' : '关闭定时'}</button>)}</div>}
+              </div>
+            </div>
+          </footer></div>
+        </main>
+        {queueOpen && <aside className="music-queue">
+          <div className="music-queue-heading"><div><strong>播放队列</strong><span>{orderedPlaylist.length} 首本地音乐</span></div><button className="music-icon-btn" title="收起播放队列" onClick={() => setQueueOpen(false)}><X size={17} /></button></div>
+          <div className="music-queue-list">
+            {orderedPlaylist.map((track, index) => {
+              const trackDetails = parseTitle(track.name);
+              const isCurrent = track.path === video.path;
+              return <button key={track.path} className={'music-queue-track' + (isCurrent ? ' is-current' : '')} onClick={() => onSelectTrack(track)} aria-current={isCurrent ? 'true' : undefined}>
+                <span className="music-queue-index">{isCurrent ? <Music2 size={14} /> : String(index + 1).padStart(2, '0')}</span>
+                <span className="music-queue-track-copy"><strong>{trackDetails.title}</strong><small>{trackDetails.artist}</small></span>
+                <span className="music-queue-duration">{formatTime(track.duration ?? 0)}</span>
+              </button>;
+            })}
+          </div>
+        </aside>}
       </div>
     </div>
   );

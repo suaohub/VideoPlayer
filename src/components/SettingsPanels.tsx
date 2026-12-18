@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import type { Folder } from '../types';
 import type { SettingsModalProps } from './SettingsModal';
+import { formatBytes } from '../formatBytes';
+import { THEME_PALETTES } from '../themePalettes';
 
 const ICON = { size: 15, strokeWidth: 1.8 } as const;
 
@@ -18,20 +20,15 @@ function PanelHeading({ icon, title, description, action }: {
   </div>;
 }
 
-function formatBytes(bytes: number) {
-  if (bytes < 1024 ** 3) return `${Math.round(bytes / 1024 ** 2)} MB`;
-  if (bytes < 1024 ** 4) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
-  return `${(bytes / 1024 ** 4).toFixed(1)} TB`;
-}
-
 export function LibrarySettingsPanel({
-  onImport, importing, importProgress, onClearCache, onRefreshLibrary, refreshing,
+  onImport, importing, importProgress, onClearCache, onClearPlaybackHistory, onRefreshLibrary, refreshing,
   categoryTooltipEnabled, onCategoryTooltipEnabledChange, folders, foldersLoading, foldersError, onOpenFolder,
 }: Pick<SettingsModalProps,
-  'onImport' | 'importing' | 'importProgress' | 'onClearCache' | 'onRefreshLibrary' | 'refreshing'
+  'onImport' | 'importing' | 'importProgress' | 'onClearCache' | 'onClearPlaybackHistory' | 'onRefreshLibrary' | 'refreshing'
   | 'categoryTooltipEnabled' | 'onCategoryTooltipEnabledChange'> & {
     folders: Folder[]; foldersLoading: boolean; foldersError: string | null; onOpenFolder: (folder: Folder) => void;
   }) {
+  const [clearingHistory, setClearingHistory] = useState(false);
   const roots = folders.filter(folder => folder.parent_id == null || folder.import_root_id === folder.id);
   const progress = importProgress && importProgress.total > 0
     ? Math.min(100, Math.max(0, importProgress.current / importProgress.total * 100)) : 0;
@@ -60,6 +57,13 @@ export function LibrarySettingsPanel({
       </div>
     </div>
     <div className="preferences-card preferences-maintenance">
+      <div className="preferences-action-row">
+        <div className="preferences-copy"><h4>清除播放记录</h4><p>清空最近播放、播放断点和阅读进度，保留媒体、收藏与分类。</p></div>
+        <button className="preferences-button is-danger" disabled={clearingHistory} onClick={async () => {
+          setClearingHistory(true);
+          try { await onClearPlaybackHistory(); } finally { setClearingHistory(false); }
+        }}>{clearingHistory ? <Loader2 {...ICON} className="spin" /> : <Trash2 {...ICON} />}{clearingHistory ? '清除中…' : '清除播放记录'}</button>
+      </div>
       <div className="preferences-action-row">
         <div className="preferences-copy"><h4>清理媒体库缓存</h4><p>清空媒体索引、目录、标签和缩略图。原始媒体文件不受影响。</p></div>
         <button className="preferences-button is-danger" onClick={onClearCache} disabled={importing || refreshing}><Trash2 {...ICON} />清除缓存</button>
@@ -118,10 +122,12 @@ export function HiddenFoldersSettingsPanel({ hiddenFolders, onRestoreHiddenFolde
 }
 
 export function AppearanceSettingsPanel({
-  theme, onThemeChange, backgroundImagePath, backgroundOpacity, onSelectBackground, onClearBackground,
+  theme, onThemeChange, themePalette, onThemePaletteChange,
+  backgroundImagePath, backgroundOpacity, onSelectBackground, onClearBackground,
   onBackgroundOpacityChange, settingsBackdropBlur, onSettingsBackdropBlurChange, transparencyAreas, onTransparencyAreasChange,
 }: Pick<SettingsModalProps,
   'theme' | 'onThemeChange' | 'backgroundImagePath' | 'backgroundOpacity' | 'onSelectBackground' | 'onClearBackground'
+  | 'themePalette' | 'onThemePaletteChange'
   | 'onBackgroundOpacityChange' | 'settingsBackdropBlur' | 'onSettingsBackdropBlurChange' | 'transparencyAreas' | 'onTransparencyAreasChange'>) {
   return <section className="settings-panel-appearance preferences-panel">
     <PanelHeading icon={<ImageIcon size={21} />} title="外观与个性化" description="定制主题、壁纸与透明效果，打造熟悉的浏览空间。" />
@@ -134,6 +140,31 @@ export function AppearanceSettingsPanel({
           {theme === value && <span className="preferences-theme-check"><Check size={11} strokeWidth={3} /></span>}
         </button>)}
       </div>
+    </div>
+    <div className="preferences-appearance-section">
+      <div className="preferences-subheading"><h4>界面主题</h4></div>
+      <div className="theme-palette-grid" role="group" aria-label="界面主题">
+        {THEME_PALETTES.map(palette => (
+          <button
+            key={palette.id}
+            className="theme-palette-card"
+            type="button"
+            data-palette-preview={palette.id}
+            aria-pressed={themePalette === palette.id}
+            onClick={() => onThemePaletteChange(palette.id)}
+          >
+            <span className="theme-palette-art" aria-hidden="true">
+              <span className="theme-palette-mini"><i /><b /><b /><b /></span>
+            </span>
+            <span className="theme-palette-caption">
+              <strong>{palette.name}</strong>
+              <small>{palette.description}</small>
+            </span>
+            {themePalette === palette.id && <span className="theme-palette-check" aria-hidden="true"><Check size={12} strokeWidth={3} /></span>}
+          </button>
+        ))}
+      </div>
+      {backgroundImagePath && themePalette !== 'classic' && <p className="theme-palette-note">当前显示自定义壁纸。恢复默认壁纸后将显示主题插画。</p>}
     </div>
     <div className="preferences-wallpaper-card">
       <div className="preferences-action-row">
@@ -150,18 +181,19 @@ export function AppearanceSettingsPanel({
         <div className="preferences-slider-ticks"><span>0% · 隐藏壁纸</span><span>50%</span><span>100% · 完整显示</span></div>
       </div>}
       <div className="preferences-slider-block">
-        <div><label htmlFor="settings-backdrop-blur">设置窗口背景模糊 <small>调节弹窗后方画面的清晰度</small></label><output htmlFor="settings-backdrop-blur">{settingsBackdropBlur}px</output></div>
+        <div><label htmlFor="settings-backdrop-blur">设置窗口背景模糊 <small>实时调节弹窗后方的主界面</small></label><output htmlFor="settings-backdrop-blur">{settingsBackdropBlur}px</output></div>
         <input id="settings-backdrop-blur" className="app-range" type="range" min={0} max={30} step={1} value={settingsBackdropBlur} style={{ '--range-progress': `${settingsBackdropBlur / 30 * 100}%` } as CSSProperties} onChange={event => onSettingsBackdropBlurChange(Number(event.target.value))} />
-        <div className="preferences-slider-ticks"><span>0px · 清晰</span><span>15px</span><span>30px · 柔和</span></div>
+        <div className="preferences-slider-ticks"><span>0px · 关闭模糊</span><span>15px</span><span>30px · 柔和</span></div>
       </div>
     </div>
     <div className="preferences-appearance-section">
-      <div className="preferences-subheading"><h4>透明效果使用范围</h4><span>分别控制壁纸透出的位置</span></div>
+      <div className="preferences-subheading"><h4>透明效果使用范围</h4><span>选择壁纸时自动开启对应透出范围，仍可在此手动关闭</span></div>
       <div className="preferences-transparency-options">
         {([
           ['toolbar', '顶部工具栏', 'Header Glass'],
           ['sidebar', '左侧目录', 'Sidebar Acrylic'],
           ['content', '内容卡片', 'Poster Cards'],
+          ['overview', '概览海报背景', '概览页面、主海报与推荐片单'],
         ] as const).map(([key, label, detail]) => <label className={`preferences-transparency-option${transparencyAreas[key] ? ' is-selected' : ''}`} key={key}>
           <input type="checkbox" checked={transparencyAreas[key]} onChange={event => onTransparencyAreasChange({ ...transparencyAreas, [key]: event.target.checked })} />
           <span><strong>{label}</strong><small>{detail}</small></span>
@@ -171,7 +203,7 @@ export function AppearanceSettingsPanel({
     <details className="preferences-help"><summary><ChevronRight size={15} /><strong>使用说明与快捷键</strong><span>展开 / 折叠</span></summary>
       <div className="preferences-help-grid">
         <div><h4>播放器核心操作</h4><p>播放 / 暂停 <kbd>Space</kbd></p><p>后退 / 前进 5 秒 <span><kbd>←</kbd> <kbd>→</kbd></span></p><p>退出播放 <span><kbd>Enter</kbd> / <kbd>Esc</kbd></span></p></div>
-        <div><h4>画面与截图</h4><p>旋转 90° <kbd>Ctrl + Alt + R</kbd></p><p>水平镜像 <kbd>Ctrl + Alt + M</kbd></p><p>当前画面设为壁纸 <kbd>B</kbd></p></div>
+        <div><h4>画面与截图</h4><span>旋转、水平镜像、壁纸截图与播放器操作的当前绑定，可在“快捷键”设置中查看、修改并检测冲突。</span></div>
         <div><h4>整理与回收站</h4><span>分类标记后需执行整理；删除标记会先进入应用回收站，确认后才从磁盘删除。</span></div>
         <div><h4>健康中心</h4><span>手动生成视频编码信息，查看缩略图生成进度与失败记录；全速模式最多并行处理 8 个缩略图任务。</span></div>
         <div><h4>媒体库与收藏</h4><span>导入文件或文件夹建立索引；目录树可筛选范围，卡片心形按钮用于收藏。</span></div>

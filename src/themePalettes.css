@@ -1,0 +1,366 @@
+/* Color palettes follow the existing day and night modes. */
+:root[data-palette='sunset'],
+.theme-palette-card[data-palette-preview='sunset'] {
+  --palette-art: url('./assets/themes/sunset.webp');
+  --palette-pigment: #963e58;
+  --palette-wash: #f3c2ae;
+  --palette-glow: #f49b75;
+}
+
+:root[data-palette='forest'],
+.theme-palette-card[data-palette-preview='forest'] {
+  --palette-art: url('./assets/themes/forest.webp');
+  --palette-pigment: #236864;
+  --palette-wash: #c6ded1;
+  --palette-glow: #a9d7ac;
+}
+
+:root[data-palette='lunar'],
+.theme-palette-card[data-palette-preview='lunar'] {
+  --palette-art: url('./assets/themes/lunar.webp');
+  --palette-pigment: #6141a2;
+  --palette-wash: #ded6f3;
+  --palette-glow: #c4a6fa;
+}
+
+:root[data-palette='sunset'] {
+  --palette-dark: #24151d;
+  --palette-paper: #fff7ef;
+  --palette-day-ink: #362029;
+  --palette-night-ink: #ffebe6;
+}
+
+:root[data-palette='forest'] {
+  --palette-dark: #101f21;
+  --palette-paper: #f2faf4;
+  --palette-day-ink: #173531;
+  --palette-night-ink: #e2f5ed;
+}
+
+:root[data-palette='lunar'] {
+  --palette-dark: #171426;
+  --palette-paper: #f8f4ff;
+  --palette-day-ink: #29203f;
+  --palette-night-ink: #f1eaff;
+}
+
+:root[data-palette]:not([data-palette='classic']) {
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--accent-contrast));
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
+  --focus-ring: var(--accent);
+  --focus-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+  --border: var(--line-default);
+  --line-subtle: color-mix(in srgb, var(--palette-line) 20%, transparent);
+  --line-default: color-mix(in srgb, var(--palette-line) 30%, transparent);
+  --line-strong: color-mix(in srgb, var(--palette-line) 50%, transparent);
+  --bg-primary: var(--surface-0);
+  --bg-secondary: color-mix(in srgb, var(--surface-1) 91%, transparent);
+  --bg-toolbar: color-mix(in srgb, var(--surface-1) 86%, transparent);
+  --bg-card: var(--surface-2);
+  --bg-hover: var(--surface-3);
+  --glass-bg-light: color-mix(in srgb, var(--surface-2) 63%, transparent);
+  --glass-bg-medium: color-mix(in srgb, var(--surface-2) 77%, transparent);
+  --glass-bg: color-mix(in srgb, var(--surface-2) 87%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  --glass-border: var(--line-subtle);
+}
+
+:root[data-theme='day'][data-palette]:not([data-palette='classic']) {
+  --accent: var(--palette-pigment);
+  --accent-contrast: #fff;
+  --text-primary: var(--palette-day-ink);
+  --text-secondary: color-mix(in srgb, var(--palette-day-ink) 77%, var(--palette-paper));
+  --text-tertiary: color-mix(in srgb, var(--palette-day-ink) 65%, var(--palette-paper));
+  --surface-0: color-mix(in srgb, var(--palette-wash) 52%, var(--palette-paper));
+  --surface-1: var(--palette-paper);
+  --surface-2: color-mix(in srgb, var(--palette-paper) 52%, white);
+  --surface-3: color-mix(in srgb, var(--palette-wash) 54%, var(--palette-paper));
+  --surface-elevated: var(--surface-2);
+  --palette-line: var(--palette-pigment);
+  --palette-background-wash: 79%;
+  --palette-hero-wash: 40%;
+}
+
+:root[data-theme='night'][data-palette]:not([data-palette='classic']) {
+  --accent: var(--palette-glow);
+  --accent-contrast: var(--palette-dark);
+  --text-primary: var(--palette-night-ink);
+  --text-secondary: color-mix(in srgb, var(--palette-night-ink) 80%, var(--palette-dark));
+  --text-tertiary: color-mix(in srgb, var(--palette-night-ink) 66%, var(--palette-dark));
+  --surface-0: color-mix(in srgb, var(--palette-dark) 77%, black);
+  --surface-1: var(--palette-dark);
+  --surface-2: color-mix(in srgb, var(--palette-dark) 89%, var(--palette-pigment));
+  --surface-3: color-mix(in srgb, var(--palette-dark) 78%, var(--palette-glow));
+  --surface-elevated: var(--surface-3);
+  --palette-line: var(--palette-glow);
+  --palette-background-wash: 64%;
+  --palette-hero-wash: 42%;
+}
+
+:root[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='false']::before {
+  background:
+    linear-gradient(90deg, var(--surface-0), transparent 64%),
+    linear-gradient(180deg, var(--surface-0) 9%, color-mix(in srgb, var(--surface-0) var(--palette-background-wash), transparent) 70%),
+    var(--palette-art) right bottom / min(1100px, 100%) auto no-repeat;
+}
+
+:root[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='false'][data-transparency-sidebar='on'] .library-sidebar {
+  background: linear-gradient(160deg, var(--surface-1), color-mix(in srgb, var(--surface-1) 60%, transparent)) !important;
+  border-right-color: var(--line-default);
+}
+
+:root[data-palette]:not([data-palette='classic']) .overview-page {
+  --accent: inherit;
+  --accent-hover: inherit;
+  --accent-contrast: inherit;
+  --overview-surface: var(--surface-2);
+  --overview-line: var(--line-subtle);
+  --overview-muted: var(--text-secondary);
+  --overview-hero: var(--surface-1);
+  --overview-hero-tint: var(--accent-soft);
+  color: var(--text-primary);
+  background: transparent;
+}
+
+:root[data-palette]:not([data-palette='classic'])
+.app-shell[data-wallpaper-active='false'][data-transparency-overview='on'] :is(.overview-hero-feature, .overview-hero-empty) {
+  background:
+    linear-gradient(90deg, var(--surface-1) 13%, color-mix(in srgb, var(--surface-1) 96%, transparent) 37%, color-mix(in srgb, var(--surface-1) var(--palette-hero-wash), transparent)),
+    var(--palette-art) right center / cover no-repeat,
+    var(--surface-1);
+}
+
+:root[data-palette]:not([data-palette='classic']) .overview-hero-quality {
+  background: var(--surface-2);
+}
+
+:root[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] .overview-page {
+  --overview-surface: color-mix(in srgb, var(--bg-card) 52%, transparent);
+  --overview-hero: color-mix(in srgb, var(--bg-card) 48%, transparent);
+  --overview-hero-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  --overview-line: var(--line-default);
+}
+
+:root[data-palette]:not([data-palette='classic']) .settings-window {
+  --settings-bg: var(--surface-1);
+  --settings-card: var(--surface-2);
+  --settings-muted: var(--surface-0);
+  --settings-line: var(--line-subtle);
+  --settings-ink: var(--text-primary);
+  --settings-secondary: var(--text-secondary);
+  --settings-blue: var(--accent);
+}
+
+:root[data-palette]:not([data-palette='classic']) .settings-window :is(.preferences-heading-icon, .preferences-button.is-primary, .preferences-theme-check, .settings-category-create .settings-btn) {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+:root[data-palette]:not([data-palette='classic']) .settings-window .preferences-button.is-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* Illustrated swatches in Appearance. */
+.theme-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme-palette-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid var(--settings-line);
+  border-radius: 12px;
+  background: var(--settings-card);
+  color: var(--settings-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.theme-palette-card[data-palette-preview='classic'] {
+  --palette-art: linear-gradient(138deg, #dce7f6 11%, #9bb3d6 36%, #809cc5 36%, #bbcbe2 70%, #f0f5fc 70%);
+  --palette-pigment: #1769d1;
+  --palette-wash: #f3f6fa;
+  --palette-glow: #9dbff4;
+}
+
+.theme-palette-card:hover,
+.theme-palette-card[aria-pressed='true'] {
+  border-color: var(--settings-blue);
+}
+
+.theme-palette-card[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px var(--settings-blue);
+}
+
+.theme-palette-card:focus-visible {
+  outline: 2px solid var(--settings-blue);
+  outline-offset: 3px;
+}
+
+.theme-palette-art {
+  display: flex;
+  align-items: end;
+  justify-content: start;
+  height: clamp(74px, 16cqw, 106px);
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--palette-art) 66% center / cover no-repeat;
+}
+
+.theme-palette-caption {
+  display: grid;
+  gap: 4px;
+  padding: 8px 6px 6px;
+}
+
+.theme-palette-caption strong { font-size: 12px; font-weight: 650; }
+.theme-palette-caption small { color: var(--settings-secondary); font-size: 10px; line-height: 1.4; }
+
+.theme-palette-note {
+  margin: 9px 0 0;
+  color: var(--settings-secondary);
+  font-size: 11px;
+}
+
+.theme-palette-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid #ffffff70;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 1px 6px #0005;
+}
+
+@container preferences-panel (max-width: 470px) {
+  .theme-palette-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-palette-card { transition: none; }
+}
+
+/* Each theme has its own materials, component shapes and illustrated objects. */
+.theme-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: var(--accent); }
+.theme-scene span, .theme-scene i, .theme-scene b { position: absolute; display: block; }
+.overview-hero-empty { position: relative; overflow: hidden; isolation: isolate; }
+.overview-hero-empty > :not(.theme-scene) { position: relative; z-index: 1; }
+:root[data-palette]:not([data-palette='classic']) :is(.overview-hero-play, .overview-card-play, .overview-media-quality) { color: var(--accent-contrast); }
+
+/* Cinema. Ticket perforations, warm paper and a reel in a projector beam. */
+:root[data-palette='sunset'] :is(.overview-wall-heading h1, .overview-rail-heading strong) { font-family: 'STZhongsong', 'SimSun', serif; font-weight: 600; letter-spacing: .04em; }
+:root[data-palette='sunset'] .overview-wall-heading { border-bottom: 1px solid var(--line-strong); padding-bottom: 18px; }
+:root[data-palette='sunset'] :is(.overview-hero-feature, .overview-hero-empty) { border-radius: 5px; border: 1px solid var(--line-strong); box-shadow: 5px 5px 0 var(--accent-soft); }
+:root[data-palette='sunset'] .overview-hero-poster { border: 6px solid var(--surface-2); border-bottom-width: 22px; border-radius: 2px; transform: rotate(5deg); box-shadow: 0 12px 24px #1c122b44; }
+:root[data-palette='sunset'] .overview-hero-feature:hover .overview-hero-poster { transform: rotate(1deg); }
+:root[data-palette='sunset'] .overview-collection-rail { border-radius: 4px; border-style: dashed; border-width: 1px; }
+:root[data-palette='sunset'] .overview-pick-card + .overview-pick-card { border-top: 1px dashed var(--line-default); }
+:root[data-palette='sunset'] .overview-media-card { border-radius: 4px; padding: 6px; border-bottom: 5px solid var(--line-default); }
+:root[data-palette='sunset'] .overview-media-art { border-radius: 1px; }
+:root[data-palette='sunset'] .overview-section-title::before { content: ''; width: 18px; height: 11px; border-block: 3px dotted var(--accent); border-inline: 2px solid var(--accent); }
+:root[data-palette='sunset'] .sidebar-nav-item { border-radius: 3px !important; }
+:root[data-palette='sunset'] .sidebar-nav-item.is-active { border: 1px dashed var(--accent) !important; background: var(--accent-soft) !important; box-shadow: 3px 3px 0 var(--line-subtle); }
+:root[data-palette='sunset'] :is(.import-button, .organize-toolbar-button) { border-radius: 4px !important; }
+:root[data-palette='sunset'] .video-card { border-radius: 4px !important; border: 1px solid var(--line-default); }
+:root[data-palette='sunset'] .video-card-copy { border-top: 1px dashed var(--line-strong); }
+:root[data-palette='sunset'] .video-list-row { border-bottom-style: dashed !important; }
+:root[data-palette='sunset'] .app-shell[data-wallpaper-active='false'][data-transparency-sidebar='on'] .library-sidebar { background: repeating-linear-gradient(0deg, transparent 0 5px, var(--accent-soft) 5px 6px), var(--surface-1) !important; }
+.scene-projector-beam { right: -13%; top: -4%; width: 70%; height: 110%; background: linear-gradient(140deg, transparent 20%, #ffd99630 46%, #ffd99608 80%); clip-path: polygon(100% 0, 0 69%, 100% 100%); }
+.scene-reel { width: 116px; height: 116px; top: 20%; right: 22%; border: 5px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface-1) 85%, transparent); box-shadow: inset 0 0 0 5px var(--line-default), 7px 10px 0 var(--accent-soft); transform: rotate(-17deg); }
+.scene-reel i { width: 29px; height: 29px; border-radius: 50%; background: var(--accent); opacity: .75; }
+.scene-reel i:nth-child(1) { left: 20px; top: 10px; }
+.scene-reel i:nth-child(2) { right: 10px; top: 29px; }
+.scene-reel i:nth-child(3) { right: 30px; bottom: 10px; }
+.scene-reel i:nth-child(4) { left: 10px; bottom: 29px; }
+.scene-reel b { width: 9px; height: 9px; left: calc(50% - 4px); top: calc(50% - 4px); border-radius: 50%; background: var(--accent); }
+.scene-film { right: -24px; bottom: 3%; width: 57%; height: 60px; border-block: 8px dotted var(--accent); background: color-mix(in srgb, var(--surface-0) 75%, transparent); transform: rotate(-13deg); display: flex !important; gap: 7px; padding: 3px; }
+.scene-film i { position: static; flex: 1; border: 1px solid var(--accent); background: var(--accent-soft); }
+.scene-ticket { right: 7%; top: 7%; width: 74px; height: 31px; border: 1px dashed var(--accent); background: var(--surface-3); transform: rotate(12deg); }
+.scene-ticket i { top: 7px; bottom: 7px; width: 2px; background: var(--accent); opacity: .5; }
+.scene-ticket i:nth-child(1) { left: 15px; width: 10px; }
+.scene-ticket i:nth-child(2) { left: 33px; }
+.scene-ticket i:nth-child(3) { left: 39px; width: 17px; }
+
+/* Field journal. Rounded book corners, botanical cutouts and paper bindings. */
+:root[data-palette='forest'] .overview-wall-heading h1 { font-family: 'STKaiti', 'KaiTi', 'Microsoft YaHei', sans-serif; font-weight: 600; letter-spacing: .05em; }
+:root[data-palette='forest'] :is(.overview-hero-feature, .overview-hero-empty) { border-radius: 32px 8px 32px 8px; border: 1px solid var(--line-default); }
+:root[data-palette='forest'] .overview-hero-poster { right: 9%; border: 7px solid var(--surface-2); border-bottom-width: 28px; border-radius: 3px; transform: rotate(-6deg); box-shadow: 0 10px 20px #123d3a40; }
+:root[data-palette='forest'] .overview-hero-feature:hover .overview-hero-poster { transform: rotate(-2deg); }
+:root[data-palette='forest'] .overview-collection-rail { border-radius: 8px 24px 24px 8px; border-left: 5px double var(--line-strong); }
+:root[data-palette='forest'] .overview-media-card { border-radius: 20px 4px 20px 4px; border-bottom: 3px solid var(--line-default); }
+:root[data-palette='forest'] .overview-media-art { border-radius: 14px 2px 14px 2px; }
+:root[data-palette='forest'] .overview-section-title::before { content: ''; width: 13px; height: 18px; border-radius: 100% 0 100% 0; background: var(--accent); transform: rotate(28deg); }
+:root[data-palette='forest'] .sidebar-nav-item { border-radius: 18px 5px 18px 5px !important; }
+:root[data-palette='forest'] .sidebar-nav-item.is-active { background: var(--accent-soft) !important; box-shadow: inset 4px 0 var(--accent); }
+:root[data-palette='forest'] .video-card { border-radius: 20px 4px 20px 4px !important; border: 1px solid var(--line-default); }
+:root[data-palette='forest'] .video-card-copy { border-left: 4px solid var(--line-default); }
+:root[data-palette='forest'] .app-shell[data-wallpaper-active='false'][data-transparency-sidebar='on'] .library-sidebar { background: radial-gradient(var(--line-subtle) .7px, transparent .7px) 0 0 / 9px 9px, var(--surface-1) !important; }
+.scene-book { right: 9%; bottom: 5%; width: 35%; height: 68%; border-radius: 4px 18px 18px 4px; border: 1px solid var(--line-strong); border-left: 8px solid var(--accent); box-shadow: 5px 5px 0 var(--line-subtle); }
+.scene-book-back { background: var(--surface-3); transform: rotate(8deg); }
+.scene-book-front { background: repeating-linear-gradient(0deg, var(--surface-1) 0 4px, var(--line-subtle) 4px 5px); transform: rotate(-2deg); right: 10%; bottom: 7%; }
+.scene-bookmark { right: 16%; bottom: 3%; width: 19px; height: 54px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); transform: rotate(-2deg); }
+.scene-botanical { width: 82px; height: 190px; border-left: 2px solid var(--accent); border-radius: 50%; transform-origin: bottom; }
+.scene-botanical-left { right: 33%; bottom: 7%; transform: rotate(-23deg); }
+.scene-botanical-right { right: -1%; top: 2%; transform: rotate(24deg) scale(.9); }
+.scene-botanical i { width: 45px; height: 24px; background: var(--accent); border: 1px solid var(--line-strong); border-radius: 0 95% 0 95%; opacity: .72; }
+.scene-botanical i:nth-child(1) { left: -38px; top: 29px; transform: rotate(8deg); }
+.scene-botanical i:nth-child(2) { left: -4px; top: 51px; transform: rotate(-34deg); }
+.scene-botanical i:nth-child(3) { left: -41px; top: 78px; transform: rotate(14deg); }
+.scene-botanical i:nth-child(4) { left: -8px; top: 104px; transform: rotate(-34deg); }
+.scene-botanical i:nth-child(5) { left: -35px; top: 129px; transform: rotate(25deg); }
+.scene-botanical i:nth-child(6) { left: 1px; top: 5px; width: 31px; transform: rotate(-70deg); }
+
+/* Orbital console. Technical grid, illuminated edges and waveform controls. */
+:root[data-palette='lunar'] .overview-wall-heading { border-bottom: 1px solid var(--line-default); padding-bottom: 18px; }
+:root[data-palette='lunar'] .overview-wall-heading h1 { letter-spacing: .06em; font-weight: 500; }
+:root[data-palette='lunar'] :is(.overview-hero-feature, .overview-hero-empty) { border-radius: 3px 28px 3px 3px; border-color: var(--line-strong); box-shadow: inset 0 0 22px var(--accent-soft); }
+:root[data-palette='lunar'] .overview-hero-poster { border-radius: 2px 18px 2px 2px; border: 1px solid var(--accent); box-shadow: 0 0 0 5px var(--accent-soft), 0 10px 30px var(--accent-soft); transform: none; }
+:root[data-palette='lunar'] .overview-collection-rail { border-radius: 3px; border-top: 3px solid var(--accent); background-image: linear-gradient(var(--accent-soft) 1px, transparent 1px); background-size: 100% 27px; }
+:root[data-palette='lunar'] .overview-media-card { border-radius: 2px 16px 2px 2px; border-color: var(--line-strong); }
+:root[data-palette='lunar'] .overview-media-art { border-radius: 1px 10px 1px 1px; }
+:root[data-palette='lunar'] .overview-section-title::before { content: ''; width: 12px; height: 12px; border: 1px solid var(--accent); box-shadow: inset 0 0 0 3px var(--surface-1); background: var(--accent); }
+:root[data-palette='lunar'] .sidebar-nav-item { border-radius: 2px 14px 2px 2px !important; border: 1px solid transparent !important; }
+:root[data-palette='lunar'] .sidebar-nav-item.is-active { border-color: var(--accent) !important; background: var(--accent-soft) !important; box-shadow: inset 3px 0 var(--accent), 0 0 10px var(--accent-soft); }
+:root[data-palette='lunar'] :is(.import-button, .organize-toolbar-button) { border-radius: 2px 10px 2px 2px !important; }
+:root[data-palette='lunar'] .video-card { border-radius: 2px 18px 2px 2px !important; border: 1px solid var(--line-strong); }
+:root[data-palette='lunar'] .video-card-copy { border-top: 2px solid var(--accent-soft); }
+:root[data-palette='lunar'] .video-card-meta { font-family: 'Consolas', monospace; }
+:root[data-palette='lunar'] .app-shell[data-wallpaper-active='false'][data-transparency-sidebar='on'] .library-sidebar { background: linear-gradient(var(--accent-soft) 1px, transparent 1px), linear-gradient(90deg, var(--accent-soft) 1px, transparent 1px), var(--surface-1) !important; background-size: 28px 28px !important; }
+.scene-orbit { right: -9%; top: 10%; width: 64%; height: 78%; border: 1px solid var(--accent); border-radius: 50%; transform: rotate(-26deg); opacity: .6; }
+.scene-orbit-outer { border-style: dashed; animation: scene-orbit-turn 50s linear infinite; }
+.scene-orbit-inner { top: 19%; right: -2%; width: 50%; height: 58%; border-width: 5px; border-color: var(--accent-soft); }
+.scene-moon { top: 12%; right: 25%; width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--palette-paper), var(--palette-glow) 45%, var(--palette-pigment) 80%); box-shadow: 0 0 28px var(--accent-soft); }
+.scene-coordinate { width: 21px; height: 21px; border: 1px solid var(--accent); opacity: .6; }
+.scene-coordinate-top { right: 7%; top: 9%; border-left: 0; border-bottom: 0; }
+.scene-coordinate-bottom { left: 4%; bottom: 7%; border-right: 0; border-top: 0; }
+.scene-signal { right: 8%; bottom: 3%; width: 33%; height: 30px; display: flex !important; gap: 4px; align-items: center; }
+.scene-signal i { position: static; flex: 1; height: 35%; background: var(--accent); opacity: .7; border-radius: 1px; animation: scene-signal-pulse 2s ease-in-out infinite alternate; }
+.scene-signal i:nth-child(3n) { height: 90%; animation-delay: -.7s; }
+.scene-signal i:nth-child(3n + 1) { height: 60%; animation-delay: -1.3s; }
+@keyframes scene-orbit-turn { to { transform: rotate(334deg); } }
+@keyframes scene-signal-pulse { to { transform: scaleY(.45); opacity: .3; } }
+
+/* The picker previews component treatments as well as the illustration. */
+.theme-palette-mini { display: grid; grid-template-columns: 9px repeat(3, 1fr); gap: 4px; width: 86%; height: 32px; padding: 4px; background: #1012238c; border: 1px solid #ffffff70; border-radius: 4px; }
+.theme-palette-mini i { background: var(--palette-glow); border-radius: 2px; }
+.theme-palette-mini b { background: var(--palette-wash); border-radius: 2px; }
+[data-palette-preview='sunset'] .theme-palette-mini { border: 1px dashed #ffdeb5; border-radius: 0; }
+[data-palette-preview='sunset'] .theme-palette-mini b { border-bottom: 3px dotted var(--palette-pigment); border-radius: 0; }
+[data-palette-preview='forest'] .theme-palette-mini b { border-radius: 8px 1px 8px 1px; transform: rotate(-3deg); }
+[data-palette-preview='lunar'] .theme-palette-mini { border-color: #c4a6fa; border-radius: 0 9px 0 0; }
+[data-palette-preview='lunar'] .theme-palette-mini b { border-radius: 0 6px 0 0; background: #9b79bd77; border: 1px solid #c4a6fa; }
+@media (prefers-reduced-motion: reduce) {
+  .scene-orbit-outer, .scene-signal i { animation: none; }
+}
+

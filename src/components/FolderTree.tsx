@@ -374,7 +374,7 @@ export function FolderTree({ folders, selectedFolderIds, onSelectionChange, onDe
             onClick={() => { onDeleteFolder(menu.node); setMenu(null); }}
           >
             <FolderX size={15} />
-            删除目录
+            从媒体库移除（保留磁盘文件）
           </button>
           <button
             className="app-context-menu-item is-danger"
@@ -387,7 +387,7 @@ export function FolderTree({ folders, selectedFolderIds, onSelectionChange, onDe
             }}
           >
             <HardDrive size={15} />
-            永久删除磁盘内容
+            永久删除磁盘目录（含所有文件）
           </button>
           <button
             className="app-context-menu-item is-danger"

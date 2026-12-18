@@ -120,7 +120,9 @@ export function initDatabase(): Database.Database {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT UNIQUE NOT NULL,
       sort_order INTEGER DEFAULT 0,
-      enabled INTEGER NOT NULL DEFAULT 1
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', 'now') AS INTEGER) * 1000),
+      enabled_at INTEGER
     );
   `);
 
@@ -169,6 +171,15 @@ export function initDatabase(): Database.Database {
   if (!organizeCategoryColumns.some(c => c.name === 'enabled')) {
     db.exec(`ALTER TABLE organize_categories ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;`);
     console.log('[db] Migration: added organize category enabled column');
+  }
+  if (!organizeCategoryColumns.some(c => c.name === 'created_at')) {
+    db.exec(`ALTER TABLE organize_categories ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;`);
+    db.exec(`UPDATE organize_categories SET created_at = id WHERE created_at = 0;`);
+    console.log('[db] Migration: added organize category creation order');
+  }
+  if (!organizeCategoryColumns.some(c => c.name === 'enabled_at')) {
+    db.exec(`ALTER TABLE organize_categories ADD COLUMN enabled_at INTEGER;`);
+    console.log('[db] Migration: added organize category activation time');
   }
   db.exec(`
     INSERT OR IGNORE INTO hidden_folder_paths (path, hidden_at)

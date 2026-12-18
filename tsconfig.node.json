@@ -15,8 +15,14 @@
     "electron",
     "src/layout.ts",
     "src/types.ts",
+    "src/comics.ts",
+    "src/fileAnalysis.ts",
+    "src/formatBytes.ts",
+    "src/media.ts",
+    "src/shortcuts.ts",
     "src/mergeNaming.ts",
     "src/mergeGroups.ts",
+    "src/mergeOutput.ts",
     "vite.config.ts"
   ]
 }

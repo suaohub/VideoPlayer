@@ -18,6 +18,60 @@ end
 mp.register_script_message("next-item", function () play_relative(1) end)
 mp.register_script_message("prev-item", function () play_relative(-1) end)
 
+do
+    local mirror_label = "medianest-mirror"
+    local previous_hwdec
+
+    local function restore_hwdec()
+        if previous_hwdec and mp.get_property("hwdec") == "auto-copy" then
+            mp.set_property_native("hwdec", previous_hwdec)
+        end
+        previous_hwdec = nil
+    end
+
+    mp.register_script_message("medianest-toggle-mirror", function()
+        local mirrored = false
+        for _, filter in ipairs(mp.get_property_native("vf", {})) do
+            if filter.label == mirror_label then
+                mirrored = filter.enabled ~= false
+                local ok, err = mp.commandv("vf", "remove", "@" .. mirror_label)
+                if not ok then
+                    msg.error("Cannot remove mirror: " .. tostring(err))
+                    return
+                end
+                break
+            end
+        end
+        if mirrored then
+            restore_hwdec()
+            mp.osd_message("水平镜像：关闭")
+            return
+        end
+
+        -- Direct D3D11 frames live in GPU memory; hflip needs CPU-accessible
+        -- frames. Keep hardware decoding via copy-back while mirroring, and
+        -- restore the original decoder selection when the filter is removed.
+        if not previous_hwdec and mp.get_property("hwdec") ~= "no" then
+            local original = mp.get_property_native("hwdec")
+            local ok, err = mp.set_property("hwdec", "auto-copy")
+            if not ok then
+                msg.error("Cannot switch mirror decoder: " .. tostring(err))
+                mp.osd_message("无法开启水平镜像")
+                return
+            end
+            previous_hwdec = original
+        end
+        local ok, err = mp.commandv("vf", "add", "@" .. mirror_label .. ":hflip")
+        if not ok then
+            restore_hwdec()
+            msg.error("Cannot enable mirror: " .. tostring(err))
+            mp.osd_message("无法开启水平镜像")
+            return
+        end
+        mp.osd_message("水平镜像：开启")
+    end)
+end
+
 --
 -- Parameters
 --

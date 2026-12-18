@@ -1,4 +1,4 @@
-import { startTransition, useState, useEffect, useCallback, useRef } from 'react';
+import { startTransition, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import './themes.css';
 import { revealApplication, setBootStage } from './bootTransition';
 import { SIDEBAR_MIN_WIDTH, CONTENT_MIN_WIDTH, clampSidebarWidth } from './layout';
@@ -18,13 +18,19 @@ import { ShortsFeed } from './components/ShortsFeed';
 import { MarkedForDeletionManager } from './components/MarkedForDeletionManager';
 import { LibraryHealth } from './components/LibraryHealth';
 import { Overview } from './components/Overview';
+import { FileAnalysis } from './components/FileAnalysis';
+import { formatBytes } from './formatBytes';
 import { VideoMergeView } from './components/VideoMergeView';
+import type { MergeTaskState } from './components/MergeTaskStatus';
 import { isMergeVideo, mergeVolume, selectedMergeVolume, type MergeRequest } from './mergeGroups';
 import { normalizeMergeName } from './mergeNaming';
+import { mergePathKey } from './mergeOutput';
 import { VideoMergeTaskPanel, type MergeTaskGroup } from './components/VideoMergeTaskPanel';
 import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser } from './media';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Search, Trash2, Combine } from 'lucide-react';
+import { readThemePalette, type ThemePalette } from './themePalettes';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Search, Trash2 } from 'lucide-react';
+import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
 export const CARD_MIN = 120;
@@ -34,12 +40,14 @@ export type TransparencyAreas = {
   toolbar: boolean;
   sidebar: boolean;
   content: boolean;
+  overview: boolean;
 };
 
 const DEFAULT_TRANSPARENCY_AREAS: TransparencyAreas = {
   toolbar: true,
   sidebar: true,
   content: true,
+  overview: true,
 };
 
 function normalizeFsPath(value: string): string {
@@ -169,6 +177,7 @@ function App() {
 
   // UI 状态
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'day' ? 'day' : 'night');
+  const [themePalette, setThemePalette] = useState<ThemePalette>(() => readThemePalette(document.documentElement.dataset.palette));
   const changeTheme = useCallback((nextTheme: Theme) => {
     if (nextTheme === theme) return;
     const apply = () => setTheme(nextTheme);
@@ -230,19 +239,30 @@ function App() {
   const [batchSelectedIds, setBatchSelectedIds] = useState<Set<number>>(new Set());
   const batchSelectionAnchorIdRef = useRef<number | null>(null);
   const [mergeSelectionMode, setMergeSelectionMode] = useState(false);
+  const [mergeDraftScope, setMergeDraftScope] = useState<string | null>(null);
 
 
 
   const [mergeBusy, setMergeBusy] = useState(false);
   const [mergeProgress, setMergeProgress] = useState<number | null>(null);
-  const [mergeTaskState, setMergeTaskState] = useState<'idle' | 'running' | 'success' | 'error' | 'canceled'>('idle');
+  const [mergeTaskState, setMergeTaskState] = useState<MergeTaskState>('idle');
+  const [mergeTaskStatusDismissed, setMergeTaskStatusDismissed] = useState(false);
   const [mergeTaskOpen, setMergeTaskOpen] = useState(false);
   const [mergeTaskGroups, setMergeTaskGroups] = useState<MergeTaskGroup[]>([]);
+  const mergeTasksRef = useRef<MergeTaskGroup[]>([]);
+  const nextMergeTaskId = useRef(0);
+  const updateMergeTasks = useCallback((update: (groups: MergeTaskGroup[]) => MergeTaskGroup[]) => {
+    mergeTasksRef.current = update(mergeTasksRef.current);
+    setMergeTaskGroups(mergeTasksRef.current);
+  }, []);
   const mergeActiveGroupRef = useRef<number | null>(null);
-  const mergeOutputNamesRef = useRef<Map<number, string>>(new Map());
   const mergeRunRef = useRef(false);
+  const mergeCancelRef = useRef(false);
+  const [mergeCancelling, setMergeCancelling] = useState(false);
+  const mergeCleanupRef = useRef(false);
+  const [mergeCleanupId, setMergeCleanupId] = useState<number | null>(null);
   const closeMergeTask = useCallback(() => setMergeTaskOpen(false), []);
-  const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash'>('overview');
+  const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash' | 'analysis'>('overview');
   const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
   const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
   const [overviewFavorites, setOverviewFavorites] = useState<Video[]>([]);
@@ -522,6 +542,11 @@ function App() {
     }
   }, [theme, preferencesLoaded]);
 
+  useEffect(() => {
+    document.documentElement.dataset.palette = themePalette;
+    if (preferencesLoaded) void api.setSetting('themePalette', themePalette);
+  }, [themePalette, preferencesLoaded]);
+
   // 持久化卡片大小
   useEffect(() => {
     api.setSetting('cardSize', String(cardSize));
@@ -584,7 +609,7 @@ function App() {
       splashFinished = true;
       setBootStage('ready', initializationFailed ? '部分内容暂未载入，正在进入主界面' : undefined);
       // Count from the first HTML paint, so loading the bundle does not add another forced wait.
-      const minimumSplashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100;
+      const minimumSplashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 2800;
       const remaining = Math.max(0, minimumSplashDuration - (performance.now() - splashStartedAt));
       window.setTimeout(() => {
         // 等待 React 提交首屏数据后再显示根节点，避免闪过“无数据”状态。
@@ -596,8 +621,12 @@ function App() {
       }, remaining);
     };
     (async () => {
-      const savedTheme = await api.getSetting('theme');
+      const [savedTheme, savedPalette] = await Promise.all([
+        api.getSetting('theme'),
+        api.getSetting('themePalette'),
+      ]);
       if (savedTheme === 'day' || savedTheme === 'night') setTheme(savedTheme);
+      setThemePalette(readThemePalette(savedPalette));
       const savedSize = await api.getSetting('cardSize');
       if (savedSize) {
         const parsedSize = Number(savedSize);
@@ -648,6 +677,7 @@ function App() {
             toolbar: parsed.toolbar !== false,
             sidebar: parsed.sidebar !== false,
             content: parsed.content !== false,
+            overview: parsed.overview !== false,
           });
         } catch { /* ignore invalid preference */ }
       }
@@ -661,6 +691,9 @@ function App() {
         if (savedWallpaperUrl) {
           setWallpaperPath(savedWallpaperPath);
           setWallpaperUrl(savedWallpaperUrl);
+          // Opaque content surfaces completely hide a configured wallpaper.
+          // Reveal it on restore while leaving toolbar/sidebar preferences intact.
+          setTransparencyAreas(previous => previous.content ? previous : { ...previous, content: true });
         } else {
           await api.setSetting('wallpaperPath', '');
         }
@@ -757,14 +790,15 @@ function App() {
       const id = mergeActiveGroupRef.current;
       if (id == null || !Number.isFinite(progress)) return;
       const value = Math.max(0, Math.min(0.99, progress));
-      setMergeTaskGroups((groups) => groups.map((group) => group.id === id && group.status === 'running' ? { ...group, progress: Math.max(group.progress, value), info: info ?? group.info } : group));
+      updateMergeTasks((groups) => groups.map((group) => group.id === id && group.status === 'running'
+        ? { ...group, progress: (info?.attempt ?? 0) > (group.info?.attempt ?? 0) ? value : Math.max(group.progress, value), info: info ?? group.info } : group));
     });
     return () => { off?.(); };
-  }, []);
+  }, [updateMergeTasks]);
 
   useEffect(() => {
-    const active = mergeTaskGroups.filter((group) => group.status !== 'skipped');
-    setMergeProgress(active.length ? active.reduce((sum, group) => sum + group.progress, 0) / active.length : 0);
+    setMergeProgress(mergeTaskGroups.length ? mergeTaskGroups.reduce((sum, group) => sum
+      + (group.status === 'error' || group.status === 'canceled' ? 1 : group.progress), 0) / mergeTaskGroups.length : 0);
   }, [mergeTaskGroups]);
 
   // 缩略图后台生成：单张就绪时就地替换该卡，避免整体重刷
@@ -883,6 +917,7 @@ function App() {
     }
     setWallpaperPath(result.path);
     setWallpaperUrl(imageUrl);
+    setTransparencyAreas(previous => previous.content ? previous : { ...previous, content: true });
     await api.setSetting('wallpaperPath', result.path);
   };
 
@@ -890,6 +925,7 @@ function App() {
   const applyWallpaper = useCallback(async (path: string, dataUrl: string) => {
     setWallpaperPath(path);
     setWallpaperUrl(dataUrl);
+    setTransparencyAreas(previous => previous.content ? previous : { ...previous, content: true });
     await api.setSetting('wallpaperPath', path);
   }, []);
 
@@ -1049,6 +1085,17 @@ function App() {
   };
 
   // 清除所有数据（视频、目录、标签、缩略图）
+  const handleClearPlaybackHistory = async () => {
+    if (!await ask('清除全部播放记录？', '将清除最近播放、视频和音频断点，以及小说和漫画阅读进度。媒体文件、收藏和分类会保留。正在播放或阅读的内容，之后继续使用时会产生新记录。', 'warning', '清除播放记录')) return;
+    try {
+      const result = await api.clearPlaybackHistory();
+      if (!result.success) throw new Error(result.error ?? '未知错误');
+      setOverviewRecentPlayback([]);
+      await loadOverview();
+      notify(`已清除 ${result.deletedCount ?? 0} 条播放记录。`, 'success');
+    } catch (error) { notify(`清除播放记录失败：${error instanceof Error ? error.message : String(error)}`, 'danger'); }
+  };
+
   const handleClearCache = async () => {
     if (!await ask('清除所有数据？', '这将删除所有视频记录、目录、标签和缩略图文件。主题与界面设置不受影响，视频文件本身不会被删除。', 'danger', '清除数据')) return;
     await api.stopVideo();
@@ -1154,6 +1201,23 @@ function App() {
     }
   };
 
+  // Leave successful results visible briefly, then remove the completed task UI.
+  // Depend on terminal values so duplicate queue events cannot restart the timer.
+  useEffect(() => {
+    if (!metadataProgress?.done || metadataProgress.failed > 0 || metadataProgress.error) return;
+    const timer = window.setTimeout(() => setMetadataProgress(current =>
+      current?.done && current.failed === 0 && !current.error ? null : current), 3000);
+    return () => window.clearTimeout(timer);
+  }, [metadataProgress?.done, metadataProgress?.failed, metadataProgress?.error, metadataProgress?.total]);
+
+  useEffect(() => {
+    if (!healthThumbProgress?.finished || healthThumbProgress.active > 0 || healthThumbProgress.pending > 0 || healthThumbProgress.failed > 0) return;
+    const batchId = healthThumbProgress.batchId;
+    const timer = window.setTimeout(() => setHealthThumbProgress(current =>
+      current?.batchId === batchId && current.finished && current.active === 0 && current.pending === 0 && current.failed === 0 ? null : current), 3000);
+    return () => window.clearTimeout(timer);
+  }, [healthThumbProgress?.finished, healthThumbProgress?.batchId, healthThumbProgress?.active, healthThumbProgress?.pending, healthThumbProgress?.failed]);
+
   // 删除单个目录（含子目录）：删除文件记录、缩略图、标签关联，保留源文件
   const handleDeleteFolder = async (folder: Folder) => {
     if (!await ask(
@@ -1255,7 +1319,7 @@ function App() {
       : `选中的 ${ids.length} 个目录及其所有子目录`;
     if (!await ask(
       `永久删除${scope}？`,
-      '将从硬盘删除目录中的所有文件和文件夹，同时清理对应的文件导入记录、缩略图和标签关联。已删除的数据无法恢复，请确认重要文件已经备份。',
+      '将永久删除所选目录本身及全部内容，包括视频、文档、图片、隐藏文件和子目录。只有确认磁盘目录已不存在，才清理媒体库记录。已删除的数据无法恢复，请确认重要文件已经备份。',
       'danger',
     )) return;
 
@@ -1624,11 +1688,7 @@ function App() {
     return total + (Number.isFinite(size) && size > 0 ? size : 0);
   }, 0);
   const formatFileSize = (bytes: number): string => {
-    if (bytes >= 1e12) return `${(bytes / 1e12).toFixed(1)} TB`;
-    if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-    if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(0)} MB`;
-    if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(0)} KB`;
-    return `${bytes} B`;
+    return formatBytes(bytes);
   };
 
   // 过滤掉未挂载磁盘上的目录
@@ -1779,102 +1839,156 @@ function App() {
   };
 
   const mergeScopeVolume = selectedMergeVolume(selectedFolderIds, folders);
-  const mergeButtonAvailable = activePage === 'library' && sidebarFolderTab === 'source' && (mediaType === 'all' || mediaType === 'video') && !showFavorited && mergeScopeVolume !== null;
-  const mergeCandidates = visibleVideos.filter(isMergeVideo);
-  const mergeAvailable = mergeButtonAvailable && mergeCandidates.length > 1 && mergeCandidates.every((video) => mergeVolume(video.path) === mergeScopeVolume);
+  const mergeCandidates = useMemo(() => visibleVideos.filter(video => isMergeVideo(video) && mergeVolume(video.path) === mergeScopeVolume), [visibleVideos, mergeScopeVolume]);
+  const mergeEntryVisible = activePage === 'library' && sidebarFolderTab === 'source' && !showFavorited && (mediaType === 'all' || mediaType === 'video');
+  const mergeAvailable = mergeEntryVisible && mergeScopeVolume !== null && mergeCandidates.length >= 2;
+  const mergeScopeKey = JSON.stringify([selectedFolderIds, mediaType, search, showFavoritedInList, sidebarFolderTab]);
+  const showMergeWorkbench = mergeSelectionMode && mergeEntryVisible && mergeDraftScope === mergeScopeKey;
+  const liveMergeTasks = useMemo(() => mergeTaskGroups.filter(group => group.status === 'waiting' || group.status === 'running'), [mergeTaskGroups]);
+  const queuedMergePaths = useMemo(() => new Set(liveMergeTasks.flatMap(group => group.videos.map(video => mergePathKey(video.path)))), [liveMergeTasks]);
+  const activeMergeProgress = liveMergeTasks.find(group => group.status === 'running')?.progress ?? 0;
   const enterMergeSelection = () => {
-    if (!mergeAvailable || mergeRunRef.current) return;
-    setBatchSelectionMode(false); setBatchSelectedIds(new Set()); batchSelectionAnchorIdRef.current = null;
+    if (!mergeAvailable) {
+      notify(!selectedFolderIds.length ? '请先在左侧选一个视频目录，再打开视频合并。'
+        : !mergeScopeVolume ? '请选择同一盘符下的目录，暂不支持跨盘选素材。'
+        : '当前筛选结果里至少需要两个视频。', 'info');
+      return;
+    }
+    setBatchSelectionMode(false);
+    setBatchSelectedIds(new Set());
+    batchSelectionAnchorIdRef.current = null;
+    setMergeTaskOpen(false);
+    setMergeDraftScope(mergeScopeKey);
     setMergeSelectionMode(true);
   };
-  const handleMerge = async (requests: MergeRequest[]) => {
-    if (!mergeAvailable || !requests.length || mergeRunRef.current) return;
-    const validIds = new Set(mergeCandidates.map((video) => video.id));
-    const mergeVideos = requests.flatMap((request) => request.videos);
-    if (requests.some((request) => request.videos.length < 2) || mergeVideos.some((video) => !validIds.has(video.id) || mergeVolume(video.path) !== mergeScopeVolume)) {
-      notify('请选择同一盘符下的有效视频，每组至少需要两个。', 'warning'); return;
+  const handleMerge = (request: MergeRequest) => {
+    if (!mergeAvailable || mergeCleanupRef.current || mergeCancelRef.current) return;
+    const candidates = new Map(mergeCandidates.map(video => [video.id, video]));
+    const inputs = request.videos;
+    if (inputs.length < 2 || new Set(inputs.map(video => video.id)).size !== inputs.length
+      || inputs.some(video => candidates.get(video.id)?.path !== video.path)) {
+      notify('请选择同一盘符下的有效视频，每组至少需要两个。', 'warning');
+      return;
     }
-    mergeRunRef.current = true;
-    try {
-      const batches = requests.map((request) => request.videos.map((video) => ({ ...video })));
-      mergeOutputNamesRef.current = new Map(requests.map((request, id) => [id, normalizeMergeName(request.outputName)]));
-      setMergeBusy(true);
-      setMergeProgress(0);
-      setMergeTaskState('running');
-      setMergeSelectionMode(false);
-      setMergeTaskGroups(batches.map((videos, id): MergeTaskGroup => ({ id, videos, status: 'waiting', progress: 0, outputName: mergeOutputNamesRef.current.get(id) })));
-      const processedVideos = batches.flat();
-      const completedVideos: Video[] = [];
-      const completedOutputs: string[] = [];
-      for (const [index, batch] of batches.entries()) {
-        mergeActiveGroupRef.current = index;
-        setMergeTaskGroups((groups) => groups.map((group) => group.id === index ? { ...group, status: 'running' } : group));
-        const totalDuration = batch.reduce((sum, video) => sum + (video.duration ?? 0), 0);
-        const result = await api.mergeVideos(batch.map((video) => video.path), totalDuration, [...mergeVideos.map((video) => video.path), ...completedOutputs], mergeOutputNamesRef.current.get(index));
-        mergeActiveGroupRef.current = null;
-        if (!result.success) {
-          const canceled = result.error === '已取消导出';
-          setMergeTaskGroups((groups) => groups.map((group) => group.id === index
-            ? { ...group, status: canceled ? 'canceled' : 'error', error: canceled ? undefined : result.error ?? '未知错误' }
-            : group.status === 'waiting' ? { ...group, status: 'canceled' } : group));
-          if (canceled) { setMergeTaskState('canceled'); return; }
-          setMergeTaskState('error');
-          if (completedVideos.length > 0) {
-            await api.waitForPlaybackIdle();
-            const removeCompleted = await confirmDialog({
-              explicitChoice: true,
-              title: '清理已完成组合的原视频？',
-              message: `已有 ${completedVideos.length} 个视频完成合并，但第 ${index + 1} 组失败。是否删除已完成组合对应的原视频？失败组会保留。`,
-              tone: 'warning',
-              confirmLabel: '删除已完成原视频',
-              cancelLabel: '保留原视频',
-            });
-            if (removeCompleted) {
-              const deleted = await api.batchDeleteVideos(completedVideos.map((video) => video.id));
-              if (!deleted.success || deleted.errors?.length || deleted.deletedCount !== completedVideos.length) notify(`已完成组合生成，但部分原视频未删除：${deleted.error ?? deleted.errors?.join('；') ?? '删除数量不一致'}`, 'warning');
-              await loadVideos();
-            }
-          }
-          notify(`第 ${index + 1} 组合并失败：${result.error ?? '未知错误'}`, 'danger');
-          return;
-        }
-        completedVideos.push(...batch);
-        if (result.path) completedOutputs.push(result.path);
-        if (result.warning) notify(result.warning, 'warning');
-        setMergeTaskGroups((groups) => groups.map((group) => group.id === index ? { ...group, status: 'success', progress: 1, outputPath: result.path } : group));
-      }
-      await api.waitForPlaybackIdle();
-      const removeOriginals = await confirmDialog({
-        explicitChoice: true,
-        title: '删除原视频？',
-        message: `已生成 ${batches.length} 个分组合并视频。是否删除已参与合并的原视频文件？此操作无法撤销。`,
-        tone: 'warning',
-        confirmLabel: '删除原视频',
-        cancelLabel: '保留原视频',
-      });
-      let originalsDeleted = false;
-      if (removeOriginals) {
-        const deleted = await api.batchDeleteVideos(processedVideos.map((video) => video.id));
-        originalsDeleted = deleted.success && !deleted.errors?.length && deleted.deletedCount === processedVideos.length;
-        if (!originalsDeleted) notify(`合并完成，但部分原视频未删除：${deleted.error ?? deleted.errors?.join('；') ?? '删除数量不一致'}`, 'warning');
-      }
+    const busyPaths = new Set(mergeTasksRef.current
+      .filter(group => group.status === 'waiting' || group.status === 'running')
+      .flatMap(group => group.videos.map(video => mergePathKey(video.path))));
+    if (inputs.some(video => busyPaths.has(mergePathKey(video.path)))) return;
+    let outputName: string;
+    try { outputName = normalizeMergeName(request.outputName); }
+    catch (error) {
+      notify(error instanceof Error ? error.message : String(error), 'warning');
+      return;
+    }
+    const task: MergeTaskGroup = { ...request, id: nextMergeTaskId.current++, status: 'waiting', progress: 0, outputName,
+      videos: inputs.map(video => ({ ...video })), outputSettings: request.outputSettings && { ...request.outputSettings } };
+    updateMergeTasks(groups => [...groups, task]);
+    void runMergeTasks();
+  };
 
-      if (!removeOriginals || originalsDeleted) notify(originalsDeleted ? `视频已合并，原视频已删除。` : `视频合并完成，原视频已保留。`, 'success');
-      setMergeTaskState('success');
-      setMergeSelectionMode(false); await loadVideos();
+  const cancelMergeTask = () => {
+    if (!mergeRunRef.current || mergeCancelRef.current) return;
+    mergeCancelRef.current = true;
+    setMergeCancelling(true);
+    void api.cancelMerge().catch(() => notify('无法立即停止当前导出，后续分组将不再启动。', 'warning'));
+  };
+
+  const retryMergeTask = (groupId?: number) => {
+    if (mergeRunRef.current || mergeCleanupRef.current) return;
+    updateMergeTasks(groups => groups.map((group): MergeTaskGroup => (groupId == null || group.id === groupId)
+      && (group.status === 'error' || group.status === 'canceled')
+      ? { ...group, status: 'waiting', progress: 0, error: undefined, info: undefined, warning: undefined } : group));
+    void runMergeTasks();
+  };
+
+  const runMergeTasks = async () => {
+    if (mergeRunRef.current || mergeCleanupRef.current || !mergeTasksRef.current.some(group => group.status === 'waiting')) return;
+    mergeRunRef.current = true;
+    mergeCancelRef.current = false;
+    const processed = new Set<number>();
+    try {
+      setMergeBusy(true);
+      setMergeTaskStatusDismissed(false);
+      setMergeTaskState('running');
+      while (true) {
+        const tasks = mergeTasksRef.current;
+        const batch = tasks.find(group => group.status === 'waiting');
+        if (!batch) break;
+        if (mergeCancelRef.current) {
+          for (const group of tasks) if (group.status === 'waiting') processed.add(group.id);
+          updateMergeTasks(groups => groups.map(group => group.status === 'waiting' ? { ...group, status: 'canceled' } : group));
+          break;
+        }
+        const { id } = batch;
+        processed.add(id);
+        mergeActiveGroupRef.current = id;
+        updateMergeTasks(groups => groups.map(group => group.id === id ? { ...group, status: 'running' } : group));
+        try {
+          const protectedPaths = tasks.flatMap(group => [...group.videos.map(video => video.path), ...(group.outputPath ? [group.outputPath] : [])]);
+          const result = await api.mergeVideos(batch.videos.map(video => video.path), undefined,
+            protectedPaths, batch.outputName, batch.outputDirectory, batch.outputSettings);
+          if (result.canceled) {
+            updateMergeTasks(groups => groups.map(group => group.id === id ? { ...group, status: 'canceled' } : group));
+            continue;
+          }
+          if (!result.success || !result.path) throw new Error(result.error ?? '未收到输出文件位置');
+          updateMergeTasks(groups => groups.map(group => group.id === id
+            ? { ...group, status: 'success', progress: 1, outputPath: result.path, warning: result.warning } : group));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          updateMergeTasks(groups => groups.map(group => group.id === id ? { ...group, status: 'error', error: message } : group));
+        } finally { mergeActiveGroupRef.current = null; }
+      }
+      const results = mergeTasksRef.current.filter(group => processed.has(group.id));
+      const completed = results.filter(group => group.status === 'success').length;
+      const failed = results.filter(group => group.status === 'error').length;
+      const canceled = results.filter(group => group.status === 'canceled').length;
+      setMergeTaskState(failed || canceled ? (completed ? 'partial' : failed ? 'error' : 'canceled') : 'success');
+      notify(failed || canceled ? '合并结束：' + completed + ' 个成品' + (failed ? '，' + failed + ' 组失败' : '')
+        + (canceled ? '，' + canceled + ' 组已取消' : '') + '。可在任务面板重试。'
+        : '已生成 ' + completed + ' 个视频，原片已保留。', failed ? 'warning' : canceled ? 'info' : 'success');
+      if (completed) void refreshWorkspace().catch(error => console.error('[merge] could not refresh library:', error));
+    } finally {
+      mergeActiveGroupRef.current = null;
+      mergeRunRef.current = false;
+      mergeCancelRef.current = false;
+      setMergeCancelling(false);
+      setMergeBusy(false);
+    }
+  };
+
+  const markMergeSources = async (group: MergeTaskGroup) => {
+    if (group.status !== 'success' || !group.outputPath || group.sourcesMarked || mergeCleanupRef.current || mergeRunRef.current) return;
+    mergeCleanupRef.current = true;
+    setMergeCleanupId(group.id);
+    try {
+      const confirmed = await confirmDialog({
+        title: '将原片移入回收站？',
+        message: '此操作只隐藏本组的 ' + group.videos.length + ' 个原片，可在应用回收站恢复。',
+        tone: 'warning', confirmLabel: '移入回收站', cancelLabel: '取消', explicitChoice: true,
+      });
+      if (!confirmed) return;
+      const result = await api.markMergedSourcesForDeletion(group.videos.map(({ id, path }) => ({ id, path })), group.outputPath);
+      if (!result.success) throw new Error(result.error ?? '无法移入回收站');
+      updateMergeTasks(groups => groups.map(item => item.id === group.id ? { ...item, sourcesMarked: true } : item));
+      await refreshWorkspace();
+      notify(result.count ? '已将 ' + result.count + ' 个原片移入回收站。' : '原片已在回收站，或原来的文件位置已变化。', 'success');
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setMergeTaskGroups((groups) => groups.map((group) => group.status === 'running' ? { ...group, status: 'error', error: message } : group.status === 'waiting' ? { ...group, status: 'canceled' } : group));
-      setMergeTaskState('error'); notify(`视频合并失败：${message}`, 'danger');
-    } finally { mergeActiveGroupRef.current = null; mergeRunRef.current = false; setMergeBusy(false); }
+      notify(error instanceof Error ? error.message : String(error), 'warning');
+    } finally {
+      setMergeCleanupId(null);
+      mergeCleanupRef.current = false;
+    }
   };
 
   return (
     <div
       className="app-shell"
+      data-wallpaper-active={wallpaperUrl ? 'true' : 'false'}
       data-transparency-toolbar={transparencyAreas.toolbar ? 'on' : 'off'}
       data-transparency-sidebar={transparencyAreas.sidebar ? 'on' : 'off'}
       data-transparency-content={transparencyAreas.content ? 'on' : 'off'}
+      data-transparency-overview={transparencyAreas.overview ? 'on' : 'off'}
     >
       <div
         className="app-wallpaper"
@@ -1903,15 +2017,19 @@ function App() {
           organizePendingCount={pendingOrganizeCount}
           organizing={organizing}
           organizeSyncing={refreshing || importing || organizePreviewLoading}
-          mergeTaskState={mergeTaskState}
-          mergeProgress={mergeProgress}
+          mergeTaskState={showMergeWorkbench ? 'idle' : mergeTaskState}
+          mergeTaskCount={liveMergeTasks.length}
+          mergeProgress={activeMergeProgress}
+          mergeTaskStatusDismissed={mergeTaskStatusDismissed}
+          onDismissMergeTaskStatus={() => setMergeTaskStatusDismissed(true)}
           onOpenMergeTask={() => setMergeTaskOpen(true)}
           onImport={handleImport}
           refreshing={refreshing}
           sidebarOpen={sidebarOpen}
           onSidebarOpenChange={setSidebarOpen}
-          pageLabel={activePage === 'overview' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
-          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'health' ? '诊断' : undefined}
+          pageLabel={activePage === 'overview' || activePage === 'analysis' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
+          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'health' ? '诊断' : undefined}
+          hideSecondary={activePage === 'analysis'}
           isOverview
           mediaType={mediaType}
           onMediaTypeChange={changeMediaType}
@@ -1978,6 +2096,9 @@ function App() {
                 </button>
                 <button className={`sidebar-nav-item${activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={openFavorites}>
                   <Heart size={17} fill={showFavorited ? 'currentColor' : 'none'} /><span>收藏</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewFavoriteCount : favoritedCount).toLocaleString()}</span>
+                </button>
+                <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => setActivePage('analysis')}>
+                  <HardDrive size={17} /><span>文件分析</span>
                 </button>
               </nav>
               <div className="sidebar-folder-section">
@@ -2138,8 +2259,14 @@ function App() {
           )}
 
           <main className="library-main" style={{ minWidth: CONTENT_MIN_WIDTH }}>
-            {activePage === 'overview' ? (
+            {mergeEntryVisible && mergeDraftScope === mergeScopeKey && <VideoMergeView
+              key={mergeScopeKey} hidden={!showMergeWorkbench} videos={mergeCandidates} onPlay={handlePlay} onMerge={handleMerge}
+              task={{ state: mergeTaskStatusDismissed ? 'idle' : mergeTaskState, count: liveMergeTasks.length, progress: activeMergeProgress, onOpen: () => setMergeTaskOpen(true), onDismiss: () => setMergeTaskStatusDismissed(true) }}
+              queuedPaths={queuedMergePaths} cancelling={mergeCancelling || mergeCleanupId != null}
+              onCancel={() => setMergeSelectionMode(false)} onChooseOutput={IS_MOCK ? undefined : api.selectMergeOutputFolder} />}
+            {showMergeWorkbench ? null : activePage === 'overview' ? (
               <Overview
+                themePalette={themePalette}
                 recentAdded={overviewRecentAdded}
                 continueWatching={overviewRecentPlayback}
                 favorites={overviewFavorites}
@@ -2153,6 +2280,18 @@ function App() {
                 onOpenMediaType={changeMediaType}
                 onImport={handleImport}
               />
+            ) : activePage === 'analysis' ? (
+              <FileAnalysis
+                revision={[importing, refreshing, organizing, operationProgress?.kind ?? '', videoCount, folders.length, markedForDeletionCount].join(':')}
+                unmountedDrives={unmountedDrives}
+                onImport={handleImport}
+                onOpenFolder={handleOpenFolder}
+                onOpenLibrary={(folder, kind) => {
+                  setActivePage('library'); setMediaType(kind); setShowFavorited(false);
+                  setShowFavoritedInList(true); setSelectedFolderIds(folder ? [folder.id] : []);
+                  setSearch(''); setSidebarFolderTab('source'); setMergeSelectionMode(false);
+                }}
+              />
             ) : activePage === 'health' ? (
               <LibraryHealth
                 health={libraryHealth}
@@ -2163,6 +2302,8 @@ function App() {
                 thumbnailProgress={healthThumbProgress}
                 generatingMetadata={generatingHealthMetadata}
                 metadataProgress={metadataProgress}
+                onDismissMetadata={() => { if (!generatingHealthMetadata) setMetadataProgress(null); }}
+                onDismissThumbnails={() => { if (!generatingHealthThumbnails) setHealthThumbProgress(null); }}
                 onGenerateMetadata={() => { void handleGenerateHealthMetadata(); }}
                 onRefresh={loadLibraryHealth}
                 onGenerateThumbnails={() => { void handleGenerateHealthThumbnails(false); }}
@@ -2203,7 +2344,7 @@ function App() {
                   batchActionAvailable={batchActionAvailable}
                   batchSelectionMode={batchSelectionMode}
                   onEnterBatchSelection={enterBatchSelection}
-                  mergeActionAvailable={mergeAvailable}
+                  mergeActionAvailable={mergeEntryVisible}
                   mergeSelectionMode={mergeSelectionMode}
                   onEnterMergeSelection={enterMergeSelection}
                   />
@@ -2223,7 +2364,6 @@ function App() {
                     </div>
                     {selectedFolderIds.length > 0 && <span className="active-filter-chip">已筛选 {selectedFolderIds.length} 个文件夹</span>}
                     {search && <span className="active-filter-chip">搜索中</span>}
-                    {mergeButtonAvailable && mergeTaskState !== 'running' && !batchSelectionMode && !mergeSelectionMode && <button className="batch-action-button merge-action-button" onClick={enterMergeSelection} disabled={!mergeAvailable} title={mergeAvailable ? '打开视频分组合并视图' : '当前列表至少需要两个视频才能合并'}><Combine size={15} strokeWidth={1.9} /><span>视频合并</span></button>}
                     {batchActionAvailable && !batchSelectionMode && !mergeSelectionMode && (
                       <button className="batch-action-button" onClick={enterBatchSelection} title={showFavorited ? '批量管理收藏' : '批量整理当前列表中的视频'}>
                         <ListChecks size={15} strokeWidth={1.9} />
@@ -2267,7 +2407,7 @@ function App() {
                       <button type="button" onClick={openRecycleBin}>打开回收站</button>
                     </div>
                   )}
-                {mergeSelectionMode && mergeButtonAvailable ? <VideoMergeView onPlay={handlePlay} videos={mergeCandidates} onMerge={(requests) => { void handleMerge(requests); }} onCancel={() => setMergeSelectionMode(false)} /> : <VideoGrid
+                <VideoGrid
                   videos={layoutVideos}
                   contentTransitionKey={contentTransitionKey.toString()}
                   cardSize={cardSize}
@@ -2292,7 +2432,7 @@ function App() {
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
                   viewMode={viewMode}
-                />}
+                />
               </>
             )}
           </main>
@@ -2302,19 +2442,20 @@ function App() {
       {playingAudio && (
         <MusicPlayer
           video={playingAudio}
+          playlist={videos.filter(item => isAudioFile(item.path) && item.marked_for_deletion !== 1)}
+          onSelectTrack={setPlayingAudio}
           onClose={() => { setPlayingAudio(null); void loadOverview(); }}
         />
       )}
 
 
-      {mergeTaskOpen && <VideoMergeTaskPanel groups={mergeTaskGroups} progress={mergeProgress} busy={mergeBusy} onClose={closeMergeTask} onRename={(id, name) => {
-        const group = mergeTaskGroups.find((item) => item.id === id);
-        if (!group || group.status !== 'waiting' || mergeActiveGroupRef.current === id) return false;
-        const normalized = normalizeMergeName(name);
-        mergeOutputNamesRef.current.set(id, normalized);
-        setMergeTaskGroups((groups) => groups.map((item) => item.id === id ? { ...item, outputName: normalized } : item));
-        return true;
-      }} />}
+      {mergeTaskOpen && <VideoMergeTaskPanel groups={mergeTaskGroups} progress={mergeProgress} busy={mergeBusy} onClose={closeMergeTask}
+        cancelling={mergeCancelling} onCancel={cancelMergeTask} onRetry={retryMergeTask}
+        cleanupId={mergeCleanupId} onMarkSources={group => { void markMergeSources(group); }}
+        onReveal={path => { void window.electronAPI?.openVideoDirectory(path); }}
+        onPlay={path => { void api.playVideo(path, { alertOnError: false, playlistPaths: [path] }).then(result => {
+          if (!result.success) notify(result.error ?? '无法播放合并成品', 'warning');
+        }).catch(error => notify(String(error), 'warning')); }} />}
 
       {readingText && (
         <TextReader
@@ -2345,8 +2486,8 @@ function App() {
           onImport={handleImport}
           importing={importing}
           importProgress={importProgress}
-          thumbnailBusy={Boolean(thumbProgress)}
           onClearCache={handleClearCache}
+          onClearPlaybackHistory={handleClearPlaybackHistory}
           onRefreshLibrary={handleRefreshImportedFolders}
           refreshing={refreshing}
           hiddenFolders={hiddenFolders}
@@ -2355,6 +2496,8 @@ function App() {
           theme={theme}
           onThemeChange={changeTheme}
           backgroundImagePath={wallpaperPath}
+          themePalette={themePalette}
+          onThemePaletteChange={setThemePalette}
           backgroundOpacity={wallpaperOpacity}
           onSelectBackground={handleSelectBackground}
           onClearBackground={handleClearBackground}

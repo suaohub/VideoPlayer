@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+/media-tools/hevc/
 
 # Build outputs
 dist/

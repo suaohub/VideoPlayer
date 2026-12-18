@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { X, List, Minus, Plus, ChevronLeft, ChevronRight, Maximize, Minimize } from 'lucide-react';
+import { X, List, Minus, Plus, ChevronLeft, ChevronRight, Maximize, Minimize, BookmarkPlus, Search, Trash2 } from 'lucide-react';
 import { Theme, Video } from '../types';
 import { api } from '../api';
 import './TextReader.css';
@@ -17,6 +17,10 @@ type ReadMode = 'horizontal' | 'vertical' | 'scroll';
 interface Chapter {
   title: string;
   offset: number; // 在全文中的字符偏移
+}
+
+interface ReaderBookmark extends Chapter {
+  label: string;
 }
 
 // 虚拟化分块：任意时刻只把一个 chunk 的段落挂进 DOM，避免整本书一次性进多栏布局
@@ -73,7 +77,7 @@ function parseParagraphs(text: string): Para[] {
     const trimmed = line.trim();
     if (trimmed.length > 0) {
       const isChapter = trimmed.length <= 40 && CHAPTER_RE.test(trimmed);
-      paras.push({ text: trimmed, offset, isChapter });
+      paras.push({ text: trimmed, offset: offset + line.indexOf(trimmed), isChapter });
     }
     offset += line.length + 1; // +1 为被 split 掉的 \n
   }
@@ -109,6 +113,13 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [pageCount, setPageCount] = useState(1);
   const [chunkIdx, setChunkIdx] = useState(0);   // 当前渲染的块
   const [showToc, setShowToc] = useState(false);
+  const [tocSection, setTocSection] = useState<'chapters' | 'bookmarks'>('chapters');
+  const [bookmarks, setBookmarks] = useState<ReaderBookmark[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchMessage, setSearchMessage] = useState('');
+  const [searchResultLimit, setSearchResultLimit] = useState(100);
+  const [activeSearchOffset, setActiveSearchOffset] = useState<number | null>(null);
   const [paraGap, setParaGap] = useState<ParaGapKey>('normal');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [readMode, setReadMode] = useState<ReadMode>('horizontal');
@@ -116,6 +127,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [posOffset, setPosOffset] = useState(0);  // 当前阅读位置的字符偏移（进度/章节高亮/持久化）
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const pageWidthRef = useRef(1);
@@ -125,6 +137,10 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const pendingLastPageRef = useRef(false);
   // 滚动模式跨块：落到新块顶部/底部
   const pendingScrollRef = useRef<'top' | 'bottom' | null>(null);
+  const searchMatchRef = useRef<{ query: string; offset: number } | null>(null);
+  const activeSearchOffsetRef = useRef<number | null>(null);
+  const previousSearchOpenRef = useRef(searchOpen);
+  activeSearchOffsetRef.current = activeSearchOffset;
 
   const paras = useMemo(() => parseParagraphs(content), [content]);
   const chunks = useMemo(() => buildChunks(paras), [paras]);
@@ -132,6 +148,18 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     () => paras.filter((p) => p.isChapter).map((p) => ({ title: p.text, offset: p.offset })),
     [paras],
   );
+  const searchMatches = useMemo(() => {
+    const needle = searchQuery.trim().toLocaleLowerCase();
+    if (!needle) return [];
+    const haystack = content.toLocaleLowerCase();
+    const matches: number[] = [];
+    let offset = haystack.indexOf(needle);
+    while (offset >= 0) {
+      matches.push(offset);
+      offset = haystack.indexOf(needle, offset + needle.length);
+    }
+    return matches;
+  }, [content, searchQuery]);
   // 当前块下标做一次夹取，防止内容切换后越界
   const safeChunk = chunks.length > 0 ? Math.min(chunkIdx, chunks.length - 1) : 0;
   // 只渲染当前块的段落；换块时 .reader-columns 用 key 重挂载，不触发翻页动画
@@ -146,12 +174,15 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
           key={i}
           data-off={p.offset}
           className={'reader-para' + (p.isChapter ? ' reader-para-chapter' : '')}
-        >{p.text}</p>,
+        >{searchOpen && activeSearchOffset != null && activeSearchOffset >= p.offset && activeSearchOffset < p.offset + p.text.length
+          ? <>{p.text.slice(0, activeSearchOffset - p.offset)}<mark className="reader-search-highlight">{p.text.slice(activeSearchOffset - p.offset, activeSearchOffset - p.offset + searchQuery.trim().length)}</mark>{p.text.slice(activeSearchOffset - p.offset + searchQuery.trim().length)}</>
+          : p.text}</p>,
       );
     }
     return out;
-  }, [chunks, safeChunk, paras]);
+  }, [chunks, safeChunk, paras, searchOpen, activeSearchOffset, searchQuery]);
   const settingKey = `reader:pos:${video.id}`;
+  const bookmarksKey = `reader:bookmarks:${video.id}`;
 
   // 字符偏移 -> 所在块下标（块按 startOffset 升序，二分）
   const chunkOf = useCallback((offset: number): number => {
@@ -175,13 +206,14 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
 
     (async () => {
       // 设置读取与文件读取并行发出，避免多次串行 IPC 往返把打开拖慢
-      const [savedFont, savedTheme, savedGap, savedMode, savedSpread, savedPos, result] = await Promise.all([
+      const [savedFont, savedTheme, savedGap, savedMode, savedSpread, savedPos, savedBookmarks, result] = await Promise.all([
         api.getSetting('readerFontSize'),
         api.getSetting('readerTheme'),
         api.getSetting('readerParaGap'),
         api.getSetting('readerMode'),
         api.getSetting('readerSpread'),
         api.getSetting(settingKey),
+        api.getSetting(bookmarksKey),
         api.readTextFile(video.path),
       ]);
       if (!active) return;
@@ -192,6 +224,12 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       if (savedMode === 'horizontal' || savedMode === 'vertical' || savedMode === 'scroll') setReadMode(savedMode);
       if (savedSpread === '2') setSpread(2);
       const startOff = savedPos ? Number(savedPos) : 0;
+      try {
+        const parsed = JSON.parse(savedBookmarks ?? '[]') as ReaderBookmark[];
+        setBookmarks(Array.isArray(parsed) ? parsed.filter(item => item && Number.isFinite(item.offset) && item.offset >= 0 && typeof item.label === 'string' && typeof item.title === 'string') : []);
+      } catch {
+        setBookmarks([]);
+      }
       pendingOffsetRef.current = startOff;
       setPosOffset(startOff);
 
@@ -204,7 +242,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     })();
 
     return () => { active = false; };
-  }, [video.path, video.id, settingKey]);
+  }, [video.path, video.id, settingKey, bookmarksKey]);
 
   // 当前页首段字符偏移：取块内 data-off 中，其页码 <= 当前页的最后一个（与 transform 无关）
   const pageToOffset = useCallback((): number => {
@@ -216,13 +254,11 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     const nodes = cols.querySelectorAll<HTMLElement>('[data-off]');
     let off = c.startOffset;
     for (const el of nodes) {
-      const rr = el.getClientRects()[0] ?? el.getBoundingClientRect();
-      const pos = readMode === 'vertical'
-        ? (rr.top - cr.top) + page * step
-        : (rr.left - cr.left) + page * step;
-      const pg = Math.max(0, Math.floor((pos + 1) / step));
-      if (pg <= page) off = Number(el.dataset.off);
-      else break;
+      const rects = el.getClientRects();
+      const lastRect = rects[rects.length - 1] ?? el.getBoundingClientRect();
+      const end = readMode === 'vertical' ? lastRect.bottom - cr.top : lastRect.right - cr.left;
+      off = Number(el.dataset.off);
+      if (end > page * step) break;
     }
     return off;
   }, [chunks, safeChunk, readMode, page]);
@@ -263,6 +299,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     if (readMode === 'scroll') {
       cols.style.columnWidth = 'auto';
       cols.style.columnCount = '1';
+      cols.style.columnGap = '0px';
       cols.style.width = `${w}px`;
       cols.style.height = 'auto';
       cols.style.transform = 'none';
@@ -280,7 +317,8 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
           for (const el of nodes) {
             if (Number(el.dataset.off) <= off) target = el; else break;
           }
-          clip.scrollTop = target ? target.offsetTop : 0;
+          const match = cols.querySelector<HTMLElement>('.reader-search-highlight');
+          clip.scrollTop = match && off === activeSearchOffsetRef.current ? match.offsetTop : target?.offsetTop ?? 0;
         }
       });
       return;
@@ -291,17 +329,20 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       pageWidthRef.current = h;
       cols.style.columnWidth = 'auto';
       cols.style.columnCount = '1';
+      cols.style.columnGap = '0px';
       cols.style.width = `${w}px`;
       cols.style.height = 'auto';
       count = Math.max(1, Math.round(cols.scrollHeight / h));
     } else {
-      const colW = spread === 2 ? Math.floor(w / 2) : w;
+      const gutter = spread === 2 ? Math.min(44, Math.max(28, Math.round(w * 0.035))) : 0;
+      const colW = spread === 2 ? Math.floor((w - gutter) / 2) : w;
       pageWidthRef.current = w;
       cols.style.columnCount = '';
       cols.style.width = 'auto';
       cols.style.columnWidth = `${colW}px`;
+      cols.style.columnGap = `${gutter}px`;
       cols.style.height = `${h}px`;
-      count = Math.max(1, Math.round(cols.scrollWidth / w));
+      count = Math.max(1, Math.ceil(cols.scrollWidth / w));
     }
     setPageCount(count);
 
@@ -320,7 +361,9 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       for (const el of nodes) { if (Number(el.dataset.off) <= off) target = el; else break; }
       let tp = 0;
       if (target) {
-        const rr = target.getClientRects()[0] ?? target.getBoundingClientRect();
+        const match = cols.querySelector<HTMLElement>('.reader-search-highlight');
+        const located = match && off === activeSearchOffsetRef.current ? match : target;
+        const rr = located.getClientRects()[0] ?? located.getBoundingClientRect();
         const step = pageWidthRef.current;
         const pos = readMode === 'vertical' ? rr.top - cr.top : rr.left - cr.left;
         tp = Math.max(0, Math.floor((pos + 1) / step));
@@ -336,6 +379,28 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     if (loading) return;
     relayout();
   }, [content, fontSize, paraGap, readMode, spread, safeChunk, loading, relayout]);
+
+  useLayoutEffect(() => {
+    if (previousSearchOpenRef.current === searchOpen) return;
+    previousSearchOpenRef.current = searchOpen;
+    pendingOffsetRef.current = currentOffset();
+    relayout();
+  }, [searchOpen, currentOffset, relayout]);
+
+  useLayoutEffect(() => {
+    if (activeSearchOffset == null) return;
+    pendingOffsetRef.current = activeSearchOffset;
+    relayout();
+  }, [activeSearchOffset, relayout]);
+
+  useLayoutEffect(() => {
+    const reader = readerRef.current;
+    const topbar = reader?.querySelector<HTMLElement>('.reader-topbar');
+    if (!reader || !topbar) return;
+    const observer = new ResizeObserver(() => reader.style.setProperty('--reader-topbar-height', `${topbar.offsetHeight}px`));
+    observer.observe(topbar);
+    return () => observer.disconnect();
+  }, []);
 
   // 窗口尺寸变化后保持当前偏移重排
   useEffect(() => {
@@ -456,6 +521,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   // 键盘：左右/PageUp/PageDown 翻页，F 全屏，Esc 关闭（全屏时先退全屏），Delete 标记删除
   useEffect(() => {
     const onKey = async (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.target.tagName))) return;
       if (e.key === 'Escape') {
         if (await api.getFullscreen()) { await api.setFullscreen(false); return; }
         closeReader();
@@ -514,6 +580,49 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     relayout(); // 同块内直接重定位
   };
 
+  const jumpToOffset = (offset: number) => {
+    const safeOffset = Math.max(0, Math.min(content.length - 1, offset));
+    const targetChunk = chunkOf(safeOffset);
+    pendingOffsetRef.current = safeOffset;
+    setPosOffset(safeOffset);
+    if (targetChunk !== safeChunk) { setChunkIdx(targetChunk); return; }
+    relayout();
+  };
+
+  const toggleBookmark = () => {
+    const offset = currentOffset();
+    const chapter = [...chapters].reverse().find(item => item.offset <= offset);
+    const existing = bookmarks.find(item => Math.abs(item.offset - offset) < 80);
+    const next = existing
+      ? bookmarks.filter(item => item !== existing)
+      : [...bookmarks, { offset, title: chapter?.title ?? '正文', label: chapter?.title ?? '阅读位置 · ' + overallPct + '%' }]
+        .sort((left, right) => left.offset - right.offset);
+    setBookmarks(next);
+    void api.setSetting(bookmarksKey, JSON.stringify(next));
+  };
+
+  const searchText = (direction: -1 | 1) => {
+    const query = searchQuery.trim();
+    if (!query) { setSearchMessage('输入关键词以查找正文'); return; }
+    const haystack = content.toLocaleLowerCase();
+    const needle = query.toLocaleLowerCase();
+    const start = searchMatchRef.current?.query === query
+      ? searchMatchRef.current.offset
+      : currentOffset() - (direction > 0 ? 1 : 0);
+    const found = direction > 0
+      ? (haystack.indexOf(needle, start + 1) >= 0 ? haystack.indexOf(needle, start + 1) : haystack.indexOf(needle))
+      : (haystack.lastIndexOf(needle, Math.max(0, start - 1)) >= 0
+        ? haystack.lastIndexOf(needle, Math.max(0, start - 1))
+        : haystack.lastIndexOf(needle));
+    if (found < 0) { setSearchMessage('没有找到匹配内容'); return; }
+    searchMatchRef.current = { query, offset: found };
+    setActiveSearchOffset(found);
+    const precedingMatches = haystack.slice(0, found).split(needle).length - 1;
+    const totalMatches = haystack.split(needle).length - 1;
+    setSearchMessage((precedingMatches + 1) + ' / ' + totalMatches);
+    jumpToOffset(found);
+  };
+
   // 当前所在章节（用于目录高亮），统一按 posOffset 判定
   const activeChapterIdx = useMemo(() => {
     let idx = -1;
@@ -533,14 +642,16 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const overallPct = Math.min(100, Math.max(0, Math.round((posOffset / totalChars) * 100)));
 
   return (
-    <div className={`text-reader theme-${theme}`}>
+    <div ref={readerRef} className={`text-reader theme-${theme}${searchOpen ? ' search-open' : ''}`}>
       {/* 顶栏 */}
       <div className="reader-topbar">
         <button className="reader-icon-btn" onClick={() => setShowToc((s) => !s)} title="目录">
           <List size={20} />
         </button>
-        <div className="reader-title" title={video.name}>{video.name}</div>
+        <div className="reader-book-identity"><span>正在阅读</span><div className="reader-title" title={video.name}>{video.name}</div></div>
         <div className="reader-tools">
+          <button className={'reader-icon-btn' + (searchOpen ? ' active' : '')} onClick={() => { setSearchOpen(open => !open); setSearchMessage(''); }} title="查找正文"><Search size={17} /></button>
+          <button className={'reader-icon-btn' + (bookmarks.some(item => Math.abs(item.offset - posOffset) < 80) ? ' active' : '')} onClick={toggleBookmark} title="添加或移除当前位置书签"><BookmarkPlus size={17} /></button>
           <button className="reader-icon-btn" onClick={() => changeFont(-2)} title="缩小字号"><Minus size={18} /></button>
           <span className="reader-font-size">{fontSize}</span>
           <button className="reader-icon-btn" onClick={() => changeFont(2)} title="放大字号"><Plus size={18} /></button>
@@ -585,20 +696,56 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
         </div>
       </div>
 
+      {searchOpen && <aside className="reader-search-panel" aria-label="正文搜索">
+        <div className="reader-search-heading"><div><Search size={18} /><strong>搜索正文</strong></div><button className="reader-icon-btn" title="关闭正文搜索" onClick={() => setSearchOpen(false)}><X size={17} /></button></div>
+        <form className="reader-search" onSubmit={event => { event.preventDefault(); searchText(1); }}>
+          <div className="reader-search-field"><Search size={16} /><input autoFocus aria-label="查找正文" placeholder="输入要查找的内容" value={searchQuery} onChange={event => { setSearchQuery(event.target.value); setSearchResultLimit(100); setSearchMessage(''); setActiveSearchOffset(null); searchMatchRef.current = null; }} /></div>
+          <span role="status">{searchMessage || (searchQuery.trim() ? `找到 ${searchMatches.length} 处` : '搜索这本书的全部内容')}</span>
+          <button type="button" title="上一个结果" onClick={() => searchText(-1)} disabled={!searchMatches.length}><ChevronLeft size={16} /></button>
+          <button type="submit" title="下一个结果" disabled={!searchMatches.length}><ChevronRight size={16} /></button>
+        </form>
+        <div className="reader-search-results">
+          {searchMatches.slice(0, searchResultLimit).map((offset, index) => <button className={'reader-search-result' + (activeSearchOffset === offset ? ' active' : '')} key={offset} onClick={() => {
+            searchMatchRef.current = { query: searchQuery.trim(), offset };
+            setActiveSearchOffset(offset);
+            setSearchMessage(`${index + 1} / ${searchMatches.length}`);
+            jumpToOffset(offset);
+          }}><small>{[...chapters].reverse().find(item => item.offset <= offset)?.title ?? '正文'}</small><p>{content.slice(Math.max(0, offset - 18), offset)}<mark>{content.slice(offset, offset + searchQuery.trim().length)}</mark>{content.slice(offset + searchQuery.trim().length, offset + searchQuery.trim().length + 42)}</p></button>)}
+          {searchMatches.length > searchResultLimit && <button className="reader-search-more" onClick={() => setSearchResultLimit(limit => limit + 100)}>加载更多结果</button>}
+          {searchQuery.trim() && !searchMatches.length && <div className="reader-search-empty">没有找到匹配内容</div>}
+        </div>
+      </aside>}
+
       {/* 目录抽屉 */}
       {showToc && (
         <div className="reader-toc-mask" onClick={() => setShowToc(false)}>
           <div className="reader-toc" onClick={(e) => e.stopPropagation()}>
-            <div className="reader-toc-head">目录（{chapters.length}）</div>
+            <div className="reader-toc-heading"><strong>{video.name}</strong><span>{overallPct}% 已读</span></div>
+            <div className="reader-toc-tabs">
+              <button className={tocSection === 'chapters' ? 'active' : ''} onClick={() => setTocSection('chapters')}>目录 <small>{chapters.length}</small></button>
+              <button className={tocSection === 'bookmarks' ? 'active' : ''} onClick={() => setTocSection('bookmarks')}>书签 <small>{bookmarks.length}</small></button>
+            </div>
             <div className="reader-toc-list">
-              {chapters.length === 0 && <div className="reader-toc-empty">未识别到章节</div>}
-              {chapters.map((ch, i) => (
-                <button
-                  key={i}
-                  className={'reader-toc-item' + (i === activeChapterIdx ? ' active' : '')}
-                  onClick={() => jumpToChapter(ch)}
-                >{ch.title}</button>
-              ))}
+              {tocSection === 'chapters' ? <>
+                {chapters.length === 0 && <div className="reader-toc-empty">未识别到章节</div>}
+                {chapters.map((ch, i) => (
+                  <button key={i} className={'reader-toc-item' + (i === activeChapterIdx ? ' active' : '')} onClick={() => jumpToChapter(ch)}>
+                    <span>{String(i + 1).padStart(2, '0')}</span>{ch.title}
+                  </button>
+                ))}
+              </> : <>
+                {bookmarks.length === 0 && <div className="reader-toc-empty">点击书签按钮，保存当前位置</div>}
+                {bookmarks.map(item => <div className="reader-bookmark-row" key={item.offset}>
+                  <button className="reader-toc-item" onClick={() => { setShowToc(false); jumpToOffset(item.offset); }}>
+                    <span><BookmarkPlus size={14} /></span><span className="reader-bookmark-copy"><strong>{item.label}</strong><small>{item.title}</small></span>
+                  </button>
+                  <button className="reader-bookmark-remove" title="删除书签" aria-label={'删除书签 ' + item.label} onClick={() => {
+                    const next = bookmarks.filter(bookmark => bookmark !== item);
+                    setBookmarks(next);
+                    void api.setSetting(bookmarksKey, JSON.stringify(next));
+                  }}><Trash2 size={14} /></button>
+                </div>)}
+              </>}
             </div>
           </div>
         </div>
@@ -612,7 +759,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
           {!loading && !error && (
             <div
               key={safeChunk}
-              className="reader-columns"
+              className={`reader-columns${readMode === 'horizontal' && spread === 2 ? ' reader-columns-double' : ''}`}
               ref={columnsRef}
               style={{ fontSize, transform: columnsTransform, ['--para-gap' as string]: `${gapEm}em` }}
             >
@@ -636,9 +783,9 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
 
       {/* 底栏：章节 / 页码 / 全书进度 */}
       <div className="reader-footer">
-        {chapters[activeChapterIdx] && (
-          <span className="reader-footer-chapter">{chapters[activeChapterIdx].title}</span>
-        )}
+        <span className="reader-footer-chapter">{chapters[activeChapterIdx]?.title ?? video.name}</span>
+        <input className="reader-progress-slider app-range" aria-label="阅读进度" type="range" min={0} max={Math.max(1, content.length - 1)} value={Math.min(posOffset, Math.max(1, content.length - 1))} style={{ '--range-progress': overallPct + '%' } as React.CSSProperties}
+          onChange={event => jumpToOffset(Number(event.target.value))} />
         <span className="reader-footer-page">
           {readMode === 'scroll'
             ? `${overallPct}%`

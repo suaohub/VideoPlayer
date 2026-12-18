@@ -29,7 +29,7 @@ export function revealApplication() {
   }
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reducedMotion ? 160 : 1120;
+  const duration = reducedMotion ? 160 : 1600;
   root.style.setProperty('--boot-handoff-duration', `${duration}ms`);
   const source = splash.querySelector<HTMLImageElement>('.splash-mark img');
   const target = root.querySelector<HTMLImageElement>('.brand-mark img');
@@ -83,10 +83,10 @@ export function revealApplication() {
       // into the application instead of simply dissolving into a fully formed window.
       const revealSteps = [
         { offset: 0, progress: 0, opacity: 0 },
-        { offset: .14, progress: .035, opacity: .6 },
-        { offset: .38, progress: .36, opacity: .65 },
-        { offset: .66, progress: .85, opacity: .28 },
-        { offset: .84, progress: 1, opacity: 0 },
+        { offset: .23, progress: .035, opacity: .4 },
+        { offset: .45, progress: .36, opacity: .48 },
+        { offset: .72, progress: .85, opacity: .22 },
+        { offset: .9, progress: 1, opacity: 0 },
         { offset: 1, progress: 1, opacity: 0 },
       ];
       animations.push(root.animate(revealSteps.map(({ offset, progress }) => ({
@@ -107,7 +107,7 @@ export function revealApplication() {
         animations.push(element.animate([
           { transform, opacity },
           { transform: `translate(${originX - rect.left - rect.width / 2}px, ${originY - rect.top - rect.height / 2}px) rotate(0deg) scale(.12)`, opacity: 0 },
-        ], { duration: 400, delay: index * 22, easing: 'cubic-bezier(.55, 0, .3, 1)', fill: 'both' }));
+        ], { duration: 820, delay: index * 65, easing: 'cubic-bezier(.55, 0, .3, 1)', fill: 'both' }));
       });
 
       // Use temporary WAAPI effects above the existing page animations; canceling them
@@ -116,7 +116,7 @@ export function revealApplication() {
         animations.push(element.animate([
           { opacity: 0, transform: 'translateY(28px)' },
           { opacity: 1, transform: 'translateY(0)' },
-        ], { duration: 560, delay: 240 + Math.min(index, 5) * 58, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'both' }));
+        ], { duration: 800, delay: 340 + Math.min(index, 5) * 75, easing: 'cubic-bezier(.16, 1, .3, 1)', fill: 'both' }));
       });
     }
     if (!reducedMotion && source && sourceRect && targetRect && sourceRect.width > 0 && targetRect.width > 0) {
@@ -188,8 +188,8 @@ export function revealApplication() {
       ], { duration, easing: 'linear', fill: 'both' }));
     }
     animations.push(splash.animate(reducedMotion ? [{ opacity: 1 }, { opacity: 0 }] : [
-      { offset: 0, opacity: 1 }, { offset: .14, opacity: 1 },
-      { offset: .46, opacity: .38 }, { offset: .84, opacity: 0 }, { offset: 1, opacity: 0 },
+      { offset: 0, opacity: 1 }, { offset: .23, opacity: 1 },
+      { offset: .53, opacity: .38 }, { offset: .9, opacity: 0 }, { offset: 1, opacity: 0 },
     ], {
       duration, easing: 'linear', fill: 'both',
     }));

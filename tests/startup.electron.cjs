@@ -29,6 +29,7 @@ app.whenReady().then(async () => {
     clip: getComputedStyle(document.querySelector('#root')).clipPath,
     logoVisible: getComputedStyle(document.querySelector('.brand-mark img') ?? document.body).visibility,
     theme: document.documentElement.dataset.theme,
+    palette: document.documentElement.dataset.palette,
     source: document.querySelector('.splash-mark img')?.getBoundingClientRect().toJSON(),
     target: document.querySelector('.brand-mark img')?.getBoundingClientRect().toJSON(),
     sourceOpacity: Number(getComputedStyle(document.querySelector('.splash-mark') ?? document.body).opacity),
@@ -45,6 +46,9 @@ app.whenReady().then(async () => {
     for (const settings of [
       { theme: 'night', width: 1280 },
       { theme: 'day', width: 960 },
+      { theme: 'night', width: 1280, palette: 'sunset' },
+      { theme: 'day', width: 960, palette: 'forest' },
+      { theme: 'night', width: 960, palette: 'lunar' },
       { theme: 'night', width: 960, slow: true },
       { theme: 'night', width: 960, fullscreen: true },
       { theme: 'day', width: 960, reduced: true },
@@ -53,12 +57,12 @@ app.whenReady().then(async () => {
       { theme: 'night', width: 960, paused: true },
       { theme: 'night', width: 960, resize: true },
     ]) {
-      const name = settings.slow ? 'slow' : settings.fullscreen ? 'fullscreen' : settings.reduced ? 'reduced' : settings.fail ? 'failure' : settings.noAnimation ? 'fallback' : settings.paused ? 'paused' : settings.resize ? 'resize' : settings.theme;
+      const name = settings.palette ?? (settings.slow ? 'slow' : settings.fullscreen ? 'fullscreen' : settings.reduced ? 'reduced' : settings.fail ? 'failure' : settings.noAnimation ? 'fallback' : settings.paused ? 'paused' : settings.resize ? 'resize' : settings.theme);
       const win = new BrowserWindow({ show: false, frame: false, width: settings.width, height: settings.fullscreen ? 720 : 640,
         webPreferences: { offscreen: true, backgroundThrottling: false } });
       windows.push(win);
       await win.loadFile(path.join(directory, 'index.html'), { query: {
-        theme: settings.theme, ...(settings.fail ? { 'fail-settings': '1' } : {}),
+        theme: settings.theme, palette: settings.palette ?? 'classic', ...(settings.fail ? { 'fail-settings': '1' } : {}),
         ...(settings.fullscreen ? { fullscreen: '1' } : {}),
         ...(settings.noAnimation ? { 'no-animation-api': '1' } : {}),
       } });
@@ -73,16 +77,21 @@ app.whenReady().then(async () => {
         const timer = setInterval(() => { if (window.startupCheck && document.querySelector('.brand-mark img')) { clearInterval(timer); clearTimeout(timeout); resolve(); } }, 10);
       })`);
       if (!settings.fail) {
-        await pause(settings.slow ? 1800 : settings.reduced ? 50 : 700);
+        await pause(settings.reduced ? 50 : 1900);
         const loading = await state(win);
         assert(loading.splash && loading.rootVisible === 'hidden' && loading.inert, 'Application was exposed before data finished loading');
         assert(loading.stage === 'library', 'Startup did not show the real media-loading stage');
         assert(loading.theme === settings.theme, 'Splash changed the selected theme');
+        assert(loading.palette === (settings.palette ?? 'classic'), 'Splash changed the selected palette');
         await win.webContents.executeJavaScript(`(() => {
-          for (const selector of ['.splash-title', '.splash-copy', '.splash-mark', '.splash-visual']) {
+          for (const selector of ['.splash-title', '.splash-copy', '.splash-mark', '.splash-visual', '.splash-cinema', '.splash-audio', '.splash-reading', '.splash-comic']) {
             const rect = document.querySelector(selector).getBoundingClientRect();
             if (rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) throw new Error('Splash content is clipped: ' + selector);
           }
+          if (document.querySelectorAll('.splash-tile').length !== 4) throw new Error('Missing one of the four product media forms');
+          if (document.querySelector('.splash-cinema svg').getBoundingClientRect().width < 100) throw new Error('Cinema illustration is too small');
+          const book = document.querySelector('.splash-reading');
+          if (getComputedStyle(book).zIndex <= getComputedStyle(document.querySelector('.splash-cinema')).zIndex) throw new Error('Reading pages are hidden behind cinema');
         })()`);
         await screenshot(win, 'splash-' + name);
         await win.webContents.executeJavaScript('window.startupCheck.releaseData()');
@@ -103,7 +112,7 @@ app.whenReady().then(async () => {
           await win.webContents.executeJavaScript('window.startupCheck.revealApplication()');
           const repeated = await state(win);
           assert(repeated.flying === flyingCount && repeated.effects === 1, 'Repeated readiness created duplicate transition effects');
-          await pause(330);
+          await pause(450);
           const middle = await state(win);
           assert(middle.splash && middle.opacity > 0 && middle.opacity < 1 && middle.flying === flyingCount, 'Splash was removed before the crossfade finished');
           assert(middle.clip.startsWith('circle('), 'Application did not use the expanding circular reveal');

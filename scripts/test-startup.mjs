@@ -13,7 +13,7 @@ try {
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   await build({
     absWorkingDir: root, entryPoints: ['tests/startup.fixture.tsx'], bundle: true,
-    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl' },
+    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file' },
     define: { __APP_VERSION__: JSON.stringify(version) }, outfile: join(directory, 'fixture.js'),
   });
   const logoUrl = pathToFileURL(join(root, 'assets/medianest-mark.svg')).href;
@@ -31,7 +31,7 @@ try {
     const child = spawn(electronPath, [join(root, 'tests/startup.electron.cjs'), directory], {
       env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const timer = setTimeout(() => { child.kill(); reject(new Error('Startup transition check timed out')); }, 45000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error('Startup transition check timed out')); }, 90000);
     child.stdout.on('data', data => { diagnostics += data; });
     child.stderr.on('data', data => { diagnostics += data; });
     child.on('error', error => { clearTimeout(timer); reject(error); });

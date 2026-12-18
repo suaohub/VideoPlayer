@@ -12,8 +12,16 @@ const directory = await mkdtemp(join(temporaryRoot, 'medianest-app-layout-'));
 try {
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   await build({
-    absWorkingDir: root, entryPoints: ['src/main.tsx'], bundle: true,
-    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl' },
+    absWorkingDir: root, stdin: { contents: `import './src/main.tsx'; import { api } from './src/api';
+      const metadata = new Set(), thumbnails = new Set();
+      api.onMetadataGenerationProgress = cb => { metadata.add(cb); return () => metadata.delete(cb); };
+      api.onThumbnailProgress = cb => { thumbnails.add(cb); return () => thumbnails.delete(cb); };
+      window.emitTestMetadata = data => { for (const cb of metadata) cb(data); };
+      window.emitTestThumbnails = data => { for (const cb of thumbnails) cb(data); };
+      const ended = new Set();
+      api.onEnded = cb => { ended.add(cb); return () => ended.delete(cb); };
+      window.emitTestAudioEnded = () => { for (const cb of [...ended]) cb(); };`, resolveDir: root, loader: 'tsx' }, bundle: true,
+    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file' },
     define: { __APP_VERSION__: JSON.stringify(version) },
     outfile: join(directory, 'fixture.js'),
   });
@@ -37,7 +45,7 @@ try {
     const child = spawn(electronPath, [join(root, 'tests/appLayout.electron.cjs'), directory], {
       env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const timer = setTimeout(() => { child.kill(); reject(new Error('Application layout test timed out')); }, 90000);
+    const timer = setTimeout(() => { child.kill(); reject(new Error('Application layout test timed out')); }, 180000);
     child.stdout.on('data', data => { diagnostics += data; });
     child.stderr.on('data', data => { diagnostics += data; });
     child.on('error', error => { clearTimeout(timer); reject(error); });

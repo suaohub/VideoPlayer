@@ -1,7 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { VideoFilter, MergeProgressInfo } from '../src/types';
+import type { MergeOutputSettings } from '../src/mergeOutput';
+import type { VideoFilter, MergeProgressInfo, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from '../src/types';
+import type { ShortcutMap } from '../src/shortcuts';
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  getPlayerShortcuts: () => ipcRenderer.invoke('get-player-shortcuts'),
+  checkPlayerShortcuts: (bindings: ShortcutMap) => ipcRenderer.invoke('check-player-shortcuts', bindings),
+  savePlayerShortcuts: (bindings: ShortcutMap) => ipcRenderer.invoke('save-player-shortcuts', bindings),
   // ---------- 播放控制 ----------
   playVideo: (videoPath: string, playlistPaths?: string[]) => ipcRenderer.invoke('play-video', videoPath, playlistPaths),
   openVideoDirectory: (videoPath: string) => ipcRenderer.invoke('open-video-directory', videoPath),
@@ -12,6 +17,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   seekRelative: (seconds: number) => ipcRenderer.invoke('seek-relative', seconds),
   setVolume: (volume: number) => ipcRenderer.invoke('set-volume', volume),
   setSpeed: (speed: number) => ipcRenderer.invoke('set-speed', speed),
+  setMute: (muted: boolean) => ipcRenderer.invoke('set-mute', muted),
   getPlaybackProgress: (videoIdOrPath: number | string) => ipcRenderer.invoke('get-playback-progress', videoIdOrPath),
   savePlaybackProgress: (
     videoIdOrPath: number | string,
@@ -20,6 +26,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     completed?: boolean,
   ) => ipcRenderer.invoke('save-playback-progress', videoIdOrPath, position, duration, completed),
   clearPlaybackProgress: (videoIdOrPath: number | string) => ipcRenderer.invoke('clear-playback-progress', videoIdOrPath),
+  clearPlaybackHistory: () => ipcRenderer.invoke('clear-playback-history'),
   getRecentPlayback: (limit?: number) => ipcRenderer.invoke('get-recent-playback', limit),
   getMediaUrl: (videoPath: string) => ipcRenderer.invoke('get-media-url', videoPath),
   saveWallpaperFrame: (dataUrl: string) => ipcRenderer.invoke('save-wallpaper-frame', dataUrl),
@@ -30,6 +37,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   readTextFile: (filePath: string) => ipcRenderer.invoke('read-text-file', filePath),
   listComicPages: (comicDir: string) => ipcRenderer.invoke('list-comic-pages', comicDir),
+  getComicBook: (directory: string) => ipcRenderer.invoke('get-comic-book', directory),
+  getMusicArtwork: (filePath: string) => ipcRenderer.invoke('get-music-artwork', filePath),
+  getAudioCaptions: (filePath: string) => ipcRenderer.invoke('get-audio-captions', filePath),
+  saveAudioCaption: (filePath: string, format: AudioCaptionFormat, content: string, model?: AudioTranscriptionModel | null) => ipcRenderer.invoke('save-audio-caption', filePath, format, content, model),
+  generateAudioCaptions: (filePath: string, language: AudioTranscriptionLanguage, overwriteSidecar?: boolean, model?: AudioTranscriptionModel) => ipcRenderer.invoke('generate-audio-captions', filePath, language, overwriteSidecar, model),
+  cancelAudioTranscription: () => ipcRenderer.invoke('cancel-audio-transcription'),
+  onAudioTranscriptionProgress: (callback: (progress: AudioTranscriptionProgress) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, progress: AudioTranscriptionProgress) => callback(progress);
+    ipcRenderer.on('audio-transcription-progress', listener);
+    return () => ipcRenderer.removeListener('audio-transcription-progress', listener);
+  },
 
   onTimePosition: (callback: (position: number) => void) => {
     const listener = (_: Electron.IpcRendererEvent, position: number) => callback(position);
@@ -51,6 +69,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('mpv-volume', listener);
     return () => ipcRenderer.removeListener('mpv-volume', listener);
   },
+  onMute: (callback: (muted: boolean) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, muted: boolean) => callback(muted);
+    ipcRenderer.on('mpv-mute', listener);
+    return () => ipcRenderer.removeListener('mpv-mute', listener);
+  },
   onSpeed: (callback: (speed: number) => void) => {
     const listener = (_: Electron.IpcRendererEvent, speed: number) => callback(speed);
     ipcRenderer.on('mpv-speed', listener);
@@ -61,6 +84,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('mpv-stopped', listener);
     return () => ipcRenderer.removeListener('mpv-stopped', listener);
   },
+  onEnded: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('mpv-ended', listener);
+    return () => ipcRenderer.removeListener('mpv-ended', listener);
+  },
 
   // ---------- 导入与查询 ----------
   selectImportSource: () => ipcRenderer.invoke('select-import-source'),
@@ -69,7 +97,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFolders: () => ipcRenderer.invoke('select-folders'),
   selectOrganizeOutputFolder: () => ipcRenderer.invoke('select-organize-output-folder'),
   selectVideoFiles: () => ipcRenderer.invoke('select-video-files'),
-  mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string) => ipcRenderer.invoke('merge-videos', videoPaths, totalDuration, protectedPaths, outputName),
+  selectMergeOutputFolder: (defaultPath?: string) => ipcRenderer.invoke('select-merge-output-folder', defaultPath),
+  markMergedSourcesForDeletion: (sources: { id: number; path: string }[], outputPath: string) => ipcRenderer.invoke('mark-merged-sources-for-deletion', sources, outputPath),
+  inspectMergeSources: (paths: string[]) => ipcRenderer.invoke('inspect-merge-sources', paths),
+  mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string, outputDirectory?: string, outputSettings?: MergeOutputSettings) => ipcRenderer.invoke('merge-videos', videoPaths, totalDuration, protectedPaths, outputName, outputDirectory, outputSettings),
+  cancelMerge: () => ipcRenderer.invoke('cancel-merge'),
   onMergeProgress: (callback: (progress: number, info?: MergeProgressInfo) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: number, info?: MergeProgressInfo) => callback(progress, info);
     ipcRenderer.on('merge-progress', listener);
@@ -100,6 +132,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     destinationRootPath,
     confirmExisting,
   ),
+  getFileAnalysis: () => ipcRenderer.invoke('get-file-analysis'),
   getFolderTree: (mediaType?: string) => ipcRenderer.invoke('get-folder-tree', mediaType),
   getVideos: (filter: VideoFilter) => ipcRenderer.invoke('get-videos', filter),
   getVideoCount: (mediaType?: string) => ipcRenderer.invoke('get-video-count', mediaType),

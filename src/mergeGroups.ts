@@ -1,4 +1,5 @@
 import type { Folder, Video } from './types';
+import type { MergeOutputSettings } from './mergeOutput';
 
 export function mergeVolume(path: string): string {
   const normalized = path.replace(/\\/g, '/');
@@ -21,34 +22,32 @@ export function isMergeVideo(video: Video): boolean {
   return videoExtensions.has(video.ext.replace(/^\./, '').toLowerCase());
 }
 
-export function mergeFormatKey(video: Video): string {
-  return JSON.stringify([video.ext.toLowerCase().replace(/^\./, ''), video.width ?? 0, video.height ?? 0,
-    video.video_codec?.toLowerCase() ?? '', video.video_bit_depth ?? 0, video.audio_codec?.toLowerCase() ?? '',
-    video.audio_channels ?? 0, video.audio_channel_layout?.toLowerCase() ?? '']);
+export interface MergeRequest { videos: Video[]; outputName: string; outputDirectory?: string; label?: string; outputSettings?: MergeOutputSettings }
+
+export function uniqueMergeVideos(videos: Video[]): Video[] {
+  const seen = new Set<string>();
+  return videos.filter(video => {
+    const path = video.path.replace(/\\/g, '/').toLowerCase();
+    if (!isMergeVideo(video) || seen.has(path)) return false;
+    seen.add(path);
+    return true;
+  });
 }
 
-export interface MergeVideoGroup { key: string; label: string; videos: Video[] }
-export interface MergeRequest { videos: Video[]; outputName: string }
+export const clipDuration = (value: number | null): number | null =>
+  value != null && Number.isFinite(value) && value > 0 ? value : null;
 
-export function groupMergeVideos(videos: Video[]): MergeVideoGroup[] {
-  const groups = new Map<string, MergeVideoGroup>();
-  const seen = new Set<string>();
-  for (const video of videos) {
-    const path = video.path.replace(/\\/g, '/').toLowerCase();
-    if (!isMergeVideo(video) || seen.has(path)) continue;
-    seen.add(path);
-    const key = mergeFormatKey(video);
-    let group = groups.get(key);
-    if (!group) {
-      const label = [video.ext.replace(/^\./, '').toUpperCase(),
-        video.width && video.height ? `${video.width} × ${video.height}` : '分辨率待获取',
-        video.video_codec || '编码待获取', video.video_bit_depth ? `${video.video_bit_depth} bit` : '',
-        video.audio_codec || '', video.audio_channels ? `${video.audio_channels} 声道` : ''].filter(Boolean).join(' · ');
-      group = { key, label, videos: [] };
-      groups.set(key, group);
-    }
-    group.videos.push(video);
-  }
-  const duration = (video: Video) => video.duration != null && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Infinity;
-  return [...groups.values()].map((group) => ({ ...group, videos: group.videos.sort((a, b) => duration(a) - duration(b) || a.id - b.id) }));
+export function durationLabel(value: number | null): string {
+  if (value == null) return '待获取';
+  const seconds = Math.round(value);
+  const minutes = Math.floor(seconds / 60);
+  return (minutes >= 60 ? Math.floor(minutes / 60) + ':' + String(minutes % 60).padStart(2, '0') : String(minutes).padStart(2, '0'))
+    + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '待获取';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const index = Math.min(units.length - 1, Math.max(0, Math.floor(Math.log(bytes) / Math.log(1024))));
+  return new Intl.NumberFormat('zh-CN', { maximumFractionDigits: index ? 1 : 0 }).format(bytes / 1024 ** index) + ' ' + units[index];
 }

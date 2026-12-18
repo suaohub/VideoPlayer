@@ -1,5 +1,7 @@
-import { Video, Tag, Folder, VideoFilter, ImportSourceSelection, RefreshResult, PlaybackProgress, RecentPlayback, MediaLibraryHealth, MergeProgressInfo } from './types';
+import { Video, Tag, Folder, VideoFilter, ImportSourceSelection, RefreshResult, PlaybackProgress, RecentPlayback, MediaLibraryHealth, MergeProgressInfo, MergeResult, AudioCaptionData, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from './types';
+import type { MergeInspection, MergeOutputSettings } from './mergeOutput';
 import { generateMockData } from './mock/mockData';
+import { DEFAULT_SHORTCUTS, readShortcuts, validateShortcuts, type ShortcutMap } from './shortcuts';
 import { isAudioFile, isTextFile, isComicExt } from './media';
 
 // 浏览器预览没有 Electron preload 时自动使用 mock，Electron 窗口仍走真实 IPC。
@@ -101,6 +103,18 @@ function mockGetVideos(filter: VideoFilter): Video[] {
 // ---------- 统一 API ----------
 // mock 模式返回假数据；真实模式转发给 window.electronAPI
 export const api = {
+  async getPlayerShortcuts() {
+    return USE_MOCK ? validateShortcuts(readShortcuts(localStorage.getItem('playerShortcuts'))) : window.electronAPI.getPlayerShortcuts();
+  },
+  async checkPlayerShortcuts(bindings: ShortcutMap) {
+    return USE_MOCK ? validateShortcuts(bindings) : window.electronAPI.checkPlayerShortcuts(bindings);
+  },
+  async savePlayerShortcuts(bindings: ShortcutMap) {
+    if (!USE_MOCK) return window.electronAPI.savePlayerShortcuts(bindings);
+    const checked = validateShortcuts(bindings ?? DEFAULT_SHORTCUTS);
+    if (!checked.issues.length) localStorage.setItem('playerShortcuts', JSON.stringify(checked.bindings));
+    return { ...checked, success: !checked.issues.length, appliedToPlayer: false };
+  },
   // 查询
   async getVideos(filter: VideoFilter): Promise<Video[]> {
     if (USE_MOCK) return mockGetVideos(filter);
@@ -150,6 +164,12 @@ export const api = {
   async organizeFolders(folderIds: number[], destinationRootPath?: string, confirmExisting = false) {
     if (USE_MOCK) return { success: true, movedCount: 0, skippedCount: 0 };
     return window.electronAPI.organizeFolders(folderIds, destinationRootPath, confirmExisting);
+  },
+  async getFileAnalysis(): Promise<import('./fileAnalysis').FileAnalysisData> {
+    if (!USE_MOCK) return window.electronAPI.getFileAnalysis();
+    return { folders: dataset.folders, checkedAt: Date.now(), files: dataset.videos.map(video => ({ id: video.id, name: video.name, path: video.path, folderId: video.folder_id, ext: video.ext, bytes: video.size, marked: video.marked_for_deletion })), rows: dataset.videos.map(video => ({
+      folderId: video.folder_id, ext: video.ext, bytes: video.size, count: 1, markedBytes: video.marked_for_deletion ? video.size : 0,
+    })) };
   },
   async getFolderTree(mediaType?: import('./types').MediaType): Promise<Folder[]> {
     if (USE_MOCK) return dataset.folders;
@@ -265,9 +285,24 @@ export const api = {
     }
     return window.electronAPI.selectVideoFiles();
   },
-  async mergeVideos(videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string): Promise<{ success: boolean; path?: string; error?: string; warning?: string }> {
+  async selectMergeOutputFolder(defaultPath?: string): Promise<string | null> {
+    if (USE_MOCK) return null;
+    return window.electronAPI.selectMergeOutputFolder(defaultPath);
+  },
+  async markMergedSourcesForDeletion(sources: { id: number; path: string }[], outputPath: string) {
+    if (USE_MOCK) return { success: false, error: '示例媒体不可移入回收站' };
+    return window.electronAPI.markMergedSourcesForDeletion(sources, outputPath);
+  },
+  async inspectMergeSources(paths: string[]): Promise<MergeInspection> {
+    if (USE_MOCK) return { sources: [], failures: paths.map(path => ({ path, error: '浏览器预览无法读取真实视频规格' })) };
+    return window.electronAPI.inspectMergeSources(paths);
+  },
+  async mergeVideos(videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string, outputDirectory?: string, outputSettings?: MergeOutputSettings): Promise<MergeResult> {
     if (USE_MOCK) return { success: false, error: '浏览器预览不支持合并视频' };
-    return window.electronAPI.mergeVideos(videoPaths, totalDuration, protectedPaths, outputName);
+    return window.electronAPI.mergeVideos(videoPaths, totalDuration, protectedPaths, outputName, outputDirectory, outputSettings);
+  },
+  async cancelMerge() {
+    if (!USE_MOCK) await window.electronAPI.cancelMerge();
   },
   onMergeProgress(callback: (progress: number, info?: MergeProgressInfo) => void): (() => void) | void {
     if (USE_MOCK) return undefined;
@@ -334,6 +369,41 @@ export const api = {
     if (window.electronAPI?.listComicPages) return window.electronAPI.listComicPages(comicDir);
     return { success: false, pages: [], error: 'no electronAPI' };
   },
+  async getComicBook(directory: string): Promise<import('./comics').ComicBookResult> {
+    if (USE_MOCK) {
+      const { pages } = await api.listComicPages(directory);
+      return { success: true, book: { path: directory, name: directory.split(/[\\/]/).pop() ?? '本地作品', chapters: [
+        { path: directory + '/第一章', name: '第一章 初见', pages },
+        { path: directory + '/第二章', name: '第二章 远行', pages: [...pages].reverse() },
+        { path: directory + '/第十章', name: '第十章 归途', pages },
+      ] } };
+    }
+    return window.electronAPI.getComicBook(directory);
+  },
+  async getMusicArtwork(filePath: string): Promise<string | null> {
+    if (USE_MOCK) return null;
+    return window.electronAPI.getMusicArtwork(filePath);
+  },
+  async getAudioCaptions(filePath: string): Promise<AudioCaptionData> {
+    if (USE_MOCK) return { success: true, lrc: null, srt: null, source: 'empty' };
+    return window.electronAPI.getAudioCaptions(filePath);
+  },
+  async saveAudioCaption(filePath: string, format: AudioCaptionFormat, content: string, model?: AudioTranscriptionModel | null): Promise<{ success: boolean; location?: 'sidecar' | 'appdata'; warning?: string; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览无法保存歌词或字幕' };
+    return window.electronAPI.saveAudioCaption(filePath, format, content, model);
+  },
+  async generateAudioCaptions(filePath: string, language: AudioTranscriptionLanguage, overwriteSidecar = false, model: AudioTranscriptionModel = 'base'): Promise<AudioCaptionData> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览无法运行本地语音识别' };
+    return window.electronAPI.generateAudioCaptions(filePath, language, overwriteSidecar, model);
+  },
+  async cancelAudioTranscription(): Promise<boolean> {
+    if (USE_MOCK) return false;
+    return window.electronAPI.cancelAudioTranscription();
+  },
+  onAudioTranscriptionProgress(callback: (progress: AudioTranscriptionProgress) => void): (() => void) | void {
+    if (USE_MOCK) return undefined;
+    return window.electronAPI.onAudioTranscriptionProgress(callback);
+  },
   async setFullscreen(on: boolean): Promise<boolean> {
     if (window.electronAPI?.setFullscreen) return window.electronAPI.setFullscreen(on);
     return false;
@@ -381,6 +451,10 @@ export const api = {
     if (window.electronAPI?.setSpeed) return window.electronAPI.setSpeed(speed);
     return { success: true };
   },
+  async setMuted(muted: boolean): Promise<{ success: boolean }> {
+    if (window.electronAPI?.setMute) return window.electronAPI.setMute(muted);
+    return { success: true };
+  },
 
   // 最近播放与断点（真实模式落 SQLite；mock 模式使用 localStorage 便于 UI 预览）
   async getPlaybackProgress(videoIdOrPath: number | string): Promise<PlaybackProgress | null> {
@@ -421,6 +495,13 @@ export const api = {
       return { success: true };
     }
     return window.electronAPI?.clearPlaybackProgress?.(videoIdOrPath) ?? { success: false, error: 'no electronAPI' };
+  },
+  async clearPlaybackHistory(): Promise<{ success: boolean; deletedCount?: number; error?: string }> {
+    if (!USE_MOCK) return window.electronAPI.clearPlaybackHistory();
+    const keys = Object.keys(localStorage).filter(key => key.startsWith('playback:'));
+    for (const key of Object.keys(localStorage)) if (key.startsWith('setting:reader:pos:') || key.startsWith('setting:comic:pos:')) localStorage.removeItem(key);
+    for (const key of keys) localStorage.removeItem(key);
+    return { success: true, deletedCount: keys.length };
   },
   async getRecentPlayback(limit?: number): Promise<RecentPlayback[]> {
     if (USE_MOCK) {
@@ -482,11 +563,17 @@ export const api = {
   onVolume(cb: (volume: number) => void) {
     return window.electronAPI?.onVolume?.(cb);
   },
+  onMute(cb: (muted: boolean) => void) {
+    return window.electronAPI?.onMute?.(cb);
+  },
   onSpeed(cb: (speed: number) => void) {
     return window.electronAPI?.onSpeed?.(cb);
   },
   onStopped(cb: () => void) {
     return window.electronAPI?.onStopped?.(cb);
+  },
+  onEnded(cb: () => void) {
+    return window.electronAPI?.onEnded?.(cb);
   },
 
   // 事件订阅（透传，mock 下 electronAPI 仍存在）

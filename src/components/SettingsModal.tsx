@@ -9,6 +9,8 @@ import { useAppFeedback } from './AppFeedback';
 import type { TransparencyAreas } from '../App';
 import { AppearanceSettingsPanel, HiddenFoldersSettingsPanel, LibrarySettingsPanel } from './SettingsPanels';
 import './SettingsPanels.css';
+import { ShortcutSettings } from './ShortcutSettings';
+import type { ThemePalette } from '../themePalettes';
 
 export interface SettingsModalProps {
   onClose: () => void;
@@ -16,8 +18,8 @@ export interface SettingsModalProps {
   onImport: () => void;
   importing: boolean;
   importProgress: ImportProgress | null;
-  thumbnailBusy: boolean;
   onClearCache: () => void;
+  onClearPlaybackHistory: () => Promise<void>;
   onRefreshLibrary: () => void;
   refreshing: boolean;
   hiddenFolders: Folder[];
@@ -26,6 +28,8 @@ export interface SettingsModalProps {
   // 外观
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
+  themePalette: ThemePalette;
+  onThemePaletteChange: (palette: ThemePalette) => void;
   backgroundImagePath: string | null;
   backgroundOpacity: number;
   onSelectBackground: () => void;
@@ -50,13 +54,13 @@ export interface SettingsModalProps {
 }
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
-type SettingsSection = 'hidden' | 'library' | 'organize' | 'appearance';
-const DEFAULT_SETTINGS_TAB_ORDER: SettingsSection[] = ['library', 'organize', 'hidden', 'appearance'];
+type SettingsSection = 'hidden' | 'library' | 'organize' | 'appearance' | 'shortcuts';
+const DEFAULT_SETTINGS_TAB_ORDER: SettingsSection[] = ['library', 'organize', 'hidden', 'appearance', 'shortcuts'];
 const SETTINGS_TAB_LABELS: Record<SettingsSection, string> = {
-  hidden: '隐藏目录', library: '媒体库', organize: '视频整理', appearance: '外观',
+  hidden: '隐藏目录', library: '媒体库', organize: '视频整理', appearance: '外观', shortcuts: '快捷键',
 };
 const SETTINGS_TAB_ICONS: Record<SettingsSection, LucideIcon> = {
-  hidden: EyeOff, library: FolderPlus, organize: FolderKanban, appearance: ImageIcon,
+  hidden: EyeOff, library: FolderPlus, organize: FolderKanban, appearance: ImageIcon, shortcuts: SlidersHorizontal,
 };
 
 function organizeFolderName(outputPath: string | null): string {
@@ -83,7 +87,7 @@ function matchesCategorySearch(name: string, terms: string[]): boolean {
 export function SettingsModal(props: SettingsModalProps) {
   const { confirm: confirmDialog, notify } = useAppFeedback();
   const {
-    onClose, importing, thumbnailBusy, refreshing, hiddenFolders, settingsBackdropBlur,
+    onClose, importing, refreshing, hiddenFolders, settingsBackdropBlur,
     organizeCategories,
     onCreateOrganizeCategory, onDeleteOrganizeCategory, onToggleOrganizeCategory,
     onReorderOrganizeCategories,
@@ -136,11 +140,9 @@ export function SettingsModal(props: SettingsModalProps) {
           const migrated = parsed.filter((item): item is SettingsSection =>
             item !== 'all' && DEFAULT_SETTINGS_TAB_ORDER.includes(item as SettingsSection));
           const unique = [...new Set(migrated)];
-          if (unique.length === DEFAULT_SETTINGS_TAB_ORDER.length) {
-            setTabOrder(unique);
-            if (JSON.stringify(parsed) !== JSON.stringify(unique)) {
-              void api.setSetting('settingsTabOrder', JSON.stringify(unique));
-            }
+          setTabOrder([...unique, ...DEFAULT_SETTINGS_TAB_ORDER.filter(item => !unique.includes(item))]);
+          if (JSON.stringify(parsed) !== JSON.stringify([...unique, ...DEFAULT_SETTINGS_TAB_ORDER.filter(item => !unique.includes(item))])) {
+            void api.setSetting('settingsTabOrder', JSON.stringify([...unique, ...DEFAULT_SETTINGS_TAB_ORDER.filter(item => !unique.includes(item))]));
           }
         }
       } catch { /* ignore invalid preference */ }
@@ -188,7 +190,7 @@ export function SettingsModal(props: SettingsModalProps) {
   return (
     <div
       className="settings-overlay"
-      style={{ '--settings-backdrop-blur': `${importing || refreshing || thumbnailBusy ? 0 : settingsBackdropBlur}px` } as CSSProperties}
+      style={{ '--settings-backdrop-filter': settingsBackdropBlur > 0 ? `blur(${settingsBackdropBlur}px)` : 'none' } as CSSProperties}
       onMouseDown={(e) => {
         // Only clicks on the scrim itself close the drawer; controls inside remain interactive.
         if (e.target === e.currentTarget) onClose();
@@ -252,6 +254,8 @@ export function SettingsModal(props: SettingsModalProps) {
           <div className={`settings-content settings-content-${activeSection}`}>
 
         <HiddenFoldersSettingsPanel {...props} folders={settingsFolders} foldersLoading={settingsFoldersLoading} />
+
+        {activeSection === 'shortcuts' && <ShortcutSettings />}
 
         <LibrarySettingsPanel {...props} folders={settingsFolders} foldersLoading={settingsFoldersLoading} foldersError={settingsFoldersError} onOpenFolder={openSourceFolder} />
 

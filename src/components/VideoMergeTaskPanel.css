@@ -1,44 +1,49 @@
-.merge-task-panel { position: fixed; z-index: 45; right: 22px; top: 100px; width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 126px); display: flex; flex-direction: column; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--line-default); border-radius: 14px; box-shadow: 0 18px 60px rgba(0,0,0,.28); overflow: hidden; }
-.merge-task-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; border-bottom: 1px solid var(--line-default); }
+.merge-task-panel { position: fixed; z-index: 45; right: 22px; top: 100px; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 126px); display: flex; flex-direction: column; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--line-default); border-radius: 16px; box-shadow: 0 18px 60px rgba(0,0,0,.28); overflow: hidden; }
+.merge-task-panel-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 17px; border-bottom: 1px solid var(--line-subtle); }
+.merge-task-title { display: flex; align-items: center; gap: 10px; }
+.merge-task-title > span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .merge-task-panel-head h2 { margin: 0; font-size: 16px; }
-.merge-task-panel-head p { margin: 6px 0 0; color: var(--text-tertiary); font-size: 12px; }
-.merge-task-panel-head button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; }
-.merge-task-panel-head button:hover { background: var(--surface-2); }
-.merge-task-overall { padding: 16px 20px; }
-.merge-task-overall > div { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; font-size: 12px; }
+.merge-task-panel-head p { margin: 3px 0 0; color: var(--text-secondary); font-size: 11px; }
+.merge-task-panel button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 9px; border: 1px solid var(--line-default); border-radius: 7px; background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 11px; cursor: pointer; }
+.merge-task-panel button:hover:not(:disabled) { border-color: var(--accent); }
+.merge-task-panel button:disabled { cursor: default; opacity: .45; }
+.merge-task-panel-head button { width: 31px; height: 31px; border-color: transparent; color: var(--text-secondary); }
+.merge-task-overall { padding: 12px 17px; background: color-mix(in srgb, var(--accent) 5%, var(--surface-1)); }
+.merge-task-overall > div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .merge-task-overall span { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.merge-task-panel progress { display: block; appearance: none; width: 100%; height: 5px; border: 0; border-radius: 4px; overflow: hidden; background: var(--surface-2); accent-color: var(--accent); }
-.merge-task-panel progress::-webkit-progress-bar { background: var(--surface-2); }
+.merge-task-panel progress { display: block; appearance: none; width: 100%; height: 4px; margin-top: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--surface-2); accent-color: var(--accent); }
+.merge-task-panel progress::-webkit-progress-bar { background: var(--line-subtle); }
 .merge-task-panel progress::-webkit-progress-value { background: var(--accent); }
-.merge-task-groups { min-height: 0; overflow-y: auto; padding: 0 20px 16px; }
-.merge-task-group { border: 1px solid var(--line-default); border-radius: 9px; margin-top: 10px; overflow: hidden; }
-.merge-task-group summary { display: flex; align-items: center; gap: 8px; padding: 13px 12px; cursor: pointer; list-style: none; font-size: 12px; background: var(--surface-2); }
-.merge-task-group summary::-webkit-details-marker { display: none; }
-.merge-task-group summary > span { color: var(--text-tertiary); }
-.merge-task-group-status { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; white-space: nowrap; }
+.merge-task-groups { min-height: 0; overflow-y: auto; padding: 0 16px 12px; }
+.merge-task-group { border: 1px solid var(--line-default); border-radius: 10px; margin-top: 10px; overflow: hidden; }
+.merge-task-group-head { display: flex; align-items: center; gap: 8px; padding: 10px; background: var(--surface-2); }
+.merge-task-file-icon { display: grid; place-items: center; width: 29px; height: 29px; flex: 0 0 auto; border-radius: 7px; background: var(--surface-1); color: var(--accent); }
+.merge-task-group-head div { min-width: 0; flex: 1; }
+.merge-task-group-head :is(h3, p) { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.merge-task-group-head h3 { font-size: 12px; }
+.merge-task-group-head p { margin-top: 2px; color: var(--text-secondary); font-size: 10px; }
+.merge-task-group-status { flex: 0 0 auto; color: var(--text-secondary); font-size: 11px; }
 .merge-task-group.is-running .merge-task-group-status { color: var(--accent); }
-.merge-task-group.is-success .merge-task-group-status { color: #16c784; }
-.merge-task-group.is-error .merge-task-group-status, .merge-task-error { color: #ef5b67; }
-.merge-task-group:not([open]) .merge-task-chevron { transform: rotate(-90deg); }
-.merge-task-group ol { margin: 0; padding: 0; list-style: none; counter-reset: merge-clip; }
-.merge-task-group li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line-default); counter-increment: merge-clip; }
-.merge-task-group li::before { content: counter(merge-clip); width: 16px; flex-shrink: 0; color: var(--text-tertiary); font-size: 11px; text-align: center; }
-.merge-task-group li img, .merge-task-video-placeholder { width: 52px; height: 34px; object-fit: cover; border-radius: 4px; flex-shrink: 0; background: var(--surface-2); }
-.merge-task-video-placeholder { display: grid; place-items: center; color: var(--text-tertiary); }
-.merge-task-group li > div { min-width: 0; flex: 1; display: grid; gap: 4px; }
-.merge-task-group li strong, .merge-task-group li div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.merge-task-group li strong { font-size: 12px; font-weight: 500; }
-.merge-task-group li div span, .merge-task-group li small { color: var(--text-tertiary); font-size: 10px; }
-.merge-task-output, .merge-task-error { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line-default); overflow-wrap: anywhere; font-size: 11px; line-height: 1.6; }
-.merge-task-output { color: var(--text-secondary); }
-.merge-task-panel footer { border-top: 1px solid var(--line-default); padding: 12px 20px; color: var(--text-tertiary); font-size: 11px; }
-.merge-task-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (max-width: 640px) { .merge-task-panel { top: 72px; right: 10px; max-height: calc(100dvh - 92px); width: calc(100vw - 20px); } .merge-task-group li small { display: none; } }
+.merge-task-group.is-success :is(.merge-task-group-status, .merge-task-file-icon) { color: var(--success, #24a477); }
+.merge-task-group.is-error :is(.merge-task-group-status, .merge-task-file-icon), .merge-task-error { color: var(--danger, #e75563); }
+.merge-task-status-spin { animation: merge-task-spin 1s linear infinite; }
+.merge-task-group > progress { margin: 0; border-radius: 0; }
+.merge-task-result-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 9px 10px; }
+.merge-task-result-actions span { color: var(--text-secondary); font-size: 11px; }
+.merge-task-result-actions .merge-task-play { border-color: transparent; background: var(--accent); color: var(--accent-contrast); }
+.merge-task-result-actions .merge-task-cleanup { margin-left: auto; color: var(--text-secondary); }
+.merge-task-details { border-top: 1px solid var(--line-subtle); color: var(--text-secondary); font-size: 11px; }
+.merge-task-details summary { display: flex; align-items: center; gap: 4px; list-style: none; padding: 7px 10px; cursor: pointer; }
+.merge-task-details summary::-webkit-details-marker { display: none; }
+.merge-task-details:not([open]) summary svg { transform: rotate(-90deg); }
+.merge-task-details p { margin: 4px 12px; overflow-wrap: anywhere; }
+.merge-task-details ol { padding-left: 29px; padding-right: 10px; max-height: 180px; overflow: auto; }
+.merge-task-details li { padding-block: 2px; overflow-wrap: anywhere; }
+.merge-task-error, .merge-task-note { margin: 0; padding: 8px 10px; overflow-wrap: anywhere; font-size: 11px; line-height: 1.6; }
+.merge-task-error { max-height: 100px; overflow: auto; }
+.merge-task-note { color: var(--text-secondary); }
+.merge-task-panel footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line-subtle); padding: 10px 16px; color: var(--text-secondary); font-size: 11px; }
+.merge-task-panel footer button { flex-shrink: 0; }
+.merge-task-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 640px) { .merge-task-panel { top: 72px; right: 10px; max-height: calc(100dvh - 92px); width: calc(100vw - 20px); } }
 @media (prefers-reduced-motion: reduce) { .merge-task-panel .merge-task-status-spin { animation: none; } }
-.video-merge-name-setting, .merge-task-name-setting { display: grid; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line-default); font-size: 12px; }
-.video-merge-name-setting input, .merge-task-name-setting input { min-width: 0; width: 100%; box-sizing: border-box; border: 1px solid var(--line-default); border-radius: 6px; padding: 8px 10px; background: var(--surface-2); color: var(--text-primary); font: inherit; }
-.video-merge-name-setting span, .merge-task-name-setting small { color: var(--text-tertiary); font-size: 11px; overflow-wrap: anywhere; }
-.merge-task-name-setting form { display: flex; gap: 8px; }
-.merge-task-name-setting button { flex-shrink: 0; border: 1px solid var(--line-default); border-radius: 6px; padding: 0 10px; color: var(--text-primary); background: var(--surface-2); cursor: pointer; }
-.merge-task-name-setting strong { overflow-wrap: anywhere; font-weight: 500; }
-.merge-task-error-text { color: #ef5b67 !important; }

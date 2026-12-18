@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
-import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
+import { appendFile, mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { build } from 'esbuild';
@@ -27,7 +27,15 @@ globalThis.__mergeSpawn = (binary, args) => {
     try {
       if (binary === 'probe') {
         child.stdout.write(await readFile(args.at(-1)));
+      } else if (args.includes('-version')) {
+        child.stdout.write(`ffmpeg version ${binary === 'requires-new-driver' ? '9.0.2' : '8.0.1'} test build\n`);
       } else if (args.includes('null')) {
+        if (args.includes('lavfi') && (mode === 'hevc-probe-fails' || binary === 'requires-new-driver' || binary === 'broken-compatible')) {
+          if (args.includes('hevc_nvenc')) child.stderr.write(binary === 'broken-compatible'
+            ? '[hevc_nvenc @ 0001] No capable devices found'
+            : 'The minimum required Nvidia driver for nvenc is 610.00 or newer');
+          child.emit('close', 1); return;
+        }
         if (args.includes('lavfi') && globalThis.__mergeProbeFailures) {
           child.emit('close', 1); return;
         }
@@ -36,11 +44,35 @@ globalThis.__mergeSpawn = (binary, args) => {
           child.stderr.write('simulated copied packet corruption'); child.emit('close', 1); return;
         }
       } else {
-        const result = mode === 'bad-duration' ? media(50) : mode === 'no-output-audio' || args.includes('copy') ? media(3, false) : media(3);
+        if (mode === 'legacy-filter' && args.includes('-/filter_complex')) {
+          child.stderr.write("Unrecognized option '/filter_complex'.\nError splitting the argument list: Option not found");
+          child.emit('close', 1);
+          return;
+        }
+        const duration = mode === 'legacy-filter' ? 23 : mode === 'bad-duration' ? 50 : 3;
+        const result = media(duration, mode !== 'no-output-audio' && (args.includes('[outa]') || args.includes('0:a:0?') && !args.includes('copy')));
+        if (args.some(arg => arg === 'libx265' || arg === 'hevc_nvenc')) result.streams[0].codec_name = 'hevc';
+        if (mode === 'legacy-filter') {
+          const option = args.indexOf('-filter_complex_script');
+          assert.ok(option >= 0);
+          assert.match(await readFile(args[option + 1], 'utf8'), /concat=n=23:v=1:a=1/);
+        }
         await writeFile(args.at(-1), JSON.stringify(result));
         child.stdout.write('out_time_m');
         child.stdout.write('s=1500000\nprogress=continue\n');
-        if (mode === 'encoder-fails' || (mode === 'copy-fails' && args.includes('copy')) || (mode === 'hardware-fails' && args.includes('h264_nvenc'))) {
+        if (mode === 'stall') {
+          const ticker = setInterval(() => child.stdout.write('out_time_us=1500000\nprogress=continue\n'), 5);
+          child.once('close', () => clearInterval(ticker));
+          return;
+        }
+        if (mode === 'source-changed') await appendFile(args[args.indexOf('-i') + 1], '\n');
+        if (mode === 'disk-full') {
+          child.stderr.write('Error writing trailer: No space left on device\n');
+          child.emit('close', 1);
+          return;
+        }
+        if (mode === 'encoder-fails' || (mode === 'copy-fails' && args.includes('copy')) || (mode === 'hardware-fails' && args.includes('h264_nvenc'))
+          || ((mode === 'hevc-encode-fails' || binary === 'fails-on-real-input') && args.includes('hevc_nvenc'))) {
           child.stderr.write('simulated encoder failure');
           child.emit('close', 1);
           return;
@@ -107,6 +139,12 @@ try {
   await assert.rejects(chooseMergeOutput([first, second], '../outside.mp4'), /文件名/);
   await assert.rejects(chooseMergeOutput([first, second], 'CON.mp4'), /保留/);
   assert.equal(await chooseMergeOutput([first, join(directory, 'other', 'clip.mp4')]), join(directory, '带声音_合并 (1).mp4'));
+  const separateDirectory = join(directory, '导出到这里');
+  await mkdir(separateDirectory);
+  await writeFile(join(separateDirectory, '成品.mp4'), 'existing');
+  assert.equal(await chooseMergeOutput([first, second], '成品', separateDirectory), join(separateDirectory, '成品 (1).mp4'));
+  await assert.rejects(chooseMergeOutput([first, second], '成品', first), /输出目录/);
+  await assert.rejects(chooseMergeOutput([first, second], '成品', join(directory, 'missing')), /输出目录/);
   if (process.platform === 'win32') await assert.rejects(chooseMergeOutput(['D:/one.mp4', 'F:/two.mp4']), /跨盘符/);
   await assert.rejects(validateMergePaths([first, second, join(directory, 'missing.mp4')]), /不存在或无法读取/);
   assert.equal(commands.length, 0, 'missing sources fail before encoding');
@@ -142,6 +180,87 @@ try {
   await mergeVideoFiles([first, second], exclusiveOutput, { ...options, noOverwrite: true });
   assert.ok((await readFile(exclusiveOutput)).length > 0);
   assert.equal((await readdir(directory)).filter((name) => name.startsWith('.medianest-merge-')).length, 0);
+  const manyClips = await Promise.all(Array.from({ length: 23 }, async (_, index) => {
+    const clip = join(directory, '旧版本滤镜素材 ' + index + '.mp4');
+    await writeFile(clip, JSON.stringify(media(1)));
+    return clip;
+  }));
+  commands = [];
+  mode = 'legacy-filter';
+  await mergeVideoFiles(manyClips, join(directory, '旧版本滤镜.mp4'), {
+    ...options, outputSettings: { mode: 'auto', fit: 'contain', toneMapHdr: false, compression: 'balanced', compressionEncoder: 'cpu' },
+  });
+  assert.deepEqual(commands.filter(command => command.args.includes('libx265'))
+    .map(command => command.args.find(arg => arg === '-/filter_complex' || arg === '-filter_complex_script')),
+  ['-/filter_complex', '-filter_complex_script'], 'old FFmpeg falls back to the legacy file option with the same encoder');
+  assert.equal((await readdir(directory)).filter((name) => name.startsWith('.medianest-merge-')).length, 0);
+  const outputSettings = { mode: 'auto', fit: 'contain', toneMapHdr: false, compression: 'balanced' };
+  for (const [scenario, expectedEncoders, expectedNote] of [
+    ['success', ['hevc_nvenc'], undefined],
+    ['hevc-encode-fails', ['hevc_nvenc', 'libx265'], /显卡编码未通过/],
+    ['hevc-probe-fails', ['libx265'], /显卡编码初始化失败/],
+  ]) {
+    commands = [];
+    mode = scenario;
+    const progress = [];
+    await mergeVideoFiles([first, second], join(directory, scenario + '-hevc.mp4'), {
+      ...options, ffmpeg: scenario, outputSettings, onProgress: (_, info) => progress.push(info),
+    });
+    const encodes = commands.filter(({ args }) => args.includes('[outv]')).map(({ args }) => args);
+    assert.deepEqual(encodes.map(args => args[args.indexOf('-c:v') + 1]), expectedEncoders);
+    assert.ok(encodes.every(args => args.includes('hvc1')), 'hardware and software produce tagged HEVC');
+    if (expectedNote) assert.match(progress.at(-1).note, expectedNote);
+    else assert.match(progress.at(-1).encoder, /NVENC/);
+  }
+  mode = 'success';
+  commands = [];
+  await mergeVideoFiles([first, second], join(directory, 'hevc-probe-recovered.mp4'), {
+    ...options, ffmpeg: 'hevc-probe-fails', outputSettings,
+  });
+  assert.ok(commands.some(({ args }) => args.includes('[outv]') && args.includes('hevc_nvenc')),
+    'a failed probe does not force subsequent jobs to use software');
+  commands = [];
+  const hardwareProgress = [];
+  await mergeVideoFiles([first, second], join(directory, 'hevc-compatible-build.mp4'), {
+    ...options, ffmpeg: 'requires-new-driver', hevcFfmpegCandidates: ['broken-compatible', 'compatible'], outputSettings,
+    onProgress: (_, info) => hardwareProgress.push(info),
+  });
+  assert.equal(commands.find(({ args }) => args.includes('[outv]'))?.binary, 'compatible',
+    'a failing profile build does not block the default compatibility build');
+  assert.ok(!commands.some(({ args, binary }) => args.includes('lavfi') && binary === 'requires-new-driver'));
+  assert.equal(hardwareProgress.at(-1).note, undefined);
+  const fallbackProgress = [];
+  await mergeVideoFiles([first, second], join(directory, 'hevc-probe-diagnostics.mp4'), {
+    ...options, ffmpeg: 'requires-new-driver', hevcFfmpegCandidates: ['broken-compatible'], outputSettings,
+    onProgress: (_, info) => fallbackProgress.push(info),
+  });
+  assert.match(fallbackProgress.at(-1).note, /已改用 CPU/);
+  assert.deepEqual(fallbackProgress.at(-1).encoderDetails, [
+    'FFmpeg 8.0.1 · broken-compatible：NVENC 初始化失败（No capable devices found）',
+    'FFmpeg 9.0.2 · requires-new-driver：NVENC 需要 NVIDIA 驱动 610.00 或更新版本',
+    'FFmpeg 9.0.2 · requires-new-driver：libx265',
+  ]);
+  commands = [];
+  const retryProgress = [];
+  await mergeVideoFiles([first, second], join(directory, 'hevc-retry-another-build.mp4'), {
+    ...options, hevcFfmpegCandidates: ['fails-on-real-input', 'compatible'], outputSettings,
+    onProgress: (_, info) => retryProgress.push(info),
+  });
+  assert.deepEqual(commands.filter(({ args }) => args.includes('[outv]')).map(({ binary }) => binary),
+    ['fails-on-real-input', 'compatible']);
+  assert.match(retryProgress.at(-1).encoder, /NVENC/);
+  assert.match(retryProgress.at(-1).encoderDetails[0], /fails-on-real-input：hevc_nvenc 编码失败.*simulated encoder failure/);
+  assert.equal(retryProgress.at(-1).attempt, 1);
+  mode = 'disk-full';
+  commands = [];
+  const diskFullOutput = join(directory, 'disk-full-hevc.mp4');
+  await assert.rejects(mergeVideoFiles([first, second], diskFullOutput, {
+    ...options, hevcFfmpegCandidates: ['compatible'], outputSettings,
+  }), /磁盘空间不足.*更换保存位置/);
+  assert.deepEqual(commands.filter(({ args }) => args.includes('[outv]')).map(({ binary }) => binary), ['compatible'],
+    'running out of disk space does not trigger a second encode');
+  assert.ok(!(await readdir(directory)).some(name => name.startsWith('.medianest-merge-') || name === 'disk-full-hevc.mp4'));
+  mode = 'success';
   const specClip = (width, height, rate, extra = {}) => ({ path: 'clip.mp4', duration: 1, hasAudio: false,
     video: { codec_type: 'video', width, height, avg_frame_rate: rate, ...extra }, streams: [] });
   assert.deepEqual(chooseMergeSpec([specClip(1920, 1080, '30000/1001'), specClip(3840, 2160, '60/1')]), { width: 3840, height: 2160, fps: 60, rate: '60/1' });
@@ -160,6 +279,10 @@ try {
   assert.ok(concatManifest([{ ...copiedClip, path: "D:\\片段\\it's.mp4" }]).includes("file 'D:/片段/it'\\''s.mp4'"));
   await writeFile(first, JSON.stringify(copiedMedia));
   await writeFile(second, JSON.stringify({ ...copiedMedia, streams: copiedMedia.streams.map((stream) => ({ ...stream, duration: '2' })), format: { duration: '2' } }));
+  mode = 'disk-full'; commands = [];
+  await assert.rejects(mergeVideoFiles([first, second], join(directory, 'disk-full-copy.mp4'), options), /磁盘空间不足/);
+  assert.equal(commands.filter(({ args }) => args.includes('copy')).length, 1);
+  assert.ok(!commands.some(({ args }) => args.includes('[outv]')), 'running out of disk space during direct copy does not start a re-encode');
   // A copied all-silent result must remain silent.
   mode = 'success'; commands = [];
   await mergeVideoFiles([first, second], output, options);
@@ -185,7 +308,31 @@ try {
   assert.ok(commands.some((command) => command.args.includes('-filter_complex') && command.args.includes('libx264')));
   assert.ok(hardwareReports.some((info) => info?.note?.includes('CPU')));
   assert.equal((await selectMergeEncoder('encode-new-adapter', false)).name, 'libx264');
-  console.log('PASS missing source, protected inputs, split progress, encoder failure, invalid output, silent clip, atomic publication, cleanup');
+
+  mode = 'stall'; commands = [];
+  const timedOut = join(directory, 'timeout.mp4');
+  await assert.rejects(mergeVideoFiles([first, second], timedOut, { ...options, idleTimeoutMs: 45 }), /长时间没有进度/,
+    'repeated FFmpeg messages with no timestamp progress must not keep the worker alive');
+  const cancellation = new AbortController();
+  const canceledOutput = join(directory, 'canceled.mp4');
+  await assert.rejects(mergeVideoFiles([first, second], canceledOutput, { ...options, signal: cancellation.signal,
+    onProgress: ratio => { if (ratio > .1) setImmediate(() => cancellation.abort()); } }), /已取消/);
+  assert.ok(!commands.some(command => command.args.includes('-ss')), 'stalled attempts must never reach output verification');
+  mode = 'source-changed';
+  await assert.rejects(mergeVideoFiles([first, second], join(directory, 'changed.mp4'), options), /源视频发生变化/);
+  mode = 'success'; commands = [];
+  const occupiedOutput = join(directory, 'occupied.mp4');
+  const suffixOutput = join(directory, 'occupied (1).mp4');
+  await writeFile(occupiedOutput, 'occupied while encoding');
+  assert.equal(await mergeVideoFiles([first, second], occupiedOutput, { ...options, noOverwrite: true,
+    nextOutput: async () => suffixOutput }), suffixOutput);
+  assert.equal(await readFile(occupiedOutput, 'utf8'), 'occupied while encoding');
+  assert.equal(commands.filter(command => command.args.includes('-filter_complex')).length, 1, 'name collision should not trigger another encode');
+  assert.ok(commands.some(command => command.args.includes('-ss') && command.args.includes('0.600')), 'short sampled validation includes the join');
+  const files = await readdir(directory);
+  assert.ok(!files.includes('timeout.mp4') && !files.includes('canceled.mp4') && !files.includes('changed.mp4'));
+  assert.equal(files.filter(name => name.startsWith('.medianest-merge-')).length, 0);
+  console.log('PASS source validation, progress stalls, cancellation, source changes, encoder fallback, join checks, collision-safe publication, cleanup');
 } finally {
   delete globalThis.__mergeSpawn;
   delete globalThis.__mergeLinkError;

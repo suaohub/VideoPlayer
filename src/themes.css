@@ -2040,6 +2040,7 @@ textarea:focus-visible,
 .merge-toolbar-status { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line-default)); border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .merge-toolbar-status.is-success { border-color: color-mix(in srgb, #16c784 42%, var(--line-default)); color: #16c784; background: color-mix(in srgb, #16c784 9%, transparent); }
 .merge-toolbar-status.is-error { border-color: color-mix(in srgb, #ef5b67 42%, var(--line-default)); color: #ef5b67; background: color-mix(in srgb, #ef5b67 9%, transparent); }
+.merge-toolbar-status.is-partial { border-color: color-mix(in srgb, var(--warning) 42%, var(--line-default)); color: var(--warning); background: color-mix(in srgb, var(--warning) 9%, transparent); }
 .merge-toolbar-status:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .merge-toolbar-status:disabled { cursor: default; opacity: .92; }
 
@@ -3198,13 +3199,15 @@ textarea:focus-visible,
   position: absolute;
   right: 0;
   bottom: calc(100% + 8px);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 136px;
-  max-width: 220px;
-  max-height: 240px;
-  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+  width: min(420px, calc(100vw - 32px));
+  min-width: 0;
+  max-width: none;
+  max-height: min(320px, calc(100vh - 100px));
+  padding: 8px;
   overflow-y: auto;
   border: 1px solid var(--line-default);
   border-radius: 8px;
@@ -3216,6 +3219,7 @@ textarea:focus-visible,
 
 .batch-action-bar-menu-item {
   width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -4701,6 +4705,135 @@ button[aria-busy='true'] {
   padding: 2px;
 }
 
+/* The wallpaper layer also sits behind the top chrome. The late compact-toolbar
+   surface above was almost opaque and hid it, even when the content stayed clear. */
+.app-shell[data-wallpaper-active='true'] .app-topbar {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .app-topbar .titlebar-row,
+.app-shell[data-wallpaper-active='true'] .app-topbar .primary-toolbar-row,
+.app-shell[data-wallpaper-active='true'] .app-topbar .secondary-toolbar-row {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .app-topbar .titlebar-row {
+  border-bottom-color: color-mix(in srgb, var(--line-subtle) 40%, transparent) !important;
+}
+
+/* Keep interactive surfaces readable without turning them into opaque wallpaper blockers. */
+.app-shell[data-wallpaper-active='true'] .app-topbar .search-field {
+  background: color-mix(in srgb, var(--bg-card) 34%, transparent) !important;
+  backdrop-filter: blur(10px) saturate(1.15) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.15) !important;
+}
+.app-shell[data-wallpaper-active='true'] .app-topbar .media-tabs,
+.app-shell[data-wallpaper-active='true'] .library-list-header .media-tabs,
+.app-shell[data-wallpaper-active='true'] .sidebar-folder-tabs {
+  background: color-mix(in srgb, var(--bg-card) 32%, transparent) !important;
+  backdrop-filter: blur(9px) saturate(1.12);
+  -webkit-backdrop-filter: blur(9px) saturate(1.12);
+}
+.app-shell[data-wallpaper-active='true'] .library-content-toolbar .media-tab-slider,
+.app-shell[data-wallpaper-active='true'] .sidebar-folder-tab-slider {
+  background: color-mix(in srgb, var(--bg-card) 58%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-default) 32%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.app-shell[data-wallpaper-active='true'] .toolbar-icon-button,
+.app-shell[data-wallpaper-active='true'] .toolbar-quiet-button,
+.app-shell[data-wallpaper-active='true'] .folder-sort-control .toolbar-quiet-button,
+.app-shell[data-wallpaper-active='true'] .folder-sort-control .toolbar-icon-button,
+.app-shell[data-wallpaper-active='true'] .library-list-header .toolbar-count,
+.app-shell[data-wallpaper-active='true'] .app-topbar .sidebar-trigger {
+  background: color-mix(in srgb, var(--bg-card) 34%, transparent) !important;
+  border-color: color-mix(in srgb, var(--line-default) 66%, transparent) !important;
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+}
+.app-shell[data-wallpaper-active='true'] .toolbar-icon-button:hover,
+.app-shell[data-wallpaper-active='true'] .toolbar-quiet-button:hover,
+.app-shell[data-wallpaper-active='true'] .toolbar-quiet-button.is-open,
+.app-shell[data-wallpaper-active='true'] .folder-sort-control .toolbar-icon-button:hover,
+.app-shell[data-wallpaper-active='true'] .sidebar-trigger:hover {
+  background: color-mix(in srgb, var(--bg-card) 52%, transparent) !important;
+  border-color: color-mix(in srgb, var(--line-strong) 76%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .import-button,
+.app-shell[data-wallpaper-active='true'] .organize-toolbar-button,
+.app-shell[data-wallpaper-active='true'] .library-batch-button {
+  background: color-mix(in srgb, var(--accent) 86%, transparent) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.app-shell[data-wallpaper-active='true'] .library-sidebar {
+  background: color-mix(in srgb, var(--surface-1) 18%, transparent) !important;
+  backdrop-filter: blur(9px) saturate(1.08) !important;
+  -webkit-backdrop-filter: blur(9px) saturate(1.08) !important;
+}
+.app-shell[data-wallpaper-active='true'] .video-card,
+.app-shell[data-wallpaper-active='true'] .media-card,
+.app-shell[data-wallpaper-active='true'] .overview-media-card,
+.app-shell[data-wallpaper-active='true'] .content-card,
+.app-shell[data-wallpaper-active='true'] .overview-stat-card {
+  background: color-mix(in srgb, var(--bg-card) 58%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .video-list-row {
+  background: color-mix(in srgb, var(--bg-card) 54%, transparent) !important;
+  backdrop-filter: blur(7px) saturate(1.08);
+  -webkit-backdrop-filter: blur(7px) saturate(1.08);
+}
+.app-shell[data-wallpaper-active='true'] .video-list-row:hover,
+.app-shell[data-wallpaper-active='true'] .video-list-row.is-focused,
+.app-shell[data-wallpaper-active='true'] .video-list-row:focus-visible {
+  background: color-mix(in srgb, var(--bg-card) 68%, var(--accent-soft) 32%) !important;
+}
+.app-shell[data-wallpaper-active='true'] .video-list-row.is-selected {
+  background: color-mix(in srgb, var(--accent-soft) 78%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 58px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--line-default) 68%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-card) 36%, transparent) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option {
+  display: grid;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-secondary);
+  border: 0;
+  border-radius: 6px;
+  background: transparent !important;
+  cursor: pointer;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-card) 42%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option.is-active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--bg-card) 58%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .app-topbar .media-tab {
   height: 28px;
   min-height: 28px;
@@ -4764,12 +4897,19 @@ button[aria-busy='true'] {
   background: var(--accent-hover);
 }
 
-.merge-action-button { color: var(--accent); }
 .merge-task-status { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line-default)); border-radius: 999px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
 .merge-task-status.is-success { border-color: color-mix(in srgb, #16c784 42%, var(--line-default)); color: #16c784; background: color-mix(in srgb, #16c784 9%, transparent); }
 .merge-task-status.is-error { border-color: color-mix(in srgb, #ef5b67 42%, var(--line-default)); color: #ef5b67; background: color-mix(in srgb, #ef5b67 9%, transparent); }
 .merge-task-status:disabled { cursor: default; opacity: .92; }
 .merge-task-status:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.merge-toolbar-status-wrap { display: inline-flex; align-items: center; gap: 3px; }
+.merge-toolbar-status-dismiss { display: grid; width: 23px; height: 23px; padding: 0; place-items: center; border: 1px solid color-mix(in srgb, currentColor 36%, var(--line-default)); border-radius: 50%; color: inherit; background: color-mix(in srgb, currentColor 9%, transparent); cursor: pointer; }
+.merge-toolbar-status-dismiss:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+.merge-toolbar-status-wrap.is-success { color: #16c784; }
+.merge-toolbar-status-wrap.is-error,
+.merge-toolbar-status-wrap.is-partial,
+.merge-toolbar-status-wrap.is-canceled { color: #ef5b67; }
+.merge-toolbar-status-dismiss:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .merge-task-status-spin { animation: merge-task-spin .9s linear infinite; }
 @keyframes merge-task-spin { to { transform: rotate(360deg); } }
 .video-merge-panel { position: fixed; z-index: 40; left: 50%; bottom: 22px; width: min(1180px, calc(100vw - 32px)); max-height: min(78vh, 760px); transform: translateX(-50%); border: 1px solid color-mix(in srgb, var(--line-default) 88%, #fff 12%); border-radius: 18px; background: color-mix(in srgb, var(--surface-1) 98%, transparent); box-shadow: 0 28px 80px rgba(0,0,0,.34), 0 2px 0 color-mix(in srgb, #fff 10%, transparent) inset; backdrop-filter: blur(24px); overflow: hidden; }
@@ -4976,3 +5116,13 @@ button[aria-busy='true'] {
   .player-speed-btn { min-width: 31px; padding-inline: 4px; }
   .internal-player-actions button span { display: none; }
 }
+.merge-toolbar-status { max-width: 100%; }
+.merge-toolbar-status:disabled { opacity: .74; }
+.merge-toolbar-status:not(:disabled) { cursor: pointer; }
+.merge-status-light { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.merge-toolbar-status.is-running .merge-status-light { animation: merge-status-pulse 1.5s ease-in-out infinite; }
+.merge-toolbar-status progress { width: 35px; height: 4px; border: 0; border-radius: 10px; overflow: hidden; accent-color: var(--accent); background: var(--line-default); }
+.merge-toolbar-status progress::-webkit-progress-bar { background: var(--line-default); }
+.merge-toolbar-status progress::-webkit-progress-value { background: var(--accent); }
+@keyframes merge-status-pulse { 50% { opacity: .42; } }
+@media (prefers-reduced-motion: reduce) { .merge-toolbar-status.is-running .merge-status-light { animation: none; } }

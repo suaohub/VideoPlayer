@@ -49,6 +49,32 @@
   color: #122440;
   background: #f4f6fa;
 }
+
+/* Overview owns its wallpaper scope independently from the library cards. */
+.app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] .library-main:has(> .overview-page),
+.app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] .overview-page {
+  background: transparent !important;
+}
+.app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] .overview-page {
+  --overview-surface: color-mix(in srgb, var(--bg-card) 52%, transparent);
+  --overview-hero: color-mix(in srgb, var(--bg-card) 48%, transparent);
+  --overview-hero-tint: color-mix(in srgb, var(--accent) 8%, transparent);
+  --overview-muted: var(--text-secondary);
+  --overview-line: var(--line-default);
+}
+.app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] :is(.overview-hero-feature, .overview-hero-empty, .overview-collection-rail, .overview-library-strip) {
+  backdrop-filter: blur(10px) saturate(1.08);
+  -webkit-backdrop-filter: blur(10px) saturate(1.08);
+}
+.app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] .overview-media-card {
+  background: var(--overview-surface) !important;
+}
+.app-shell[data-transparency-overview='off'] .overview-page {
+  background: var(--surface-1) !important;
+}
+.app-shell[data-transparency-overview='off'] .overview-media-card {
+  background: var(--overview-surface) !important;
+}
 .overview-wall-heading { display: flex; justify-content: space-between; align-items: end; gap: 24px; margin-bottom: 26px; }
 .overview-wall-title { min-width: 0; }
 .overview-eyebrow { color: var(--accent); font-size: 9px; font-weight: 650; letter-spacing: .15em; }

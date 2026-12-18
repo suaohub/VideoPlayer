@@ -63,6 +63,58 @@
       assert(card.scrollWidth <= card.clientWidth + 1, `Health card overflows: ${card.className}`);
     }
   };
+  const analysis = async () => {
+    const entry = nav('文件分析');
+    assert(entry?.previousElementSibling === nav('收藏'), 'File analysis must follow favorites');
+    await click(entry);
+    await wait(() => document.querySelector('.analysis-tile') && document.querySelector('.analysis-page')?.getAttribute('aria-busy') === 'false');
+    shell();
+    for (const selector of ['.analysis-page', '.analysis-summary', '.analysis-controls', '.analysis-treemap']) noOverflow(selector);
+    assert(!document.querySelector('.secondary-toolbar-row'), 'Analysis shows irrelevant overview shortcuts');
+    const map = document.querySelector('.analysis-treemap').getBoundingClientRect();
+    let area = 0;
+    for (const tile of document.querySelectorAll('.analysis-tile')) { const rect = tile.getBoundingClientRect(); area += rect.width * rect.height; assert(rect.right <= map.right + 1 && rect.bottom <= map.bottom + 1, 'Tile escapes treemap'); }
+    const canvas = document.querySelector('.analysis-treemap');
+    assert(Math.abs(area - canvas.clientWidth * canvas.clientHeight) < canvas.clientWidth * 3, 'Treemap does not fill canvas');
+    const sizes = [...document.querySelectorAll('.analysis-tile-size')].map(item => item.textContent);
+    assert(sizes.some(value => value !== '0 B'), 'Analysis did not load library bytes');
+    await click(document.querySelector('.analysis-tile'));
+    await wait(() => document.querySelectorAll('.analysis-breadcrumb button').length === 2);
+    assert(!document.querySelector('.analysis-up').disabled, 'Cannot navigate to parent folder');
+    await click(document.querySelector('.analysis-tile'));
+    await wait(() => document.querySelectorAll('.analysis-breadcrumb button').length === 3);
+    const file = document.querySelector('.analysis-tile[aria-label^="查看文件"]');
+    assert(file, 'Leaf folder does not show individual files');
+    await click(file);
+    assert(document.querySelector('.analysis-detail strong'), 'File selection has no detail');
+    await click(document.querySelector('.analysis-breadcrumb button'));
+    assert(document.querySelectorAll('.analysis-breadcrumb button').length === 1, 'Parent navigation failed');
+    const audioTotal = [...document.querySelectorAll('.analysis-legend button')].find(button => button.textContent.includes('音频')).querySelector('b').textContent;
+    await click([...document.querySelectorAll('.analysis-filters button')].find(button => button.textContent === '音频'));
+    assert(document.querySelector('.analysis-total').textContent === audioTotal, 'Type filter did not recompute total');
+    await click(document.querySelector('.analysis-filters button'));
+    const input = document.querySelector('.analysis-search input');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'no-such-folder-12345');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await pause();
+    assert(!document.querySelector('.analysis-tile'), 'Search did not filter folders');
+    await click(document.querySelector('.analysis-empty button'));
+    await wait(() => document.querySelector('.analysis-tile'));
+    await click(document.querySelector('.analysis-refresh'));
+    await wait(() => document.querySelector('.analysis-page').getAttribute('aria-busy') === 'false');
+    const app = document.querySelector('.app-shell');
+    const wallpaper = app.dataset.wallpaperActive;
+    app.dataset.wallpaperActive = 'true';
+    const surface = getComputedStyle(document.querySelector('.analysis-tile')).backgroundColor;
+    const alpha = Number(surface.match(/[0-9.]+/g)?.at(-1));
+    assert((surface.startsWith('rgba') || surface.includes('/')) && alpha >= 0 && alpha < 1, 'Analysis cards do not respect wallpaper transparency: ' + surface);
+    app.dataset.wallpaperActive = wallpaper;
+    document.querySelector('.analysis-tile').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    await pause();
+    await click(document.querySelector('.analysis-detail [title="查看媒体"]'));
+    await wait(() => document.querySelector('.library-list-header'));
+    assert(nav('媒体库').classList.contains('is-active'), 'Folder media action did not open library');
+  };
   const settings = async () => {
     await click(document.querySelector('.primary-toolbar-actions [title="设置"]'));
     await wait(() => document.querySelector('.settings-window'));
@@ -83,9 +135,147 @@
     await pause(100);
     noOverflow('.settings-content');
   };
+  const setSettingsBlur = async value => {
+    const range = document.querySelector('#settings-backdrop-blur');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range, String(value));
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    await pause();
+    assert(document.querySelector('output[for="settings-backdrop-blur"]').textContent === `${value}px`, 'Blur slider value does not update');
+    const applied = getComputedStyle(document.querySelector('.settings-overlay')).backdropFilter;
+    assert(applied === (Number(value) === 0 ? 'none' : `blur(${value}px)`), `Unexpected effective background blur: ${applied}`);
+    assert(getComputedStyle(document.querySelector('.settings-window')).backdropFilter === 'none', 'The settings panel should not apply another blur');
+  };
   await wait(() => document.querySelector('.overview-page') && document.querySelector('.library-sidebar')?.clientWidth === 359);
   Object.assign(window, { appLayoutCheck: {
-    waitForResize: () => pause(250), library, health, settings, closeSettings, selectSettings,
+    waitForResize: () => pause(250), library, health, analysis, settings, closeSettings, selectSettings, setSettingsBlur,
+    themePalettes: async () => {
+      await click(nav('概览'));
+      await settings();
+      await selectSettings('外观');
+      const root = document.documentElement;
+      const app = document.querySelector('.app-shell');
+      const overview = document.querySelector('.overview-page');
+      const hero = overview.querySelector('.overview-hero-feature, .overview-hero-empty');
+      const cards = [...document.querySelectorAll('.theme-palette-card')];
+      assert(cards.length === 4 && root.dataset.palette === 'classic', 'Missing palette options or default');
+      const accents = new Set();
+      for (const mode of ['day', 'night']) {
+        await click(document.querySelector('.preferences-theme-card.is-' + mode));
+        for (const card of cards.slice(1)) {
+          const palette = card.dataset.palettePreview;
+          await click(card);
+          assert(root.dataset.theme === mode && root.dataset.palette === palette, 'Palette changed the theme mode');
+          assert(card.getAttribute('aria-pressed') === 'true' && localStorage.getItem('setting:themePalette') === palette, 'Palette was not selected and saved');
+          const accent = getComputedStyle(root).getPropertyValue('--accent').trim();
+          assert(getComputedStyle(overview).getPropertyValue('--accent').trim() === accent, 'Overview uses a different accent');
+          accents.add(accent);
+          const image = getComputedStyle(card.querySelector('.theme-palette-art')).backgroundImage;
+          const url = image.match(/url\("([^"]+)"\)/)?.[1];
+          assert(url && getComputedStyle(hero).backgroundImage.includes(url), 'Overview illustration differs from its preview');
+          const scene = hero.querySelector('.theme-scene-' + palette);
+          assert(scene && getComputedStyle(scene).pointerEvents === 'none', 'Theme objects are missing or intercept media controls');
+          noOverflow('.theme-palette-grid');
+          const asset = new Image();
+          asset.src = url;
+          await asset.decode();
+        }
+      }
+      assert(accents.size === 6, 'Each mode and palette combination should have its own accent');
+      app.dataset.wallpaperActive = 'true';
+      assert(!getComputedStyle(hero).backgroundImage.includes('.webp'), 'Theme art overlays custom wallpaper');
+      assert(!getComputedStyle(app, '::before').backgroundImage.includes('.webp'), 'Theme backdrop overlays custom wallpaper');
+      app.dataset.wallpaperActive = 'false';
+      await click(cards[0]);
+      await click(document.querySelector('.preferences-theme-card.is-day'));
+      await closeSettings();
+    },
+    showThemeScene: async (mode, palette) => {
+      await click(document.querySelector('.primary-toolbar-actions [title="设置"]'));
+      await selectSettings('外观');
+      await click(document.querySelector('.preferences-theme-card.is-' + mode));
+      await click(document.querySelector('[data-palette-preview="' + palette + '"]'));
+      await closeSettings();
+      shell();
+      noOverflow('.overview-featured-layout');
+    },
+    completedHealthTasks: async () => {
+      await health();
+      const metadata = { total: 2, completed: 2, failed: 0, active: 0, done: true, paused: false };
+      const thumbnail = { batchId: 101, total: 2, done: 2, completed: 2, failed: 0, skipped: 0, active: 0, pending: 0, paused: false, boosted: false, finished: true };
+      window.emitTestMetadata(metadata); window.emitTestThumbnails(thumbnail); await pause();
+      assert(document.querySelectorAll('.health-metadata-progress').length === 2, 'Completed results should briefly remain visible');
+      await pause(3300);
+      assert(!document.querySelector('.health-metadata-progress'), 'Successful results did not auto-dismiss');
+      window.emitTestMetadata(metadata); window.emitTestThumbnails({ ...thumbnail, batchId: 102 }); await pause(1200);
+      window.emitTestMetadata({ ...metadata, completed: 0, active: 1, done: false });
+      window.emitTestThumbnails({ ...thumbnail, batchId: 103, done: 0, completed: 0, active: 1, finished: false });
+      await pause(2200);
+      assert(document.querySelectorAll('.health-metadata-progress').length === 2, 'Old completion timer removed a new running task');
+      assert(!document.querySelector('.health-progress-dismiss'), 'Running tasks should not have dismissal buttons');
+      window.emitTestMetadata({ ...metadata, completed: 1, failed: 1 });
+      window.emitTestThumbnails({ ...thumbnail, batchId: 103, completed: 1, failed: 1 }); await pause(3300);
+      assert(document.querySelectorAll('.health-metadata-progress').length === 2, 'Failed results should remain available');
+      await click(document.querySelector('[aria-label="收起编码信息任务结果"]'));
+      await click(document.querySelector('[aria-label="收起缩略图任务结果"]'));
+      assert(!document.querySelector('.health-metadata-progress'), 'Manual dismissal failed');
+      assert(document.querySelector('#health-thumbnail-failures'), 'Dismissal removed failure logs');
+    },
+    clearPlaybackHistory: async () => {
+      localStorage.setItem('playback:1', JSON.stringify({ path: '1', position: 30, duration: 100, last_played_at: Date.now(), completed: 0 }));
+      localStorage.setItem('playback:orphan', JSON.stringify({ path: 'missing.mp4', position: 60, completed: 1 }));
+      localStorage.setItem('setting:reader:pos:1', '99'); localStorage.setItem('setting:comic:pos:2', '10');
+      const theme = localStorage.getItem('setting:theme');
+      await click(nav('概览'));
+      await settings(); await selectSettings('媒体库');
+      const clear = () => [...document.querySelectorAll('.preferences-button')].find(button => button.textContent === '清除播放记录');
+      await click(clear());
+      await wait(() => document.querySelector('[role="alertdialog"]'));
+      await click(document.querySelector('.app-dialog-button-secondary'));
+      assert(localStorage.getItem('playback:1'), 'Cancelling history cleanup deleted records');
+      await click(clear());
+      await wait(() => document.querySelector('[role="alertdialog"]'));
+      await click(document.querySelector('.app-dialog-button-primary'));
+      await wait(() => !Object.keys(localStorage).some(key => key.startsWith('playback:')));
+      assert(localStorage.getItem('setting:theme') === theme, 'History cleanup changed theme');
+      assert(!localStorage.getItem('setting:reader:pos:1') && !localStorage.getItem('setting:comic:pos:2'), 'Reading positions were not cleared');
+      assert(document.querySelector('.preferences-source-row'), 'History cleanup removed library sources');
+      await closeSettings();
+      await click(nav('概览'));
+      assert(!document.querySelector('.overview-continue-card'), 'Continue watching was not refreshed');
+    },
+    overviewWallpaper: async () => {
+      await click(nav('概览'));
+      await wait(() => document.querySelector('.overview-page'));
+      await settings();
+      await selectSettings('外观');
+      const option = [...document.querySelectorAll('.preferences-transparency-option')].find(item => item.textContent.includes('概览海报背景'));
+      assert(option, 'Overview wallpaper scope is missing');
+      const checkbox = option.querySelector('input');
+      assert(checkbox.checked, 'Old preferences should enable overview wallpaper by default');
+      const app = document.querySelector('.app-shell');
+      const originalWallpaper = app.dataset.wallpaperActive;
+      const originalContent = app.dataset.transparencyContent;
+      app.dataset.wallpaperActive = 'true';
+      app.dataset.transparencyContent = 'off';
+      const alpha = color => color === 'transparent' || color === 'rgba(0, 0, 0, 0)' || /(?:,|\/)\s*0?\.\d+\s*\)$/.test(color);
+      for (const theme of ['day', 'night']) {
+        await click(document.querySelector('.preferences-theme-card.is-' + theme));
+        app.dataset.wallpaperActive = 'true';
+        app.dataset.transparencyContent = 'off';
+        assert(getComputedStyle(document.querySelector('.overview-page')).backgroundColor === 'rgba(0, 0, 0, 0)', theme + ' overview still blocks wallpaper');
+        assert(getComputedStyle(document.querySelector('.library-main')).backgroundColor === 'rgba(0, 0, 0, 0)', 'Library background hides independent overview scope');
+        assert(alpha(getComputedStyle(document.querySelector('.overview-hero-feature, .overview-hero-empty')).backgroundColor), theme + ' hero is opaque');
+        await click(checkbox);
+        assert(app.dataset.transparencyOverview === 'off', 'Overview scope does not turn off');
+        assert(getComputedStyle(document.querySelector('.overview-page')).backgroundColor !== 'rgba(0, 0, 0, 0)', 'Disabled overview should restore theme surface');
+        assert(JSON.parse(localStorage.getItem('setting:transparencyAreas')).overview === false, 'Overview scope is not persisted');
+        await click(checkbox);
+      }
+      await click(document.querySelector('.preferences-theme-card.is-day'));
+      app.dataset.wallpaperActive = originalWallpaper;
+      app.dataset.transparencyContent = originalContent;
+      await closeSettings();
+    },
     settingsInteractions: async () => {
       await settings();
       const frame = document.querySelector('.settings-window').getBoundingClientRect();
@@ -133,14 +323,10 @@
       assert(document.querySelector('.preferences-theme-card.is-night').getAttribute('aria-pressed') === 'true', 'Night theme preview is not selected');
       await click(document.querySelector('.preferences-theme-card.is-day'));
       await wait(() => document.documentElement.dataset.theme === 'day');
-      const range = document.querySelector('#settings-backdrop-blur');
-      const original = range.value;
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range, '20');
-      range.dispatchEvent(new Event('input', { bubbles: true }));
-      await pause();
-      assert(document.querySelector('output[for="settings-backdrop-blur"]').textContent === '20px', 'Blur slider value does not update');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(range, original);
-      range.dispatchEvent(new Event('input', { bubbles: true }));
+      const originalBlur = document.querySelector('#settings-backdrop-blur').value;
+      await setSettingsBlur(0);
+      await setSettingsBlur(30);
+      await setSettingsBlur(originalBlur);
       const scope = document.querySelector('.preferences-transparency-option input');
       const initial = scope.checked;
       await click(scope);
@@ -162,10 +348,131 @@
       shell();
       noOverflow('.overview-page');
       await library();
+      await analysis();
       await health();
       await settings();
       await closeSettings();
-      return 'overview, list, toolbar, health and all 4 settings tabs fit';
+      return 'overview, list, analysis grid and navigation, toolbar, health and settings fit';
+    },
+    musicPlayer: async () => {
+      await click(nav('媒体库'));
+      await click([...document.querySelectorAll('.media-tab')].find(button => button.textContent.includes('音频')));
+      await wait(() => document.querySelector('.video-card, .video-list-row'), 'Audio library is empty');
+      await click(document.querySelector('.video-card, .video-list-row'));
+      await wait(() => document.querySelector('.music-player-layout'), 'Music player did not open');
+      assert(document.querySelector('[aria-label="上一首"]') && document.querySelector('[aria-label="下一首"]'), 'Track navigation is missing');
+      assert(document.querySelector('[aria-label="播放速度"]') && document.querySelector('[aria-label="睡眠定时"]'), 'Music utility controls are missing');
+      await click(document.querySelector('[aria-label="播放速度"]'));
+      await click([...document.querySelectorAll('[role="menuitemradio"]')].find(item => item.textContent === '1.25×'));
+      assert(document.querySelector('[aria-label="播放速度"]').textContent.includes('1.25'), 'Playback speed menu did not work');
+      document.querySelector('[aria-label="播放速度"]').focus();
+      assert(getComputedStyle(document.querySelector('[aria-label="播放速度"]')).outlineStyle === 'none', 'Music controls still have focus outlines');
+      await click(document.querySelector('[aria-label="播放队列"]'));
+      await wait(() => document.querySelector('.music-queue-track-copy'), 'Music queue is empty');
+      assert(document.querySelector('.music-queue'), 'Queue panel did not open');
+      const firstTitle = document.querySelector('.music-now-copy h1').textContent;
+      window.emitTestAudioEnded();
+      await pause(500);
+      assert(document.querySelector('.music-now-copy h1').textContent !== firstTitle, 'EOF did not advance the queue');
+      await click(document.querySelector('[aria-label="不循环"]'));
+      await click(document.querySelector('[aria-label="列表循环"]'));
+      const repeatTitle = document.querySelector('.music-now-copy h1').textContent;
+      window.emitTestAudioEnded();
+      await pause(500);
+      assert(document.querySelector('.music-now-copy h1').textContent === repeatTitle, 'Single repeat advanced the queue');
+      await click(document.querySelector('.music-queue-track:not(.is-current)'));
+      await wait(() => document.querySelector('.music-now-copy h1'));
+      await click(document.querySelector('[aria-label="随机播放"]'));
+      assert(document.querySelector('[aria-label="随机播放"]').getAttribute('aria-pressed') === 'true', 'Shuffle did not turn on');
+      noOverflow('.music-player-layout');
+    },
+    textReader: async () => {
+      await click(nav('媒体库'));
+      await click([...document.querySelectorAll('.media-tab')].find(button => button.textContent.includes('小说')));
+      await wait(() => document.querySelector('.video-card, .video-list-row'), 'Text library is empty');
+      await click(document.querySelector('.video-card, .video-list-row'));
+      await wait(() => document.querySelector('.text-reader:not(.reader-loading)'), 'Text reader did not open');
+      await wait(() => document.querySelector('.reader-para-chapter'));
+      await click(document.querySelector('[title="添加或移除当前位置书签"]'));
+      await click(document.querySelector('.reader-topbar > .reader-icon-btn'));
+      await click([...document.querySelectorAll('.reader-toc-tabs button')].find(button => button.textContent.includes('书签')));
+      assert(document.querySelector('.reader-bookmark-row'), 'Reader bookmark was not saved');
+      await click(document.querySelector('.reader-bookmark-remove'));
+      assert(!document.querySelector('.reader-bookmark-row'), 'Reader bookmark was not removed');
+      await click(document.querySelector('.reader-toc-mask'));
+      await click(document.querySelector('[title="查找正文"]'));
+      assert(document.querySelector('[aria-label="查找正文"]'), 'Reader search field did not open');
+      assert(document.querySelector('[aria-label="阅读进度"]'), 'Reader progress navigation is missing');
+      const search = document.querySelector('[aria-label="查找正文"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(search, '章');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      await pause();
+      search.focus();
+      assert(getComputedStyle(search).outlineStyle === 'none' && getComputedStyle(search).boxShadow === 'none', 'Search still has a nested focus border');
+      assert(document.querySelectorAll('.reader-search-result').length === 3, 'Search result snippets are missing');
+      await click(document.querySelector('[title="下一个结果"]'));
+      const firstResult = document.querySelector('.reader-search > span').textContent;
+      await click(document.querySelector('[title="下一个结果"]'));
+      assert(document.querySelector('.reader-search > span').textContent !== firstResult, 'Search did not advance to the next match');
+      assert(document.querySelector('.reader-search-highlight'), 'Search did not highlight matched text');
+      await click(document.querySelectorAll('.reader-search-result')[2]);
+      const hit = document.querySelector('.reader-search-highlight').getBoundingClientRect();
+      const clip = document.querySelector('.reader-clip').getBoundingClientRect();
+      assert(hit.left >= clip.left - 2 && hit.right <= clip.right + 2 && hit.top >= clip.top - 2 && hit.bottom <= clip.bottom + 2, 'Matched text did not enter the visible page');
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true }));
+      assert(!document.fullscreenElement, 'Typing in search triggered fullscreen');
+      await click(document.querySelector('[title="关闭正文搜索"]'));
+      const singlePageButton = document.querySelector('[title="单页（点击切换双页）"]');
+      if (singlePageButton) {
+        await click(singlePageButton);
+        await pause();
+        const columns = document.querySelector('.reader-columns-double');
+        assert(columns, 'Double-page layout did not activate');
+        assert(parseFloat(getComputedStyle(columns).columnGap) >= 28, 'Double-page layout did not add a center gutter');
+        assert(Number(document.querySelector('.reader-footer-page').textContent.split('/')[1]?.split(' ')[0]) >= 1, 'Double-page count was invalid');
+        await click(document.querySelector('[title="双页（点击切换单页）"]'));
+      }
+      noOverflow('.reader-topbar');
+    },
+    comicReader: async () => {
+      await click(nav('媒体库'));
+      await click([...document.querySelectorAll('.media-tab')].find(button => button.textContent.includes('漫画')));
+      await wait(() => document.querySelector('.video-card, .video-list-row'));
+      await click(document.querySelector('.video-card, .video-list-row'));
+      await wait(() => document.querySelectorAll('.comic-chapter').length === 3, 'Chapter directory did not load');
+      await click(document.querySelector('[title="单页阅读"]'));
+      await click(document.querySelectorAll('.comic-chapter')[0]);
+      for (let index = 0; index < 4; index++) await click(document.querySelector('[aria-label="下一张"]'));
+      assert(document.querySelector('.comic-chapter.active strong').textContent.includes('第二章'), 'Next image did not cross into next chapter');
+      await click(document.querySelector('[aria-label="上一张"]'));
+      assert(document.querySelector('.comic-chapter.active strong').textContent.includes('第一章'), 'Previous image did not cross into previous chapter');
+      await click(document.querySelector('[title="双页阅读"]'));
+      await click(document.querySelectorAll('.comic-chapter')[1]);
+      assert(document.querySelectorAll('.comic-pages .comic-page').length === 2, 'Double-page mode did not render two images');
+      await click(document.querySelector('[title="连续滚动阅读"]'));
+      assert(document.querySelector('.comic-mode-scroll'), 'Continuous reading mode did not activate');
+      await click(document.querySelector('[aria-label="下一张"]'));
+      const savedChapter = document.querySelector('.comic-chapter.active strong').textContent;
+      const savedPage = document.querySelector('[aria-label="本章图片进度"]').value;
+      await click(document.querySelector('[aria-label="关闭图片阅读器"]'));
+      await click(document.querySelector('.video-card, .video-list-row'));
+      await wait(() => document.querySelector('.comic-chapter.active'));
+      assert(document.querySelector('.comic-chapter.active strong').textContent === savedChapter, 'Chapter position did not restore');
+      assert(document.querySelector('[aria-label="本章图片进度"]').value === savedPage, 'Image position did not restore');
+      noOverflow('.comic-topbar');
+      noOverflow('.comic-footer');
+    },
+    closeComicReader: async () => {
+      await click(document.querySelector('[aria-label="关闭图片阅读器"]'));
+      await wait(() => !document.querySelector('.comic-reader'));
+    },
+    closeMusicPlayer: async () => {
+      await click(document.querySelector('[aria-label="关闭播放器"]'));
+      await wait(() => !document.querySelector('.music-player'));
+    },
+    closeTextReader: async () => {
+      await click(document.querySelector('[title="关闭 (Esc)"]'));
+      await wait(() => !document.querySelector('.text-reader'));
     },
     collapsedSidebar: async () => {
       await click(document.querySelector('.library-batch-button'));

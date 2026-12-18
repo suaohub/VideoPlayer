@@ -4,6 +4,7 @@ import { getDb } from './db';
 import { normalizeThumbnailUrl, thumbnailFilePathFromUrl } from './thumbnail';
 import { enqueueThumbnails, enqueueMissingThumbnails } from './thumbnailQueue';
 import { isSupportedMediaFile, isImageFile, COMIC_EXT, comicImageUrl } from './media';
+import { compareComicNames, groupComicFolders, comicWorkPath, listComicBook, type ComicImageFolder } from './comics';
 
 // 首批优先生成缩略图的数量（首屏尽快出真图，其余静默补）
 const PRIORITY_COUNT = 100;
@@ -79,19 +80,13 @@ function collectVideoFiles(dir: string, results: string[] = []): string[] {
 }
 
 // 文件名自然排序：让 2.jpg 排在 10.jpg 前面（漫画页顺序关键）
-const naturalCollator = new Intl.Collator('zh', { numeric: true, sensitivity: 'base' });
 export function naturalCompare(a: string, b: string): number {
-  return naturalCollator.compare(a, b);
+  return compareComicNames(a, b);
 }
 
-export interface ComicFolder {
-  dir: string;        // 漫画文件夹绝对路径（作为 videos.path）
-  firstImage: string; // 第一张图（用于缩略图）
-  pageCount: number;
-}
+export type ComicFolder = ComicImageFolder;
 
-// 递归找出所有"直接含图片"的文件夹，每个作为一部漫画。
-// 一个文件夹只要直接包含图片就算一部漫画；其子文件夹继续递归（支持嵌套的多话结构）。
+// Collect image-bearing directories before grouping numbered chapters by work.
 function collectComicFolders(dir: string, results: ComicFolder[] = []): ComicFolder[] {
   let entries: fs.Dirent[];
   try {
@@ -150,7 +145,7 @@ async function collectMediaFilesForRefresh(root: string): Promise<{ files: strin
     }
   }
 
-  return { files, comics };
+  return { files, comics: groupComicFolders(comics, root) };
 }
 
 async function importScannedFolderResponsive(
@@ -385,9 +380,9 @@ function importComicFolders(importRootPath: string, comics: ComicFolder[], rootI
       } catch {
         continue;
       }
-      // 漫画归属其父目录（与视频文件"归属所在目录"一致），根目录本身则归自己
-      const parentDir = comic.dir === importRootPath ? importRootPath : path.dirname(comic.dir);
-      const folderId = ensureFolder(parentDir, importRootPath, rootId);
+      // Keep the work attached to its own directory so directory visibility,
+      // locking and navigation continue to apply after consolidating chapters.
+      const folderId = ensureFolder(comic.dir, importRootPath, rootId);
       const name = path.basename(comic.dir);
       const result = insertComic.run(
         comic.dir, comic.dir, name, COMIC_EXT, comic.pageCount, comicImageUrl(comic.firstImage),
@@ -407,6 +402,7 @@ function importComicFolders(importRootPath: string, comics: ComicFolder[], rootI
 
       const row = getId.get(comic.dir) as { id: number } | undefined;
       if (!row) continue;
+      mergeLegacyComicChapters(row.id, comic);
       // 扁平化标签：漫画文件夹相对导入根的各级目录名（含漫画名本身）
       const relative = path.relative(importRootPath, comic.dir);
       if (relative) {
@@ -418,6 +414,59 @@ function importComicFolders(importRootPath: string, comics: ComicFolder[], rootI
   });
   run();
   return newComics;
+}
+
+function mergeLegacyComicChapters(bookId: number, book: ComicFolder) {
+  const db = getDb();
+  let precedingPages = 0;
+  let latestPlayed = (db.prepare('SELECT last_played_at FROM playback_history WHERE path = ?').get(book.dir) as { last_played_at: number } | undefined)?.last_played_at ?? 0;
+  for (const chapter of book.chapters ?? []) {
+    const old = db.prepare('SELECT id, favorited, added_at FROM videos WHERE path = ? AND id != ?').get(chapter.dir, bookId) as { id: number; favorited: number; added_at: number } | undefined;
+    if (old) {
+      db.prepare('UPDATE videos SET favorited = MAX(favorited, ?), added_at = MIN(added_at, ?) WHERE id = ?').run(old.favorited, old.added_at, bookId);
+      db.prepare('INSERT OR IGNORE INTO video_tags (video_id, tag_id) SELECT ?, tag_id FROM video_tags WHERE video_id = ?').run(bookId, old.id);
+      db.prepare('INSERT OR IGNORE INTO video_organize_categories (video_id, category_id) SELECT ?, category_id FROM video_organize_categories WHERE video_id = ?').run(bookId, old.id);
+      const history = db.prepare('SELECT position, last_played_at FROM playback_history WHERE path = ?').get(chapter.dir) as { position: number; last_played_at: number } | undefined;
+      const saved = db.prepare('SELECT value FROM settings WHERE key = ?').get(`comic:pos:${old.id}`) as { value: string } | undefined;
+      if ((history?.last_played_at ?? (saved ? 1 : 0)) > latestPlayed) {
+        const page = Math.min(chapter.pageCount - 1, Math.max(0, Number(saved?.value ?? history?.position) || 0));
+        db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(`comic:pos:${bookId}`, JSON.stringify({ chapterPath: chapter.dir, page }));
+        latestPlayed = history?.last_played_at ?? 1;
+        db.prepare('INSERT OR REPLACE INTO playback_history (path, position, duration, last_played_at, completed) VALUES (?, ?, ?, ?, 0)').run(book.dir, precedingPages + page, book.pageCount, latestPlayed);
+      }
+      db.prepare('DELETE FROM video_tags WHERE video_id = ?').run(old.id);
+      db.prepare('DELETE FROM video_organize_categories WHERE video_id = ?').run(old.id);
+      db.prepare('DELETE FROM videos WHERE id = ?').run(old.id);
+      db.prepare('DELETE FROM settings WHERE key = ?').run(`comic:pos:${old.id}`);
+      db.prepare('DELETE FROM playback_history WHERE path = ?').run(chapter.dir);
+    }
+    precedingPages += chapter.pageCount;
+  }
+}
+
+// Consolidate chapter records already imported by earlier releases. Work in
+// small asynchronous directory scans before the normal library query runs.
+export async function migrateComicLibrary() {
+  const db = getDb();
+  const rows = db.prepare(`SELECT v.path, COALESCE(root.path, f.path) AS importRoot
+    FROM videos v JOIN folders f ON v.folder_id = f.id
+    LEFT JOIN folders root ON root.id = f.import_root_id WHERE v.ext = ?`).all(COMIC_EXT) as Array<{ path: string; importRoot: string }>;
+  const works = new Map<string, string>();
+  for (const row of rows) {
+    const work = comicWorkPath(row.path, row.importRoot);
+    if (work !== row.path) works.set(work, row.importRoot);
+  }
+  for (const [directory, importRoot] of works) {
+    try {
+      const book = await listComicBook(directory, false);
+      if (!book.chapters.length) continue;
+      const chapters = book.chapters.map(chapter => ({ dir: chapter.path, firstImage: decodeURIComponent(chapter.pages[0].slice('comic:///'.length)), pageCount: chapter.pages.length }));
+      const rootId = ensureFolder(importRoot, importRoot, null);
+      importComicFolders(importRoot, [{ dir: directory, firstImage: chapters[0].firstImage, pageCount: chapters.reduce((total, chapter) => total + chapter.pageCount, 0), chapters }], rootId);
+    } catch (error) {
+      console.warn('[comic] legacy chapters unavailable:', directory, error);
+    }
+  }
 }
 
 function importScannedFolder(
@@ -446,7 +495,7 @@ export function importFolder(importRootPath: string, onProgress?: ProgressCallba
   console.log('[scanner] Importing folder:', importRootPath);
 
   const videoFiles = collectVideoFiles(importRootPath);
-  const comics = collectComicFolders(importRootPath);
+  const comics = groupComicFolders(collectComicFolders(importRootPath), importRootPath);
   console.log('[scanner] Found', videoFiles.length, 'media files and', comics.length, 'comic folders');
 
   return importScannedFolder(importRootPath, videoFiles, comics, onProgress);
@@ -779,11 +828,12 @@ export function refreshImportedSubfolders(
         missingFolders.push(folderPath);
         continue;
       }
+      const comicScope = comicWorkPath(folderPath, folder.import_root_path);
       scanPlans.push({
         folderPath,
         importRootPath: folder.import_root_path,
         files: collectVideoFiles(folderPath),
-        comics: collectComicFolders(folderPath),
+        comics: groupComicFolders(collectComicFolders(comicScope), folder.import_root_path),
       });
     } catch {
       missingFolders.push(folderPath);

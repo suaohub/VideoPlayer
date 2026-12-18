@@ -127,6 +127,25 @@ export function getFolderTree(mediaType?: MediaType) {
   return all.filter((f) => keep.has(f.id));
 }
 
+// Marked files still occupy disk until physically deleted.
+export function getFileAnalysis() {
+  const rows = getDb().prepare(`
+    ${HIDDEN_FOLDERS_CTE}
+    SELECT v.folder_id AS folderId, LOWER(v.ext) AS ext,
+      COALESCE(SUM(MAX(0, COALESCE(v.size, 0))), 0) AS bytes, COUNT(*) AS count,
+      COALESCE(SUM(CASE WHEN v.marked_for_deletion = 1 THEN MAX(0, COALESCE(v.size, 0)) ELSE 0 END), 0) AS markedBytes
+    FROM videos v WHERE ${VISIBLE_VIDEO_CONDITION}
+    GROUP BY v.folder_id, LOWER(v.ext)
+  `).all();
+  const files = getDb().prepare(`
+    ${HIDDEN_FOLDERS_CTE}
+    SELECT v.id, v.name, v.path, v.folder_id AS folderId, LOWER(v.ext) AS ext,
+      MAX(0, COALESCE(v.size, 0)) AS bytes, v.marked_for_deletion AS marked
+    FROM videos v WHERE ${VISIBLE_VIDEO_CONDITION}
+  `).all();
+  return { folders: getFolderTree(), rows, files, checkedAt: Date.now() };
+}
+
 export type SortBy = 'added' | 'name' | 'size' | 'duration' | 'mtime' | 'random';
 export type SortDir = 'asc' | 'desc';
 
@@ -338,8 +357,8 @@ export function deleteFolderCascade(folderId: number, clearPlaybackHistory = fal
   const folder = db.prepare('SELECT path FROM folders WHERE id = ?').get(folderId) as { path: string } | undefined;
   if (!folder) return { thumbnailUrls: [], videoCount: 0 };
 
-  const like = folder.path + path.sep + '%';
-  const subtreeFilter = `folder_id IN (SELECT id FROM folders WHERE path = ? OR path LIKE ?)`;
+  const like = (folder.path + path.sep).replace(/[!%_]/g, value => '!' + value) + '%';
+  const subtreeFilter = `folder_id IN (SELECT id FROM folders WHERE path = ? OR path LIKE ? ESCAPE '!')`;
 
   // 删除前先收集缩略图 URL
   const rows = db.prepare(
@@ -357,8 +376,8 @@ export function deleteFolderCascade(folderId: number, clearPlaybackHistory = fal
         .run(folder.path, like);
     }
     db.prepare(`DELETE FROM videos WHERE ${subtreeFilter}`).run(folder.path, like);
-    db.prepare('DELETE FROM hidden_folder_paths WHERE path = ? OR path LIKE ?').run(folder.path, like);
-    db.prepare(`DELETE FROM folders WHERE path = ? OR path LIKE ?`).run(folder.path, like);
+    db.prepare("DELETE FROM hidden_folder_paths WHERE path = ? OR path LIKE ? ESCAPE '!'").run(folder.path, like);
+    db.prepare(`DELETE FROM folders WHERE path = ? OR path LIKE ? ESCAPE '!'`).run(folder.path, like);
     // 清理孤儿标签（不再被任何视频引用）
     db.prepare(`DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM video_tags)`).run();
   });
@@ -583,6 +602,15 @@ export function getRecentPlayback(limit = 20): RecentPlayback[] {
 }
 
 /** 清除某个视频的断点。 */
+export function clearPlaybackHistory(): { deletedCount: number } {
+  const db = getDb();
+  return db.transaction(() => {
+    const deletedCount = db.prepare('DELETE FROM playback_history').run().changes;
+    db.prepare("DELETE FROM settings WHERE key GLOB 'reader:pos:*' OR key GLOB 'comic:pos:*'").run();
+    return { deletedCount };
+  })();
+}
+
 export function clearPlaybackProgress(filePath: string): void {
   const pathValue = typeof filePath === 'string' ? filePath.trim() : '';
   if (!pathValue) return;
@@ -742,6 +770,15 @@ export function getLibraryHealthDatabaseSnapshot(): LibraryHealthDatabaseSnapsho
   };
 }
 
+// Merge results carry a snapshot; never mark a different file after a library move or reindex.
+export function markMergedSourcesForDeletion(sources: { id: number; path: string }[]): number {
+  const db = getDb();
+  const mark = db.prepare(`UPDATE videos SET marked_for_deletion = 1, marked_for_deletion_at = ?
+    WHERE id = ? AND path = ? AND marked_for_deletion = 0`);
+  const now = Date.now();
+  return db.transaction(() => sources.reduce((count, source) => count + mark.run(now, source.id, source.path).changes, 0))();
+}
+
 // 批量恢复（取消删除标记）
 export function batchUnmarkForDeletion(videoIds: number[]): void {
   if (videoIds.length === 0) return;
@@ -784,12 +821,12 @@ export function getOrganizeCategories() {
   const db = getDb();
   return db.prepare(`
     ${HIDDEN_FOLDERS_CTE}
-    SELECT c.id, c.name, c.sort_order, c.enabled, COUNT(v.id) as count
+    SELECT c.id, c.name, c.sort_order, c.enabled, c.created_at, c.enabled_at, COUNT(v.id) as count
     FROM organize_categories c
     LEFT JOIN video_organize_categories voc ON voc.category_id = c.id
     LEFT JOIN videos v ON v.id = voc.video_id AND ${VISIBLE_VIDEO_CONDITION}
     GROUP BY c.id
-    ORDER BY c.enabled DESC, c.sort_order ASC, c.name COLLATE NOCASE ASC
+    ORDER BY c.enabled DESC, COALESCE(c.enabled_at, c.created_at) DESC, c.sort_order ASC, c.id DESC
   `).all();
 }
 
@@ -802,8 +839,8 @@ export function createOrganizeCategory(name: string) {
   const db = getDb();
   const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), -1) as value FROM organize_categories').get() as { value: number };
   const result = db.prepare(
-    'INSERT INTO organize_categories (name, sort_order) VALUES (?, ?)'
-  ).run(normalized, maxOrder.value + 1);
+    'INSERT INTO organize_categories (name, sort_order, created_at) VALUES (?, ?, ?)'
+  ).run(normalized, maxOrder.value + 1, Date.now());
   return db.prepare('SELECT id, name, sort_order FROM organize_categories WHERE id = ?').get(result.lastInsertRowid);
 }
 
@@ -836,7 +873,11 @@ export function reorderOrganizeCategories(categoryIds: number[]): void {
 }
 
 export function setOrganizeCategoryEnabled(categoryId: number, enabled: boolean): void {
-  getDb().prepare('UPDATE organize_categories SET enabled = ? WHERE id = ?').run(enabled ? 1 : 0, categoryId);
+  if (enabled) {
+    getDb().prepare('UPDATE organize_categories SET enabled = 1, enabled_at = ? WHERE id = ?').run(Date.now(), categoryId);
+    return;
+  }
+  getDb().prepare('UPDATE organize_categories SET enabled = 0 WHERE id = ?').run(categoryId);
 }
 
 export function setVideoOrganizeCategory(videoId: number, categoryId: number | null) {

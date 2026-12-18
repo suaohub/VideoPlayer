@@ -1,7 +1,16 @@
+import type { MergeInspection, MergeOutputSettings } from './mergeOutput';
+import type { ShortcutMap, ShortcutCheck } from './shortcuts';
+import type { ComicBookResult } from './comics';
+
 export interface MergeProgressInfo {
+  checkedClips?: number;
+  totalClips?: number;
+  currentClip?: string;
+  attempt?: number;
   encoder?: string;
+  encoderDetails?: string[];
   outputPath?: string;
-  phase: 'checking' | 'copying' | 'encoding' | 'verifying' | 'complete';
+  phase: 'checking' | 'copying' | 'encoding' | 'verifying' | 'publishing' | 'complete';
   method?: 'copy' | 'encode';
   width?: number;
   height?: number;
@@ -9,6 +18,8 @@ export interface MergeProgressInfo {
   duration?: number;
   note?: string;
 }
+
+export interface MergeResult { success: boolean; path?: string; error?: string; warning?: string; canceled?: boolean }
 
 // 视频记录
 export interface Video {
@@ -90,6 +101,8 @@ export interface OrganizeCategory {
   sort_order: number;
   /** 是否出现在新的快速分类和批量分类操作中；停用不会删除历史标记。 */
   enabled: number;
+  created_at?: number;
+  enabled_at?: number | null;
   count?: number;
 }
 
@@ -210,6 +223,9 @@ export interface MetadataGenerationProgress {
 
 // Electron API 类型
 export interface ElectronAPI {
+  getPlayerShortcuts: () => Promise<ShortcutCheck>;
+  checkPlayerShortcuts: (bindings: ShortcutMap) => Promise<ShortcutCheck>;
+  savePlayerShortcuts: (bindings: ShortcutMap) => Promise<ShortcutCheck & { success: boolean; appliedToPlayer: boolean; error?: string }>;
   playVideo: (videoPath: string, playlistPaths?: string[]) => Promise<{ success: boolean; error?: string }>;
   openVideoDirectory: (videoPath: string) => Promise<{ success: boolean; error?: string }>;
   openFolderDirectory: (folderPath: string) => Promise<{ success: boolean; missing?: boolean; error?: string }>;
@@ -219,6 +235,7 @@ export interface ElectronAPI {
   seekRelative: (seconds: number) => Promise<{ success: boolean }>;
   setVolume: (volume: number) => Promise<{ success: boolean }>;
   setSpeed: (speed: number) => Promise<{ success: boolean }>;
+  setMute: (muted: boolean) => Promise<{ success: boolean }>;
   getPlaybackProgress: (videoIdOrPath: number | string) => Promise<PlaybackProgress | null>;
   savePlaybackProgress: (
     videoIdOrPath: number | string,
@@ -227,18 +244,28 @@ export interface ElectronAPI {
     completed?: boolean,
   ) => Promise<({ success: true } & PlaybackProgress) | { success: false; error?: string }>;
   clearPlaybackProgress: (videoIdOrPath: number | string) => Promise<{ success: boolean; error?: string }>;
+  clearPlaybackHistory: () => Promise<{ success: boolean; deletedCount?: number; error?: string }>;
   getRecentPlayback: (limit?: number) => Promise<RecentPlayback[]>;
   getMediaUrl: (videoPath: string) => Promise<string>;
   saveWallpaperFrame: (dataUrl: string) => Promise<{ success: boolean; path?: string; error?: string }>;
   onWallpaperCaptured: (cb: (payload: { path: string; dataUrl: string }) => void) => (() => void) | void;
   readTextFile: (filePath: string) => Promise<{ success: boolean; content?: string; encoding?: string; error?: string }>;
   listComicPages: (comicDir: string) => Promise<{ success: boolean; pages: string[]; error?: string }>;
+  getComicBook: (directory: string) => Promise<ComicBookResult>;
+  getMusicArtwork: (filePath: string) => Promise<string | null>;
+  getAudioCaptions: (filePath: string) => Promise<AudioCaptionData>;
+  saveAudioCaption: (filePath: string, format: AudioCaptionFormat, content: string, model?: AudioTranscriptionModel | null) => Promise<{ success: boolean; location?: 'sidecar' | 'appdata'; warning?: string; error?: string }>;
+  generateAudioCaptions: (filePath: string, language: AudioTranscriptionLanguage, overwriteSidecar?: boolean, model?: AudioTranscriptionModel) => Promise<AudioCaptionData>;
+  cancelAudioTranscription: () => Promise<boolean>;
+  onAudioTranscriptionProgress: (callback: (progress: AudioTranscriptionProgress) => void) => (() => void) | void;
   onTimePosition: (cb: (position: number) => void) => (() => void) | void;
   onDuration: (cb: (duration: number) => void) => (() => void) | void;
   onPaused: (cb: (paused: boolean) => void) => (() => void) | void;
   onVolume: (cb: (volume: number) => void) => (() => void) | void;
+  onMute: (cb: (muted: boolean) => void) => (() => void) | void;
   onSpeed: (cb: (speed: number) => void) => (() => void) | void;
   onStopped: (cb: () => void) => (() => void) | void;
+  onEnded: (cb: () => void) => (() => void) | void;
 
   selectImportSource: () => Promise<ImportSourceSelection>;
   selectBackgroundImage: () => Promise<{ canceled: boolean; path: string | null }>;
@@ -246,12 +273,17 @@ export interface ElectronAPI {
   selectFolders: () => Promise<{ canceled: boolean; paths: string[] }>;
   selectOrganizeOutputFolder: () => Promise<{ canceled: boolean; path: string | null }>;
   selectVideoFiles: () => Promise<{ canceled: boolean; paths: string[] }>;
-  mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string) => Promise<{ success: boolean; path?: string; error?: string; warning?: string }>;
+  selectMergeOutputFolder: (defaultPath?: string) => Promise<string | null>;
+  markMergedSourcesForDeletion: (sources: { id: number; path: string }[], outputPath: string) => Promise<{ success: boolean; count?: number; error?: string }>;
+  inspectMergeSources: (paths: string[]) => Promise<MergeInspection>;
+  mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string, outputDirectory?: string, outputSettings?: MergeOutputSettings) => Promise<MergeResult>;
+  cancelMerge: () => Promise<void>;
   onMergeProgress: (cb: (progress: number, info?: MergeProgressInfo) => void) => (() => void) | void;
   importFolders: (paths: string[]) => Promise<any[]>;
   importVideoFiles: (paths: string[]) => Promise<any[]>;
   refreshImportedFolders: () => Promise<RefreshResult>;
   getTags: (mediaType?: MediaType) => Promise<Tag[]>;
+  getFileAnalysis: () => Promise<import('./fileAnalysis').FileAnalysisData>;
   getFolderTree: (mediaType?: MediaType) => Promise<Folder[]>;
   getHiddenFolders: () => Promise<Folder[]>;
   setFolderHidden: (folderId: number, hidden: boolean) => Promise<{ success: boolean; hidden?: boolean; error?: string }>;
@@ -344,6 +376,27 @@ export interface ElectronAPI {
   toggleFullscreen: () => Promise<boolean>;
   getFullscreen: () => Promise<boolean>;
   onFullscreenChanged: (cb: (on: boolean) => void) => (() => void) | void;
+}
+
+export type AudioCaptionFormat = 'lrc' | 'srt';
+export type AudioTranscriptionLanguage = 'zh' | 'auto' | 'en';
+export type AudioTranscriptionModel = 'base' | 'small';
+export interface AudioTranscriptionProgress {
+  filePath?: string;
+  phase: 'engine' | 'model' | 'conversion' | 'recognition';
+  percent: number | null;
+  message: string;
+}
+export interface AudioCaptionData {
+  success: boolean;
+  lrc?: string | null;
+  srt?: string | null;
+  transcriptionModels?: Partial<Record<AudioCaptionFormat, AudioTranscriptionModel>>;
+  source?: 'generated' | 'sidecar' | 'empty';
+  sidecarLrcExists?: boolean;
+  lrcLocation?: 'sidecar' | 'appdata';
+  warning?: string;
+  error?: string;
 }
 
 // 缩略图后台生成事件

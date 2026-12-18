@@ -2,10 +2,8 @@ import {
   ArrowDown,
   ArrowDownUp,
   ArrowUp,
-  AlertCircle,
   BookOpen,
   ChevronDown,
-  CheckCircle2,
   Clapperboard,
   Clock3,
   Dices,
@@ -37,6 +35,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Theme, ImportProgress, ThumbnailProgress, OperationProgress, MediaType, SortBy, SortDir, LibraryViewMode } from '../types';
+import { MergeTaskStatus, type MergeTaskState } from './MergeTaskStatus';
 import brandMarkUrl from '../../assets/medianest-mark.svg';
 
 interface ToolbarProps {
@@ -50,9 +49,12 @@ interface ToolbarProps {
   organizePendingCount: number;
   organizing: boolean;
   organizeSyncing: boolean;
-  mergeTaskState?: 'idle' | 'running' | 'success' | 'error' | 'canceled';
+  mergeTaskState?: MergeTaskState;
+  mergeTaskCount?: number;
   mergeProgress?: number | null;
+  mergeTaskStatusDismissed?: boolean;
   onOpenMergeTask?: () => void;
+  onDismissMergeTaskStatus?: () => void;
   onImport: () => void;
   refreshing: boolean;
   sidebarOpen: boolean;
@@ -60,6 +62,7 @@ interface ToolbarProps {
   pageLabel?: string;
   pageCurrent?: string;
   isOverview?: boolean;
+  hideSecondary?: boolean;
   mediaType: MediaType;
   onMediaTypeChange: (t: MediaType) => void;
   sortBy: SortBy;
@@ -127,8 +130,11 @@ function Toolbar({
   organizing = false,
   organizeSyncing = false,
   mergeTaskState = 'idle',
+  mergeTaskCount = 0,
   mergeProgress = null,
+  mergeTaskStatusDismissed = false,
   onOpenMergeTask,
+  onDismissMergeTaskStatus,
   onImport,
   refreshing,
   sidebarOpen,
@@ -136,6 +142,7 @@ function Toolbar({
   pageLabel = '媒体库',
   pageCurrent,
   isOverview = false,
+  hideSecondary = false,
   mediaType,
   onMediaTypeChange,
   sortBy,
@@ -302,14 +309,12 @@ function Toolbar({
               {!organizing && !organizeSyncing && <span className="organize-toolbar-count">{organizePendingCount.toLocaleString()}</span>}
             </button>
           </div>
-          {mergeTaskState !== 'idle' && <button type="button" className={`merge-toolbar-status is-${mergeTaskState}`} onClick={onOpenMergeTask} title="查看合并任务详情">
-            {mergeTaskState === 'running' ? <Loader2 {...ICON} className="spin" /> : mergeTaskState === 'success' ? <CheckCircle2 {...ICON} /> : <AlertCircle {...ICON} />}
-            <span>{mergeTaskState === 'running' ? `合并中 ${Math.round((mergeProgress ?? 0) * 100)}%` : mergeTaskState === 'success' ? '合并完成' : mergeTaskState === 'canceled' ? '已取消合并' : '合并失败'}</span>
-          </button>}
+          {mergeTaskState !== 'idle' && !mergeTaskStatusDismissed && <MergeTaskStatus state={mergeTaskState} count={mergeTaskCount}
+            progress={mergeProgress} onOpen={onOpenMergeTask} onDismiss={onDismissMergeTaskStatus} />}
         </div>
       </div>
 
-      {isOverview ? (
+      {hideSecondary ? null : isOverview ? (
         <div className="secondary-toolbar-row overview-toolbar-row">
           <div className="overview-toolbar-label"><Sparkles size={15} /><span>快速浏览</span></div>
           <div className="secondary-toolbar-spacer" />
