@@ -84,14 +84,10 @@ app.whenReady().then(async () => {
         assert(loading.theme === settings.theme, 'Splash changed the selected theme');
         assert(loading.palette === (settings.palette ?? 'classic'), 'Splash changed the selected palette');
         await win.webContents.executeJavaScript(`(() => {
-          for (const selector of ['.splash-title', '.splash-copy', '.splash-mark', '.splash-visual', '.splash-cinema', '.splash-audio', '.splash-reading', '.splash-comic']) {
+          for (const selector of ['.splash-title', '.splash-copy', '.splash-mark', '.splash-visual']) {
             const rect = document.querySelector(selector).getBoundingClientRect();
             if (rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) throw new Error('Splash content is clipped: ' + selector);
           }
-          if (document.querySelectorAll('.splash-tile').length !== 4) throw new Error('Missing one of the four product media forms');
-          if (document.querySelector('.splash-cinema svg').getBoundingClientRect().width < 100) throw new Error('Cinema illustration is too small');
-          const book = document.querySelector('.splash-reading');
-          if (getComputedStyle(book).zIndex <= getComputedStyle(document.querySelector('.splash-cinema')).zIndex) throw new Error('Reading pages are hidden behind cinema');
         })()`);
         await screenshot(win, 'splash-' + name);
         await win.webContents.executeJavaScript('window.startupCheck.releaseData()');

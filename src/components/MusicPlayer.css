@@ -1270,7 +1270,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 9px 12px 9px 10px;
-  overflow: hidden;
+  overflow: visible;
   border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--line-default) 85%, transparent);
   background: color-mix(in srgb, var(--surface-2, #1b1f29) 92%, transparent);
@@ -1328,9 +1328,11 @@
 .music-mini-progress {
   position: absolute;
   top: 0;
-  left: 0;
-  right: 0;
+  left: 12px;
+  right: 12px;
   height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
   background: color-mix(in srgb, var(--text-primary) 9%, transparent);
   cursor: pointer;
   transition: height 140ms ease;
@@ -1489,6 +1491,67 @@
 
 .music-mini-play:active {
   transform: scale(0.96);
+}
+
+.music-mini-volume {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.music-mini-volume-popover {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translate(-50%, 6px);
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 12px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--line-default) 88%, transparent);
+  background: color-mix(in srgb, var(--surface-2, #1b1f29) 96%, transparent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.music-mini-volume-popover::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 12px;
+}
+
+.music-mini-volume:hover .music-mini-volume-popover,
+.music-mini-volume:focus-within .music-mini-volume-popover {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.music-mini-volume-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.music-mini-volume-popover input[type='range'] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 6px;
+  height: 88px;
+  margin: 0;
+  accent-color: var(--accent, #1769d1);
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

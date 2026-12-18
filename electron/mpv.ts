@@ -420,8 +420,21 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
     const playlistStart = Math.max(0, playlist.indexOf(videoPath));
     currentPlaylistPaths = playlist;
     writeRuntimeLog(`[mpv-playlist] count=${playlist.length} start=${playlistStart} current=${videoPath}`);
+    const savedVolumeRaw = getSetting('playerVolume');
+    const savedSpeedRaw = getSetting('playerSpeed');
+    const savedMuteRaw = getSetting('playerMute');
+    const parsedVolume = savedVolumeRaw != null ? Number(savedVolumeRaw) : 100;
+    const initialVolume = Number.isFinite(parsedVolume) ? Math.min(130, Math.max(0, Math.round(parsedVolume))) : 100;
+    const parsedSpeed = savedSpeedRaw != null ? Number(savedSpeedRaw) : 1;
+    const initialSpeed = Number.isFinite(parsedSpeed) ? Math.min(4, Math.max(0.25, parsedSpeed)) : 1;
+    const initialMute = savedMuteRaw === 'yes' ? 'yes' : 'no';
+
     const args = [
       '--no-terminal',
+      // 启动时直接注入已保存的音量/倍速/静音，避免 mpv 先以默认 100% 音量出声再由 IPC 拉回。
+      `--volume=${initialVolume}`,
+      `--speed=${initialSpeed}`,
+      `--mute=${initialMute}`,
       // mpv 的 yes 只保证最后一个 playlist 项停住；always 才会阻止
       // 播放列表中间的文件在 EOF 时自动推进到下一项。
       '--keep-open=always',
@@ -613,6 +626,14 @@ function waitAndConnectSocket(
         activeSocket = null;
         playbackIpcConnected = true;
         setupIpcListeners(sock, expectedProcess, expectedSocketPath);
+        // 启动参数已带入音量/倍速/静音，IPC 建立后再同步一次确保一致；
+        // 先完成设置再订阅 property-change，防止初始默认值反向覆盖 SQLite 设置。
+        const savedVolume = getSetting('playerVolume');
+        const savedSpeed = getSetting('playerSpeed');
+        const savedMute = getSetting('playerMute');
+        if (savedVolume) setProperty('volume', Number(savedVolume));
+        if (savedSpeed) setProperty('speed', Number(savedSpeed));
+        if (savedMute) setProperty('mute', savedMute === 'yes' ? 'yes' : 'no');
         // 订阅属性变化
         // mpv requires an integer observer id. A fractional id makes the
         // subscription fail, leaving every persisted playback position at 0.
@@ -634,16 +655,6 @@ function waitAndConnectSocket(
           for (const path of rest) sendCommand(['loadfile', path, 'append']);
           writeRuntimeLog(`[mpv-playlist-append] current=${videoPath} appended=${rest.length}`);
         }
-        void Promise.all([
-          getSetting('playerVolume'),
-          getSetting('playerSpeed'),
-          getSetting('playerMute'),
-        ]).then(([volume, speed, mute]) => {
-          if (mpvProcess !== expectedProcess) return;
-          if (volume) setProperty('volume', volume);
-          if (speed) setProperty('speed', speed);
-          if (mute) setProperty('mute', mute === 'yes' ? 'yes' : 'no');
-        });
         // 从上次离开的位置继续播放；接近结尾或已完成的内容从头开始，
         // 避免用户每次打开都落在最后一帧。
         try {

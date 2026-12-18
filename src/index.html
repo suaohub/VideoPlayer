@@ -13,9 +13,9 @@
       document.documentElement.dataset.palette = ['sunset', 'forest', 'lunar'].includes(bootPalette) ? bootPalette : 'classic';
     </script>
     <style>
-      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--boot-window-background, #111318); }
-      html[data-theme='day'] { --boot-window-background: #f2f4f8; }
-      html[data-theme='night'] { --boot-window-background: #111318; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--boot-window-background, #0d111a); }
+      html[data-theme='day'] { --boot-window-background: #f4f6fa; }
+      html[data-theme='night'] { --boot-window-background: #0d111a; }
       #root { width: 100%; height: 100%; visibility: hidden; }
       #root.app-ready { visibility: visible; }
     </style>
@@ -25,52 +25,33 @@
     <div id="root" aria-hidden="true" inert></div>
     <div id="boot-splash" data-stage="preferences" role="status" aria-live="polite">
       <div class="splash-atmosphere" aria-hidden="true">
-        <div class="splash-nebula"></div><div class="splash-horizon"></div><div class="splash-beam"></div>
+        <div class="splash-orb splash-orb-primary"></div>
+        <div class="splash-orb splash-orb-secondary"></div>
       </div>
-      <header class="splash-chrome" aria-hidden="true"><span>MEDIANEST</span><span>本地媒体收藏与播放</span></header>
-      <main class="splash-layout">
-        <div class="splash-visual" aria-hidden="true">
-          <div class="splash-halo"></div>
-          <div class="splash-orbit splash-orbit-near"></div><div class="splash-orbit splash-orbit-far"></div>
-          <div class="splash-connection splash-connection-left"></div><div class="splash-connection splash-connection-right"></div>
-          <div class="splash-tile splash-cinema">
-            <div class="splash-media-caption"><span>视频</span><span>4K</span></div>
-            <div class="splash-film-scene">
-              <svg viewBox="0 0 480 260" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="cinema-sky" x2="0" y2="1"><stop stop-color="#243557"/><stop offset="1" stop-color="#d6a386"/></linearGradient><linearGradient id="cinema-land" x2="0" y2="1"><stop stop-color="#345e72"/><stop offset="1" stop-color="#132c43"/></linearGradient></defs><path fill="url(#cinema-sky)" d="M0 0h480v260H0z"/><circle cx="327" cy="84" r="35" fill="#ffd6a7"/><path d="M0 200 105 54 219 202 297 118 400 228 480 140V260H0" fill="#52677e"/><path d="m54 128 51-74 57 74-36-17-19 12-19-20z" fill="#e5d9d1"/><path d="M0 224 139 146 243 229 365 170 480 235V260H0" fill="url(#cinema-land)"/><path d="M0 239q132-25 241 5t239-3v19H0" fill="#091b31"/><path d="M275 225q44-8 80-2" fill="none" stroke="#edc1a2" stroke-width="2"/></svg>
-              <span class="splash-play-symbol"></span><span class="splash-film-time">02:18:36</span>
-            </div>
-            <div class="splash-film-timeline"><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="splash-media-name">珍藏每一帧</div>
+
+      <main class="splash-stage">
+        <div class="splash-visual">
+          <div class="splash-ring" aria-hidden="true"></div>
+          <div class="splash-mark">
+            <img src="../assets/medianest-mark.svg" alt="MediaNest" />
+            <div class="splash-mark-sheen" aria-hidden="true"></div>
           </div>
-          <div class="splash-tile splash-audio">
-            <div class="splash-media-caption"><span>音乐</span><span>LOSSLESS</span></div>
-            <div class="splash-record"><div><span>MN<br/><small>SIDE A</small></span></div></div>
-            <div class="splash-equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="splash-media-name">让热爱循环播放</div>
-          </div>
-          <div class="splash-tile splash-reading">
-            <div class="splash-book-cover"><span>THE<br/>WORLDS<br/><em>WITHIN.</em></span><i></i><small>STORIES TO KEEP</small></div>
-            <div class="splash-book-page"><span>CHAPTER 01</span><b>故事，从这里开始。</b><i></i><i></i><i></i><i></i><i></i><i></i><small>小说</small></div>
-          </div>
-          <div class="splash-tile splash-comic">
-            <div class="splash-media-caption"><span>漫画</span><span>VOL. 01</span></div>
-            <div class="splash-comic-panels"><span class="comic-city"><i></i><b>另一个世界</b></span><span class="comic-moon"></span><span class="comic-speed"></span></div>
-            <div class="splash-media-name">翻开想象的边界</div>
-          </div>
-          <div class="splash-mark"><img src="../assets/medianest-mark.svg" alt="" /><div class="splash-mark-light"></div></div>
         </div>
+
         <section class="splash-copy" aria-label="MediaNest 正在启动">
-          <div class="splash-eyebrow">你的私人媒体空间</div>
           <h1 class="splash-title">Media<span>Nest</span></h1>
-          <p class="splash-subtitle">观影 · 聆听 · 阅读 · 发现</p>
+          <p class="splash-subtitle">视频 · 音频 · 小说 · 漫画</p>
+
           <div class="splash-loading">
-            <div class="splash-progress" aria-hidden="true"><span></span></div>
-            <div class="splash-status"><i class="splash-status-led" aria-hidden="true"></i><span class="splash-status-text">正在读取你的偏好设置</span></div>
-            <ol class="splash-steps" aria-hidden="true"><li class="splash-step-preferences"><i></i>偏好设置</li><li class="splash-step-library"><i></i>媒体索引</li><li class="splash-step-ready"><i></i>准备就绪</li></ol>
+            <div class="splash-progress" aria-hidden="true">
+              <span class="splash-progress-fill"></span>
+            </div>
+            <div class="splash-status">
+              <span class="splash-status-text">正在读取你的偏好设置</span>
+            </div>
           </div>
         </section>
       </main>
-      <footer class="splash-footer" aria-hidden="true"><span>视频 · 音乐 · 小说 · 漫画</span><span><i></i>本地媒体库</span></footer>
     </div>
     <script type="module" src="/main.tsx"></script>
   </body>

@@ -483,6 +483,8 @@ export function MusicPlayer({
   };
 
   const handleMiniWheel = useCallback((event: WheelEvent<HTMLElement>) => {
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('.music-mini-volume')) return;
     if (event.deltaY >= -12) return;
     event.preventDefault();
     const now = Date.now();
@@ -584,6 +586,38 @@ export function MusicPlayer({
           >
             <SkipForward size={15} />
           </button>
+          <div
+            className="music-mini-volume"
+            onWheel={event => {
+              event.preventDefault();
+              event.stopPropagation();
+              const delta = event.deltaY < 0 ? 5 : -5;
+              const base = muted ? 0 : volume;
+              changeVolume(Math.min(100, Math.max(0, base + delta)));
+            }}
+          >
+            <button
+              type="button"
+              className="music-mini-btn"
+              onClick={toggleMute}
+              aria-label={muted || volume === 0 ? '取消静音' : '静音'}
+              title={`音量 ${muted ? 0 : volume}%（点击静音，滚轮微调）`}
+            >
+              {muted || volume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+            <div className="music-mini-volume-popover" role="group" aria-label="调整音量">
+              <span className="music-mini-volume-value">{muted ? 0 : volume}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={muted ? 0 : volume}
+                aria-label="迷你播放器音量"
+                onChange={event => changeVolume(Number(event.target.value))}
+                style={{ '--range-progress': `${muted ? 0 : volume}%` } as CSSProperties}
+              />
+            </div>
+          </div>
           {!compactCorner && (
             <button
               type="button"
