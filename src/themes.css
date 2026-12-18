@@ -4414,8 +4414,8 @@ button[aria-busy='true'] {
 }
 
 @keyframes library-grid-card-in {
-  from { opacity: 0; filter: brightness(.94); }
-  to { opacity: 1; filter: brightness(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes library-status-in {
@@ -4469,7 +4469,6 @@ button[aria-busy='true'] {
 
 .video-grid-content {
   animation: library-content-swap 300ms ease-out both;
-  will-change: opacity;
 }
 .video-grid-content:not(.video-grid-content-list) {
   animation: none;

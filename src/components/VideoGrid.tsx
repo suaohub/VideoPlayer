@@ -281,13 +281,13 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
       className={'video-card glass' + (focused ? ' video-card-focused' : '') + (stampMode ? ' is-stamp-mode' : '') + (stampMatched ? ' is-stamp-matched' : '')}
       style={{
         position: 'absolute',
-        left: 0, top: 0,
-        width, height,
-        transform: `translate(${x}px, ${y}px)`,
+        left: Math.round(x),
+        top: Math.round(y),
+        width: Math.round(width),
+        height: Math.round(height),
         borderRadius: 14,
         overflow: 'hidden',
         cursor: 'pointer',
-        perspective: 1000,
         display: 'flex',
         flexDirection: 'column',
         boxShadow: focused
@@ -296,9 +296,8 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
           ? '0 0 0 2px var(--accent)'
           : 'var(--shadow-card)',
         transition: animate
-          ? 'transform 0.14s cubic-bezier(0.22,0.61,0.36,1), width 0.14s ease-out, height 0.14s ease-out, box-shadow 0.15s ease'
+          ? 'left 0.14s cubic-bezier(0.22,0.61,0.36,1), top 0.14s cubic-bezier(0.22,0.61,0.36,1), width 0.14s ease-out, height 0.14s ease-out, box-shadow 0.15s ease'
           : 'box-shadow 0.15s ease',
-        willChange: 'transform',
         animationDelay: `${animationDelay}ms`,
       }}
     >

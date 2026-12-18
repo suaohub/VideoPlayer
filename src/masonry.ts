@@ -32,17 +32,17 @@ export function computeMasonry(
 
   // 列数：让每列尽量接近目标列宽，至少 1 列
   const columns = Math.max(1, Math.round((containerWidth + gap) / (targetColWidth + gap)));
-  // 实际列宽：平分剩余空间，铺满容器
-  const colWidth = (containerWidth - gap * (columns - 1)) / columns;
+  // 实际列宽：向下取整，避免小数像素导致 Windows 下卡片文字亚像素发虚
+  const colWidth = Math.floor((containerWidth - gap * (columns - 1)) / columns);
 
   // 每列当前累计高度
   const colHeights = new Array(columns).fill(0);
   const layouts: CardLayout[] = [];
 
   for (const video of videos) {
-    // 按宽高比算缩略图高度（无比例信息则按 16:9）
+    // 按宽高比算缩略图高度（无比例信息则按 16:9），取整确保像素对齐
     const ratio = video.aspect_ratio && video.aspect_ratio > 0 ? video.aspect_ratio : 16 / 9;
-    const thumbHeight = colWidth / ratio;
+    const thumbHeight = Math.round(colWidth / ratio);
     const cardHeight = thumbHeight + CARD_INFO_HEIGHT;
 
     // 找最短列
@@ -51,8 +51,8 @@ export function computeMasonry(
       if (colHeights[c] < colHeights[minCol]) minCol = c;
     }
 
-    const x = minCol * (colWidth + gap);
-    const y = colHeights[minCol];
+    const x = Math.round(minCol * (colWidth + gap));
+    const y = Math.round(colHeights[minCol]);
 
     layouts.push({ video, x, y, width: colWidth, height: cardHeight });
     colHeights[minCol] = y + cardHeight + gap;
