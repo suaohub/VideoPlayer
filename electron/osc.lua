@@ -1407,19 +1407,22 @@ local function render_elements(master_ass)
             end
 
         elseif element.type == "button" then
-            if user_opts.layout == "medianest" and element.eventresponder and mouse_hit(element)
+            if user_opts.layout == "medianest" and element.eventresponder
+               and (element.eventresponder["mbtn_left_up"] or element.eventresponder["mbtn_left_down"])
+               and mouse_hit(element)
                and element.name ~= "play_pause" and element.name ~= "tc_left"
                and element.name ~= "tc_right" and element.name ~= "mn_top_title" then
                 local g = element.layout.geometry
                 local hw = math.max(g.w, 30)
-                local hh = math.max(g.h, 30)
-                local hr = math.min(hw, hh) / 2
+                local hh = math.max(g.h, 24)
+                local hr = math.floor(math.min(hw, hh) / 2)
                 local hover_ass = assdraw.ass_new()
+                hover_ass:append("{}") -- force newline before new_event so it never merges onto previous element
                 hover_ass:new_event()
                 hover_ass:pos(g.x, g.y)
                 hover_ass:an(5)
                 hover_ass:append("{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}")
-                ass_append_alpha(hover_ass, {[1] = 224, [2] = 255, [3] = 255, [4] = 255}, 0)
+                ass_append_alpha(hover_ass, {[1] = 222, [2] = 255, [3] = 255, [4] = 255}, 0)
                 hover_ass:draw_start()
                 ass_draw_rr_h_cw(hover_ass, 0, 0, hw, hh, hr)
                 hover_ass:draw_stop()
@@ -2465,11 +2468,11 @@ end
 layouts["medianest"] = function ()
     local fullW = osc_param.playresx
     local fullH = osc_param.playresy
-    local w = math.min(math.max(580, fullW - 88), 960)
+    local w = math.min(math.max(660, fullW - 88), 960)
     local h = 84
-    local x = fullW / 2
-    local y = fullH - h / 2 - 26
-    local half = w / 2
+    local x = math.floor(fullW / 2)
+    local y = math.floor(fullH - h / 2 - 26)
+    local half = math.floor(w / 2)
     local left = x - half
     local right = x + half
     local pad = 22
@@ -2510,7 +2513,7 @@ layouts["medianest"] = function ()
         if state.playlist_count and state.playlist_count > 1 then
             new_element("mn_top_idx_bg", "box")
             lo = add_layout("mn_top_idx_bg")
-            lo.geometry = {x = fullW - 34, y = 30, an = 6, w = 78, h = 26}
+            lo.geometry = {x = fullW - 72, y = 30, an = 5, w = 76, h = 26}
             lo.layer = 12
             lo.style = osc_styles.mnPillBg
             lo.alpha[1] = 222
@@ -2519,7 +2522,7 @@ layouts["medianest"] = function ()
         end
 
         lo = add_layout("mn_top_index")
-        lo.geometry = {x = fullW - 73, y = 30, an = 5, w = 74, h = 24}
+        lo.geometry = {x = fullW - 72, y = 30, an = 5, w = 76, h = 26}
         lo.layer = 15
         lo.style = osc_styles.mnSub
     end
@@ -2554,19 +2557,19 @@ layouts["medianest"] = function ()
     -- Subtle 1px top specular highlight along the dock rim.
     new_element("mn_dock_glint", "box")
     lo = add_layout("mn_dock_glint")
-    lo.geometry = {x = x, y = y - h / 2 + 1.5, an = 5, w = w - 44, h = 1}
+    lo.geometry = {x = x, y = math.floor(y - h / 2 + 1), an = 5, w = w - 44, h = 1}
     lo.layer = 11
     lo.style = osc_styles.mnDockGlint
     lo.alpha[1] = 218
     lo.alpha[3] = 255
-    lo.box.radius = 1
+    lo.box.radius = 0
 
     -- Row 1: Refined accent seekbar with chapter ticks.
     local seekY = y - 19
     local seekL = left + pad
     local seekR = right - pad
     lo = add_layout("seekbar")
-    lo.geometry = {x = (seekL + seekR) / 2, y = seekY, an = 5, w = seekR - seekL, h = 18}
+    lo.geometry = {x = math.floor((seekL + seekR) / 2), y = seekY, an = 5, w = seekR - seekL, h = 18}
     lo.layer = 15
     lo.style = osc_styles.seekbarTrack
     lo.slider.border = 0
@@ -2578,19 +2581,19 @@ layouts["medianest"] = function ()
     lo.slider.stype = user_opts["seekbarstyle"]
     lo.slider.rtype = user_opts["seekrangestyle"]
 
-    -- Row 2 Left: Crisp paired timestamps.
+    -- Row 2 Left: Symmetrical paired timestamps (never collide on MM:SS or HH:MM:SS).
     lo = add_layout("tc_left")
-    lo.geometry = {x = left + pad + 2, y = ctrlY, an = 4, w = 70, h = btn}
+    lo.geometry = {x = left + pad + 72, y = ctrlY, an = 6, w = 74, h = btn}
     lo.layer = 15
     lo.style = osc_styles.mnTimeMain
 
     lo = add_layout("time_sep")
-    lo.geometry = {x = left + pad + 78, y = ctrlY, an = 5, w = 10, h = btn}
+    lo.geometry = {x = left + pad + 80, y = ctrlY, an = 5, w = 10, h = btn}
     lo.layer = 15
     lo.style = osc_styles.mnTimeSub
 
     lo = add_layout("tc_right")
-    lo.geometry = {x = left + pad + 88, y = ctrlY, an = 4, w = 74, h = btn}
+    lo.geometry = {x = left + pad + 88, y = ctrlY, an = 4, w = 76, h = btn}
     lo.layer = 15
     lo.style = osc_styles.mnTimeSub
 
@@ -2629,10 +2632,10 @@ layouts["medianest"] = function ()
     lo.layer = 15
     lo.style = buttonStyle
 
-    -- Row 2 Right: Speed Pill + Vector Icons (Mirror, Favorite, Trash, Volume, Fullscreen).
+    -- Row 2 Right: Speed Pill + Vector Icons (uniform 36px spacing, no hover overlap).
     new_element("mn_speed_bg", "box")
     lo = add_layout("mn_speed_bg")
-    lo.geometry = {x = right - pad - 188, y = ctrlY, an = 5, w = 48, h = 24}
+    lo.geometry = {x = right - pad - 205, y = ctrlY, an = 5, w = 48, h = 24}
     lo.layer = 13
     lo.style = osc_styles.mnPillBg
     lo.alpha[1] = 228
@@ -2640,32 +2643,32 @@ layouts["medianest"] = function ()
     lo.box.radius = 12
 
     lo = add_layout("mn_speed")
-    lo.geometry = {x = right - pad - 188, y = ctrlY, an = 5, w = 48, h = 24}
+    lo.geometry = {x = right - pad - 205, y = ctrlY, an = 5, w = 48, h = 24}
     lo.layer = 16
     lo.style = osc_styles.mnChip
 
     lo = add_layout("mn_mirror")
-    lo.geometry = {x = right - pad - 144, y = ctrlY, an = 5, w = 30, h = 30}
+    lo.geometry = {x = right - pad - 159, y = ctrlY, an = 5, w = 30, h = 30}
     lo.layer = 16
     lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("mn_fav")
-    lo.geometry = {x = right - pad - 110, y = ctrlY, an = 5, w = 30, h = 30}
+    lo.geometry = {x = right - pad - 123, y = ctrlY, an = 5, w = 30, h = 30}
     lo.layer = 16
     lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("mn_delete")
-    lo.geometry = {x = right - pad - 76, y = ctrlY, an = 5, w = 30, h = 30}
+    lo.geometry = {x = right - pad - 87, y = ctrlY, an = 5, w = 30, h = 30}
     lo.layer = 16
     lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("volume")
-    lo.geometry = {x = right - pad - 42, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = right - pad - 51, y = ctrlY, an = 5, w = btn, h = btn}
     lo.layer = 16
     lo.style = buttonStyle
 
     lo = add_layout("fullscreen")
-    lo.geometry = {x = right - pad - 10, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = right - pad - 15, y = ctrlY, an = 5, w = btn, h = btn}
     lo.layer = 16
     lo.style = buttonStyle
 end
@@ -2767,6 +2770,13 @@ local function osc_init()
     ne.content = function ()
         if mp.get_property_bool("paused-for-cache") ~= false then
             return icons.clock
+        end
+
+        if user_opts.layout == "medianest" then
+            if not state.pause then
+                return "{\\1c&H0B0E15&\\bord0\\p2}m 0 0 l 8 0 l 8 26 l 0 26 l 0 0 m 16 0 l 24 0 l 24 26 l 16 26 l 16 0{\\p0}"
+            end
+            return "{\\1c&H0B0E15&\\bord0\\p2}m 0 0 l 22 13 l 0 26 l 0 0{\\p0}"
         end
 
         if not state.pause then
@@ -3041,7 +3051,7 @@ local function osc_init()
         mp.osd_message("倍速：1×")
     end
 
-    -- MediaNest horizontal mirror vector icon (split flip triangles)
+    -- MediaNest horizontal mirror vector icon (pure-integer p2 half-pixel grid)
     ne = new_element("mn_mirror", "button")
     ne.content = function ()
         local active = false
@@ -3052,41 +3062,41 @@ local function osc_init()
             end
         end
         local col = active and osc_color_convert(user_opts.held_element_color) or "DDE4F0"
-        return "{\\1c&H" .. col .. "&\\bord0\\p1}"
-            .. "m 0 9 l 6 2 l 6 16 l 0 9 "
-            .. "m 8 1 l 10 1 l 10 17 l 8 17 l 8 1 "
-            .. "m 18 9 l 12 2 l 12 16 l 18 9 "
-            .. "m 15.8 9 l 13.4 12 l 13.4 6 l 15.8 9"
+        return "{\\1c&H" .. col .. "&\\bord0\\p2}"
+            .. "m 0 17 l 12 3 l 12 31 l 0 17 "
+            .. "m 16 1 l 20 1 l 20 33 l 16 33 l 16 1 "
+            .. "m 36 17 l 24 3 l 24 31 l 36 17 "
+            .. "m 31 17 l 27 23 l 27 11 l 31 17"
             .. "{\\p0}"
     end
     ne.eventresponder["mbtn_left_up"] = function ()
         mp.commandv("script-message-to", "osc", "medianest-toggle-mirror")
     end
 
-    -- MediaNest favorite vector heart icon (synced with Electron DB via IPC)
+    -- MediaNest favorite vector heart icon (pure-integer p2 half-pixel grid)
     ne = new_element("mn_fav", "button")
     ne.content = function ()
         local fav = mp.get_property("user-data/medianest-favorited", "0") == "1"
-        local heartPath = "m 9 16 b 4 12 1 9 1 5.5 b 1 2.5 3.3 0.5 6 0.5 b 7.6 0.5 8.5 1.4 9 2.3 b 9.5 1.4 10.4 0.5 12 0.5 b 14.7 0.5 17 2.5 17 5.5 b 17 9 14 12 9 16"
+        local heartPath = "m 18 32 b 8 24 2 18 2 11 b 2 5 7 1 12 1 b 15 1 17 3 18 5 b 19 3 21 1 24 1 b 29 1 34 5 34 11 b 34 18 28 24 18 32"
         if fav then
-            return "{\\1c&H755BFF&\\1a&H00&\\bord0\\p1}" .. heartPath .. "{\\p0}"
+            return "{\\1c&H755BFF&\\1a&H00&\\bord0\\p2}" .. heartPath .. "{\\p0}"
         end
-        return "{\\1a&HFF&\\3c&HDDE4F0&\\3a&H18&\\bord1.5\\p1}" .. heartPath .. "{\\p0}"
+        return "{\\1a&HFF&\\3c&HDDE4F0&\\3a&H18&\\bord1.5\\p2}" .. heartPath .. "{\\p0}"
     end
     ne.eventresponder["mbtn_left_up"] = function ()
         mp.commandv("script-message", "medianest-toggle-favorite")
     end
 
-    -- MediaNest mark-for-deletion vector trash icon (moves to recycle bin & skips next)
+    -- MediaNest mark-for-deletion vector trash icon (pure-integer p2 half-pixel grid)
     ne = new_element("mn_delete", "button")
     ne.content = function ()
-        return "{\\1c&HC8D0DE&\\bord0\\p1}"
-            .. "m 5 2 l 11 2 l 11 0.5 l 5 0.5 l 5 2 "
-            .. "m 1 3.5 l 15 3.5 l 15 5 l 1 5 l 1 3.5 "
-            .. "m 2.5 6 l 13.5 6 l 12.6 16.5 l 3.4 16.5 l 2.5 6 "
-            .. "m 4.5 7.6 l 5.1 14.9 l 6.4 14.9 l 6 7.6 l 4.5 7.6 "
-            .. "m 7.3 7.6 l 7.3 14.9 l 8.7 14.9 l 8.7 7.6 l 7.3 7.6 "
-            .. "m 10 7.6 l 9.6 14.9 l 10.9 14.9 l 11.5 7.6 l 10 7.6"
+        return "{\\1c&HC8D0DE&\\bord0\\p2}"
+            .. "m 10 4 l 20 4 l 20 0 l 10 0 l 10 4 "
+            .. "m 2 6 l 28 6 l 28 9 l 2 9 l 2 6 "
+            .. "m 5 11 l 25 11 l 23 33 l 7 33 l 5 11 "
+            .. "m 9 14 l 10 29 l 13 29 l 12 14 l 9 14 "
+            .. "m 14 14 l 14 29 l 16 29 l 16 14 l 14 14 "
+            .. "m 18 14 l 17 29 l 20 29 l 21 14 l 18 14"
             .. "{\\p0}"
     end
     ne.eventresponder["mbtn_left_up"] = function ()
