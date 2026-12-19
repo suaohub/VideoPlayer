@@ -373,12 +373,17 @@ local function set_osc_styles()
             osc_color_convert(user_opts.seekrange_color) .. "}",
         seekbarPlayed = "{\\blur0\\bord0\\1c&H" ..
             osc_color_convert(user_opts.held_element_color) .. "}",
-        mnChip = "{\\blur0\\bord0\\1c&H" ..
-            osc_color_convert(user_opts.buttons_color) .. "\\fs19\\fnSegoe UI}",
-        mnTitle = "{\\blur0\\bord0\\1c&H" ..
-            osc_color_convert(user_opts.title_color) .. "\\fs20\\fnSegoe UI\\q2}",
-        mnSub = "{\\blur0\\bord0\\1c&H" ..
-            osc_color_convert(user_opts.seekrange_color) .. "\\fs18\\fnSegoe UI}",
+        mnScrim = "{\\rDefault\\blur0\\bord0\\1c&H090B10&\\shad0}",
+        mnDockGlint = "{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
+        mnPlayMedallion = "{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
+        mnPlayIcon = "{\\blur0\\bord0\\1c&H0B0E15&\\fs28\\fn" .. icon_font .. "}",
+        mnPillBg = "{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
+        mnChip = "{\\blur0\\bord0\\1c&HE6ECF5&\\fs17\\b1\\fnSegoe UI}",
+        mnIconBtn = "{\\blur0\\bord0\\1c&HDDE4F0&\\shad0}",
+        mnTitle = "{\\blur0\\bord0\\1c&HF6F8FC&\\3c&H000000&\\shad1.5\\4a&H88&\\fs22\\b1\\fnSegoe UI\\q2}",
+        mnSub = "{\\blur0\\bord0\\1c&HA4AEBF&\\fs17\\fnSegoe UI}",
+        mnTimeMain = "{\\blur0\\bord0\\1c&HF4F7FC&\\fs18\\b1\\fnSegoe UI}",
+        mnTimeSub = "{\\blur0\\bord0\\1c&H8E98AA&\\fs17\\fnSegoe UI}",
         seekOverlayTime = "{\\blur0\\bord2\\1c&H" ..
             osc_color_convert(user_opts.timecode_color) ..
             "\\3c&H000000&\\fs20}",
@@ -1402,6 +1407,24 @@ local function render_elements(master_ass)
             end
 
         elseif element.type == "button" then
+            if user_opts.layout == "medianest" and element.eventresponder and mouse_hit(element)
+               and element.name ~= "play_pause" and element.name ~= "tc_left"
+               and element.name ~= "tc_right" and element.name ~= "mn_top_title" then
+                local g = element.layout.geometry
+                local hw = math.max(g.w, 30)
+                local hh = math.max(g.h, 30)
+                local hr = math.min(hw, hh) / 2
+                local hover_ass = assdraw.ass_new()
+                hover_ass:new_event()
+                hover_ass:pos(g.x, g.y)
+                hover_ass:an(5)
+                hover_ass:append("{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}")
+                ass_append_alpha(hover_ass, {[1] = 224, [2] = 255, [3] = 255, [4] = 255}, 0)
+                hover_ass:draw_start()
+                ass_draw_rr_h_cw(hover_ass, 0, 0, hw, hh, hr)
+                hover_ass:draw_stop()
+                master_ass:merge(hover_ass)
+            end
 
             local buttontext
             if type(element.content) == "function" then
@@ -2438,73 +2461,113 @@ end
 -- MediaNest compact transparent player bar.
 -- This is deliberately separate from mpv's floating layout so the application
 -- controls keep a stable one-row hierarchy and do not inherit the large
--- Infuse / IINA inspired cinema floating dock + subtle top title bar.
+-- Apple TV+ / Infuse Pro inspired cinema floating island + feathered gradient scrims.
 layouts["medianest"] = function ()
-    local maxW = math.max(520, osc_param.playresx - 48)
-    local w = math.min(maxW, 1180)
-    local h = 76
-    local x = osc_param.playresx / 2
-    local y = osc_param.playresy - h / 2 - 22
+    local fullW = osc_param.playresx
+    local fullH = osc_param.playresy
+    local w = math.min(math.max(580, fullW - 88), 960)
+    local h = 84
+    local x = fullW / 2
+    local y = fullH - h / 2 - 26
     local half = w / 2
     local left = x - half
     local right = x + half
-    local pad = 18
-    local btn = 26
-    local ctrlY = y + 15
-    local buttonStyle = osc_styles.smallButtonsBar .. "{\\fs25}"
-    local playStyle = osc_styles.floatingButtonsBig .. "{\\fs32}"
-    local timeStyle = osc_styles.timecodesBar .. "{\\fs20}"
-    local chipStyle = osc_styles.mnChip
+    local pad = 22
+    local btn = 30
+    local ctrlY = y + 17
+    local buttonStyle = osc_styles.smallButtonsBar .. "{\\fs23}"
 
     osc_param.areas = {}
     add_area("input", get_hitbox_coords(x, y, 5, w, h))
-    -- Any mouse movement can wake the full controller. The input hitbox
-    -- remains limited to the bar so the hidden OSC does not steal clicks.
-    add_area("showhide", 0, 0, osc_param.playresx, osc_param.playresy)
+    add_area("showhide", 0, 0, fullW, fullH)
 
     local lo
 
-    -- Top floating cinema header (filename + playlist index).
+    -- Feathered top cinema vignette scrim (no hard rectangle box!).
     if user_opts.showtitle then
-        local topW = math.min(w, math.max(360, osc_param.playresx - 96))
-        local topH = 40
-        local topY = 32
-        local topLeft = x - topW / 2
-        local topRight = x + topW / 2
-        new_element("topbg", "box")
-        lo = add_layout("topbg")
-        lo.geometry = {x = x, y = topY, an = 5, w = topW, h = topH}
-        lo.layer = 10
-        lo.style = osc_styles.glassBox
-        lo.alpha[1] = 88
-        lo.alpha[3] = 224
-        lo.box.radius = 12
+        local topBands = {
+            {y = 0,  h = 26, a = 150},
+            {y = 26, h = 24, a = 186},
+            {y = 50, h = 22, a = 216},
+            {y = 72, h = 20, a = 238},
+        }
+        for i, band in ipairs(topBands) do
+            new_element("mn_top_scrim_" .. i, "box")
+            lo = add_layout("mn_top_scrim_" .. i)
+            lo.geometry = {x = 0, y = band.y, an = 7, w = fullW, h = band.h}
+            lo.layer = 5
+            lo.style = osc_styles.mnScrim
+            lo.alpha[1] = band.a
+            lo.alpha[3] = 255
+            lo.box.radius = 0
+        end
 
         lo = add_layout("mn_top_title")
-        lo.geometry = {x = topLeft + 16, y = topY, an = 4, w = topW - 110, h = 28}
+        lo.geometry = {x = 34, y = 30, an = 4, w = math.max(240, fullW - 180), h = 30}
+        lo.layer = 15
         lo.style = osc_styles.mnTitle
 
+        if state.playlist_count and state.playlist_count > 1 then
+            new_element("mn_top_idx_bg", "box")
+            lo = add_layout("mn_top_idx_bg")
+            lo.geometry = {x = fullW - 34, y = 30, an = 6, w = 78, h = 26}
+            lo.layer = 12
+            lo.style = osc_styles.mnPillBg
+            lo.alpha[1] = 222
+            lo.alpha[3] = 255
+            lo.box.radius = 13
+        end
+
         lo = add_layout("mn_top_index")
-        lo.geometry = {x = topRight - 16, y = topY, an = 6, w = 86, h = 26}
+        lo.geometry = {x = fullW - 73, y = 30, an = 5, w = 74, h = 24}
+        lo.layer = 15
         lo.style = osc_styles.mnSub
     end
 
-    -- Bottom floating cinema glass dock.
+    -- Soft bottom cinema vignette behind the floating dock.
+    local botBands = {
+        {y = fullH - 138, h = 38, a = 238},
+        {y = fullH - 100, h = 44, a = 214},
+        {y = fullH - 56,  h = 56, a = 182},
+    }
+    for i, band in ipairs(botBands) do
+        new_element("mn_bot_scrim_" .. i, "box")
+        lo = add_layout("mn_bot_scrim_" .. i)
+        lo.geometry = {x = 0, y = band.y, an = 7, w = fullW, h = band.h}
+        lo.layer = 5
+        lo.style = osc_styles.mnScrim
+        lo.alpha[1] = band.a
+        lo.alpha[3] = 255
+        lo.box.radius = 0
+    end
+
+    -- Sculpted Obsidian Floating Glass Dock.
     new_element("bgbox", "box")
     lo = add_layout("bgbox")
     lo.geometry = {x = x, y = y, an = 5, w = w, h = h}
     lo.layer = 10
     lo.style = osc_styles.glassBox
-    lo.alpha[1] = 68
-    lo.alpha[3] = 216
-    lo.box.radius = 16
+    lo.alpha[1] = 48
+    lo.alpha[3] = 214
+    lo.box.radius = 20
 
-    -- Row 1: Full-width accent seekbar with chapter ticks.
-    local seekY = y - 17
+    -- Subtle 1px top specular highlight along the dock rim.
+    new_element("mn_dock_glint", "box")
+    lo = add_layout("mn_dock_glint")
+    lo.geometry = {x = x, y = y - h / 2 + 1.5, an = 5, w = w - 44, h = 1}
+    lo.layer = 11
+    lo.style = osc_styles.mnDockGlint
+    lo.alpha[1] = 218
+    lo.alpha[3] = 255
+    lo.box.radius = 1
+
+    -- Row 1: Refined accent seekbar with chapter ticks.
+    local seekY = y - 19
     local seekL = left + pad
     local seekR = right - pad
     lo = add_layout("seekbar")
     lo.geometry = {x = (seekL + seekR) / 2, y = seekY, an = 5, w = seekR - seekL, h = 18}
+    lo.layer = 15
     lo.style = osc_styles.seekbarTrack
     lo.slider.border = 0
     lo.slider.gap = 1
@@ -2515,63 +2578,95 @@ layouts["medianest"] = function ()
     lo.slider.stype = user_opts["seekbarstyle"]
     lo.slider.rtype = user_opts["seekrangestyle"]
 
-    -- Row 2 Left: Current / Total timecodes cleanly paired.
+    -- Row 2 Left: Crisp paired timestamps.
     lo = add_layout("tc_left")
-    lo.geometry = {x = left + pad + 4, y = ctrlY, an = 4, w = 78, h = btn}
-    lo.style = timeStyle
+    lo.geometry = {x = left + pad + 2, y = ctrlY, an = 4, w = 70, h = btn}
+    lo.layer = 15
+    lo.style = osc_styles.mnTimeMain
 
     lo = add_layout("time_sep")
-    lo.geometry = {x = left + pad + 88, y = ctrlY, an = 5, w = 12, h = btn}
-    lo.style = osc_styles.mnSub
+    lo.geometry = {x = left + pad + 78, y = ctrlY, an = 5, w = 10, h = btn}
+    lo.layer = 15
+    lo.style = osc_styles.mnTimeSub
 
     lo = add_layout("tc_right")
-    lo.geometry = {x = left + pad + 98, y = ctrlY, an = 4, w = 82, h = btn}
-    lo.style = osc_styles.mnSub .. "{\\fs20}"
+    lo.geometry = {x = left + pad + 88, y = ctrlY, an = 4, w = 74, h = btn}
+    lo.layer = 15
+    lo.style = osc_styles.mnTimeSub
 
-    -- Row 2 Center: Primary transport controls.
+    -- Row 2 Center: Luminous White Circular Play Medallion + Flanking Transport.
     lo = add_layout("playlist_prev")
-    lo.geometry = {x = x - 76, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x - 86, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = buttonStyle
 
     lo = add_layout("skip_backward")
-    lo.geometry = {x = x - 40, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x - 48, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = buttonStyle
 
+    new_element("mn_play_circle", "box")
+    lo = add_layout("mn_play_circle")
+    lo.geometry = {x = x, y = ctrlY, an = 5, w = 40, h = 40}
+    lo.layer = 14
+    lo.style = osc_styles.mnPlayMedallion
+    lo.alpha[1] = 14
+    lo.alpha[3] = 255
+    lo.box.radius = 20
+
     lo = add_layout("play_pause")
-    lo.geometry = {x = x, y = ctrlY, an = 5, w = 34, h = 34}
-    lo.style = playStyle
+    lo.geometry = {x = x, y = ctrlY, an = 5, w = 40, h = 40}
+    lo.layer = 18
+    lo.style = osc_styles.mnPlayIcon
 
     lo = add_layout("skip_forward")
-    lo.geometry = {x = x + 40, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x + 48, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = buttonStyle
 
     lo = add_layout("playlist_next")
-    lo.geometry = {x = x + 76, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x + 86, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = buttonStyle
 
-    -- Row 2 Right: Speed, Mirror, Favorite, Mark-Delete, Volume, Fullscreen.
+    -- Row 2 Right: Speed Pill + Vector Icons (Mirror, Favorite, Trash, Volume, Fullscreen).
+    new_element("mn_speed_bg", "box")
+    lo = add_layout("mn_speed_bg")
+    lo.geometry = {x = right - pad - 188, y = ctrlY, an = 5, w = 48, h = 24}
+    lo.layer = 13
+    lo.style = osc_styles.mnPillBg
+    lo.alpha[1] = 228
+    lo.alpha[3] = 255
+    lo.box.radius = 12
+
     lo = add_layout("mn_speed")
-    lo.geometry = {x = right - pad - 208, y = ctrlY, an = 5, w = 48, h = btn}
-    lo.style = chipStyle
+    lo.geometry = {x = right - pad - 188, y = ctrlY, an = 5, w = 48, h = 24}
+    lo.layer = 16
+    lo.style = osc_styles.mnChip
 
     lo = add_layout("mn_mirror")
-    lo.geometry = {x = right - pad - 158, y = ctrlY, an = 5, w = 44, h = btn}
-    lo.style = chipStyle
+    lo.geometry = {x = right - pad - 144, y = ctrlY, an = 5, w = 30, h = 30}
+    lo.layer = 16
+    lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("mn_fav")
-    lo.geometry = {x = right - pad - 114, y = ctrlY, an = 5, w = 30, h = btn}
-    lo.style = chipStyle .. "{\\fs22}"
+    lo.geometry = {x = right - pad - 110, y = ctrlY, an = 5, w = 30, h = 30}
+    lo.layer = 16
+    lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("mn_delete")
-    lo.geometry = {x = right - pad - 80, y = ctrlY, an = 5, w = 38, h = btn}
-    lo.style = chipStyle
+    lo.geometry = {x = right - pad - 76, y = ctrlY, an = 5, w = 30, h = 30}
+    lo.layer = 16
+    lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("volume")
     lo.geometry = {x = right - pad - 42, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 16
     lo.style = buttonStyle
 
     lo = add_layout("fullscreen")
-    lo.geometry = {x = right - pad - 12, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = right - pad - 10, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 16
     lo.style = buttonStyle
 end
 
@@ -2946,7 +3041,7 @@ local function osc_init()
         mp.osd_message("倍速：1×")
     end
 
-    -- MediaNest horizontal mirror toggle
+    -- MediaNest horizontal mirror vector icon (split flip triangles)
     ne = new_element("mn_mirror", "button")
     ne.content = function ()
         local active = false
@@ -2956,32 +3051,43 @@ local function osc_init()
                 break
             end
         end
-        if active then
-            return "{\\1c&H" .. osc_color_convert(user_opts.held_element_color) .. "&}镜像"
-        end
-        return "镜像"
+        local col = active and osc_color_convert(user_opts.held_element_color) or "DDE4F0"
+        return "{\\1c&H" .. col .. "&\\bord0\\p1}"
+            .. "m 0 9 l 6 2 l 6 16 l 0 9 "
+            .. "m 8 1 l 10 1 l 10 17 l 8 17 l 8 1 "
+            .. "m 18 9 l 12 2 l 12 16 l 18 9 "
+            .. "m 15.8 9 l 13.4 12 l 13.4 6 l 15.8 9"
+            .. "{\\p0}"
     end
     ne.eventresponder["mbtn_left_up"] = function ()
         mp.commandv("script-message-to", "osc", "medianest-toggle-mirror")
     end
 
-    -- MediaNest favorite toggle (synced with Electron DB via IPC)
+    -- MediaNest favorite vector heart icon (synced with Electron DB via IPC)
     ne = new_element("mn_fav", "button")
     ne.content = function ()
         local fav = mp.get_property("user-data/medianest-favorited", "0") == "1"
+        local heartPath = "m 9 16 b 4 12 1 9 1 5.5 b 1 2.5 3.3 0.5 6 0.5 b 7.6 0.5 8.5 1.4 9 2.3 b 9.5 1.4 10.4 0.5 12 0.5 b 14.7 0.5 17 2.5 17 5.5 b 17 9 14 12 9 16"
         if fav then
-            return "{\\1c&H756BFF&}♥"
+            return "{\\1c&H755BFF&\\1a&H00&\\bord0\\p1}" .. heartPath .. "{\\p0}"
         end
-        return "♡"
+        return "{\\1a&HFF&\\3c&HDDE4F0&\\3a&H18&\\bord1.5\\p1}" .. heartPath .. "{\\p0}"
     end
     ne.eventresponder["mbtn_left_up"] = function ()
         mp.commandv("script-message", "medianest-toggle-favorite")
     end
 
-    -- MediaNest mark-for-deletion shortcut (moves to recycle bin & skips next)
+    -- MediaNest mark-for-deletion vector trash icon (moves to recycle bin & skips next)
     ne = new_element("mn_delete", "button")
     ne.content = function ()
-        return "{\\1c&H8A96FF&}标删"
+        return "{\\1c&HC8D0DE&\\bord0\\p1}"
+            .. "m 5 2 l 11 2 l 11 0.5 l 5 0.5 l 5 2 "
+            .. "m 1 3.5 l 15 3.5 l 15 5 l 1 5 l 1 3.5 "
+            .. "m 2.5 6 l 13.5 6 l 12.6 16.5 l 3.4 16.5 l 2.5 6 "
+            .. "m 4.5 7.6 l 5.1 14.9 l 6.4 14.9 l 6 7.6 l 4.5 7.6 "
+            .. "m 7.3 7.6 l 7.3 14.9 l 8.7 14.9 l 8.7 7.6 l 7.3 7.6 "
+            .. "m 10 7.6 l 9.6 14.9 l 10.9 14.9 l 11.5 7.6 l 10 7.6"
+            .. "{\\p0}"
     end
     ne.eventresponder["mbtn_left_up"] = function ()
         mp.commandv("script-message", "medianest-mark-delete")
