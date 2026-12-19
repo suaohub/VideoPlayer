@@ -25,6 +25,39 @@ interface MusicPlayerProps {
 
 type RepeatMode = 'off' | 'all' | 'one';
 const SLEEP_OPTIONS = [0, 15, 30, 60];
+const WHEEL_MIN_HINT_KEY = 'medianest:hint:music-wheel-min';
+const WHEEL_MAX_HINT_KEY = 'medianest:hint:music-wheel-max';
+
+function readHintSeen(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) === '1';
+  } catch {
+    return true;
+  }
+}
+
+function writeHintSeen(key: string) {
+  try {
+    window.localStorage.setItem(key, '1');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function WheelMouseIcon({ direction }: { direction: 'down' | 'up' }) {
+  return (
+    <span className={`music-wheel-mouse is-${direction}`} aria-hidden="true">
+      <svg width="16" height="22" viewBox="0 0 16 22" fill="none">
+        <rect x="1.25" y="1.25" width="13.5" height="19.5" rx="6.75" stroke="currentColor" strokeWidth="1.5" />
+        <rect className="music-wheel-dot" x="6.75" y="5.5" width="2.5" height="5" rx="1.25" fill="currentColor" />
+      </svg>
+      <span className="music-wheel-arrows">
+        <i />
+        <i />
+      </span>
+    </span>
+  );
+}
 
 function formatTime(seconds: number): string {
   const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -84,6 +117,8 @@ export function MusicPlayer({
   const [captionDraft, setCaptionDraft] = useState('');
   const [captionStatus, setCaptionStatus] = useState('');
   const [captionSubmitting, setCaptionSubmitting] = useState(false);
+  const [showMinHint, setShowMinHint] = useState(false);
+  const [showMaxHint, setShowMaxHint] = useState(false);
 
   const seekingRef = useRef(false);
   const initializingRef = useRef(true);
@@ -482,6 +517,42 @@ export function MusicPlayer({
     setCaptionEditing(true);
   };
 
+  const dismissMinHint = useCallback(() => {
+    writeHintSeen(WHEEL_MIN_HINT_KEY);
+    setShowMinHint(false);
+  }, []);
+
+  const dismissMaxHint = useCallback(() => {
+    writeHintSeen(WHEEL_MAX_HINT_KEY);
+    setShowMaxHint(false);
+  }, []);
+
+  useEffect(() => {
+    if (minimized || !onMinimize || readHintSeen(WHEEL_MIN_HINT_KEY)) {
+      setShowMinHint(false);
+      return;
+    }
+    const showTimer = window.setTimeout(() => setShowMinHint(true), 680);
+    const hideTimer = window.setTimeout(() => dismissMinHint(), 7200);
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [minimized, onMinimize, dismissMinHint]);
+
+  useEffect(() => {
+    if (!minimized || compactCorner || !onExpand || readHintSeen(WHEEL_MAX_HINT_KEY)) {
+      setShowMaxHint(false);
+      return;
+    }
+    const showTimer = window.setTimeout(() => setShowMaxHint(true), 320);
+    const hideTimer = window.setTimeout(() => dismissMaxHint(), 6200);
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [minimized, compactCorner, onExpand, dismissMaxHint]);
+
   const handleMiniWheel = useCallback((event: WheelEvent<HTMLElement>) => {
     const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.closest('.music-mini-volume')) return;
@@ -490,8 +561,9 @@ export function MusicPlayer({
     const now = Date.now();
     if (now - wheelCooldownRef.current < 360) return;
     wheelCooldownRef.current = now;
+    dismissMaxHint();
     onExpand?.();
-  }, [onExpand]);
+  }, [onExpand, dismissMaxHint]);
 
   const handleFullscreenWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
     if (event.deltaY <= 12 || closingRef.current) return;
@@ -500,8 +572,9 @@ export function MusicPlayer({
     const now = Date.now();
     if (now - wheelCooldownRef.current < 360) return;
     wheelCooldownRef.current = now;
+    dismissMinHint();
     void minimizePlayer();
-  }, [minimizePlayer]);
+  }, [minimizePlayer, dismissMinHint]);
 
   const activeLyricText = activeCaptionIndex >= 0 ? captionLines[activeCaptionIndex]?.text ?? '' : '';
 
@@ -517,6 +590,15 @@ export function MusicPlayer({
         aria-label="后台音频播放条"
         onWheel={handleMiniWheel}
       >
+        {showMaxHint && (
+          <div className="music-wheel-hint is-mini-hint" role="status">
+            <WheelMouseIcon direction="up" />
+            <span>悬停向上滚轮，可展开全屏播放</span>
+            <button type="button" className="music-wheel-hint-close" onClick={dismissMaxHint} aria-label="关闭提示">
+              <X size={12} />
+            </button>
+          </div>
+        )}
         <div
           className="music-mini-progress"
           role="slider"
@@ -538,7 +620,7 @@ export function MusicPlayer({
         <button
           type="button"
           className="music-mini-main"
-          onClick={() => onExpand?.()}
+          onClick={() => { dismissMaxHint(); onExpand?.(); }}
           title="点击展开音频播放器"
         >
           <span className="music-mini-disc" aria-hidden="true">
@@ -656,10 +738,20 @@ export function MusicPlayer({
         {captionTask && <button type="button" className="music-background-task" onClick={onOpenCaptionTask}>
           {transcribing && <LoaderCircle size={14} className="is-spinning" />}字幕后台任务
         </button>}
-        <button className="music-back" onClick={() => void minimizePlayer()} aria-label="关闭播放器" title="收起到后台播放 (Esc)">
+        <button className="music-back" onClick={() => { dismissMinHint(); void minimizePlayer(); }} aria-label="关闭播放器" title="收起到后台播放 (Esc)">
           <ChevronDown size={20} />
         </button>
       </header>
+
+      {showMinHint && (
+        <div className="music-wheel-hint is-fullscreen-hint" role="status">
+          <WheelMouseIcon direction="down" />
+          <span>空白处向下滚轮，收起到后台播放</span>
+          <button type="button" className="music-wheel-hint-close" onClick={dismissMinHint} aria-label="关闭提示">
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       <div className="music-player-layout">
         <main className="music-player-main">
