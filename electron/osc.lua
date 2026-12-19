@@ -361,7 +361,7 @@ local function set_osc_styles()
         smallButtonsBar = "{\\blur0\\bord0\\1c&H" .. osc_color_convert(user_opts.buttons_color) .. "\\3c&HFFFFFF\\fs28\\fn" .. icon_font .. "}",
         timecodesBar = "{\\blur0\\bord0\\1c&H" .. osc_color_convert(user_opts.timecode_color) .."\\3c&HFFFFFF\\fs27}",
         seekrangeBar = "{\\1c&H" .. osc_color_convert(user_opts.seekrange_color) .. "}",
-        glassBox = "{\\rDefault\\blur0\\bord1\\1c&H" ..
+        glassBox = "{\\blur0\\bord1\\1c&H" ..
             osc_color_convert(user_opts.background_color) ..
             "\\3c&H" .. osc_color_convert(user_opts.glass_border_color) .. "&\\shad0}",
         -- The immersive track deliberately stays dark while the played part
@@ -373,12 +373,12 @@ local function set_osc_styles()
             osc_color_convert(user_opts.seekrange_color) .. "}",
         seekbarPlayed = "{\\blur0\\bord0\\1c&H" ..
             osc_color_convert(user_opts.held_element_color) .. "}",
-        mnScrim = "{\\rDefault\\blur0\\bord0\\1c&H090B10&\\shad0}",
-        mnDockGlint = "{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
-        mnPlayMedallion = "{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
-        mnPlayIcon = "{\\blur0\\bord0\\1c&H0B0E15&\\fs28\\fn" .. icon_font .. "}",
-        mnPillBg = "{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
-        mnChip = "{\\blur0\\bord0\\1c&HE6ECF5&\\fs17\\b1\\fnSegoe UI}",
+        mnScrim = "{\\blur0\\bord0\\1c&H090B10&\\shad0}",
+        mnDockGlint = "{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
+        mnPlayMedallion = "{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
+        mnPlayIcon = "{\\blur0\\bord0\\1c&H0B0E15&\\shad0}",
+        mnPillBg = "{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
+        mnChip = "{\\blur0\\bord0\\1c&HE6ECF5&\\fs17\\b1\\fnSegoe UI\\shad0}",
         mnIconBtn = "{\\blur0\\bord0\\1c&HDDE4F0&\\shad0}",
         mnTitle = "{\\blur0\\bord0\\1c&HF6F8FC&\\3c&H000000&\\shad1.5\\4a&H88&\\fs22\\b1\\fnSegoe UI\\q2}",
         mnSub = "{\\blur0\\bord0\\1c&HA4AEBF&\\fs17\\fnSegoe UI}",
@@ -1417,11 +1417,11 @@ local function render_elements(master_ass)
                 local hh = math.max(g.h, 24)
                 local hr = math.floor(math.min(hw, hh) / 2)
                 local hover_ass = assdraw.ass_new()
-                hover_ass:append("{}") -- force newline before new_event so it never merges onto previous element
+                hover_ass:append("{}") -- force newline before new_event
                 hover_ass:new_event()
                 hover_ass:pos(g.x, g.y)
                 hover_ass:an(5)
-                hover_ass:append("{\\rDefault\\blur0\\bord0\\1c&HFFFFFF&\\shad0}")
+                hover_ass:append("{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}")
                 ass_append_alpha(hover_ass, {[1] = 222, [2] = 255, [3] = 255, [4] = 255}, 0)
                 hover_ass:draw_start()
                 ass_draw_rr_h_cw(hover_ass, 0, 0, hw, hh, hr)
@@ -2478,7 +2478,7 @@ layouts["medianest"] = function ()
     local pad = 22
     local btn = 30
     local ctrlY = y + 17
-    local buttonStyle = osc_styles.smallButtonsBar .. "{\\fs23}"
+    local buttonStyle = osc_styles.mnIconBtn
 
     osc_param.areas = {}
     add_area("input", get_hitbox_coords(x, y, 5, w, h))
@@ -2749,14 +2749,18 @@ local function osc_init()
     -- prev
     ne = new_element("playlist_prev", "button")
 
-    ne.content = icons.prev
+    ne.content = user_opts.layout == "medianest"
+        and "{\\bord0\\p2}m 0 2 l 4 2 l 4 24 l 0 24 l 0 2 m 6 13 l 22 2 l 22 24 l 6 13{\\p0}"
+        or icons.prev
     ne.enabled = state.playlist_pos_1 > 1 or loop ~= "no"
     bind_mouse_buttons("playlist_prev")
 
     --next
     ne = new_element("playlist_next", "button")
 
-    ne.content = icons.next
+    ne.content = user_opts.layout == "medianest"
+        and "{\\bord0\\p2}m 0 2 l 16 13 l 0 24 l 0 2 m 18 2 l 22 2 l 22 24 l 18 24 l 18 2{\\p0}"
+        or icons.next
     ne.enabled = (state.playlist_count > 1 and state.playlist_pos_1 < state.playlist_count)
                  or loop ~= "no"
     bind_mouse_buttons("playlist_next")
@@ -2793,14 +2797,18 @@ local function osc_init()
     ne = new_element("skip_backward", "button")
 
     ne.softrepeat = true
-    ne.content = icons.skip_backward
+    ne.content = user_opts.layout == "medianest"
+        and "{\\bord0\\p2}m 0 11 l 13 1 l 13 21 l 0 11 m 13 11 l 26 1 l 26 21 l 13 11{\\p0}"
+        or icons.skip_backward
     bind_mouse_buttons("skip_backward")
 
     --skip_forward
     ne = new_element("skip_forward", "button")
 
     ne.softrepeat = true
-    ne.content = icons.skip_forward
+    ne.content = user_opts.layout == "medianest"
+        and "{\\bord0\\p2}m 0 1 l 13 11 l 0 21 l 0 1 m 13 1 l 26 11 l 13 21 l 13 1{\\p0}"
+        or icons.skip_forward
     bind_mouse_buttons("skip_forward")
 
     --chapter_prev
@@ -2856,6 +2864,24 @@ local function osc_init()
     --fullscreen
     ne = new_element("fullscreen", "button")
     ne.content = function ()
+        if user_opts.layout == "medianest" then
+            if state.fullscreen then
+                -- 4 inward corners (exit fullscreen)
+                return "{\\bord0\\p2}"
+                    .. "m 0 8 l 8 8 l 8 0 l 11 0 l 11 11 l 0 11 l 0 8 "
+                    .. "m 28 8 l 20 8 l 20 0 l 17 0 l 17 11 l 28 11 l 28 8 "
+                    .. "m 0 20 l 8 20 l 8 28 l 11 28 l 11 17 l 0 17 l 0 20 "
+                    .. "m 28 20 l 20 20 l 20 28 l 17 28 l 17 17 l 28 17 l 28 20"
+                    .. "{\\p0}"
+            end
+            -- 4 outward corners (enter fullscreen)
+            return "{\\bord0\\p2}"
+                .. "m 0 0 l 10 0 l 10 3 l 3 3 l 3 10 l 0 10 l 0 0 "
+                .. "m 18 0 l 28 0 l 28 10 l 25 10 l 25 3 l 18 3 l 18 0 "
+                .. "m 0 18 l 3 18 l 3 25 l 10 25 l 10 28 l 0 28 l 0 18 "
+                .. "m 25 18 l 28 18 l 28 28 l 18 28 l 18 25 l 25 25 l 25 18"
+                .. "{\\p0}"
+        end
         return state.fullscreen and icons.exit_fullscreen or icons.fullscreen
     end
     bind_mouse_buttons("fullscreen")
@@ -3128,6 +3154,24 @@ local function osc_init()
     ne = new_element("volume", "button")
 
     ne.content = function()
+        if user_opts.layout == "medianest" then
+            local speaker = "m 0 9 l 8 9 l 17 2 l 17 26 l 8 19 l 0 19 l 0 9 "
+            if state.volume == 0 or state.mute then
+                return "{\\bord0\\p2}" .. speaker
+                    .. "m 22 9 l 24 7 l 32 15 l 30 17 l 22 9 "
+                    .. "m 30 7 l 32 9 l 24 17 l 22 15 l 30 7"
+                    .. "{\\p0}"
+            end
+            if state.volume > 50 then
+                return "{\\bord0\\p2}" .. speaker
+                    .. "m 21 9 b 25 11 25 17 21 19 l 23 21 b 28 18 28 10 23 7 l 21 9 "
+                    .. "m 26 5 b 32 9 32 19 26 23 l 28 25 b 35 20 35 8 28 3 l 26 5"
+                    .. "{\\p0}"
+            end
+            return "{\\bord0\\p2}" .. speaker
+                .. "m 21 9 b 25 11 25 17 21 19 l 23 21 b 28 18 28 10 23 7 l 21 9"
+                .. "{\\p0}"
+        end
         if state.volume == 0 or state.mute then
             return icons.mute
         end
