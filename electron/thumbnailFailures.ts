@@ -22,23 +22,64 @@ export function explainThumbnailFailure(detail: string): string {
 }
 
 const logPath = () => path.join(app.getPath('userData'), 'logs', 'thumbnail-failures.jsonl');
+const normalizeKey = (filePath: string) => filePath.replace(/\//g, '\\').toLowerCase();
+
+function readAllFailures(): ThumbnailFailure[] {
+  try {
+    return fs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean).flatMap((line) => {
+      try { return [JSON.parse(line) as ThumbnailFailure]; } catch { return []; }
+    });
+  } catch {
+    return [];
+  }
+}
+
+function writeAllFailures(entries: ThumbnailFailure[]) {
+  const target = logPath();
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const trimmed = entries.slice(-200);
+  fs.writeFileSync(target, trimmed.length ? trimmed.map((item) => JSON.stringify(item)).join('\n') + '\n' : '');
+}
+
 export function recordThumbnailFailure(filePath: string, detail: string) {
   try {
+    const key = normalizeKey(filePath);
+    const existing = readAllFailures().filter((item) => normalizeKey(item.path) !== key);
+    const entry: ThumbnailFailure = {
+      time: Date.now(),
+      path: filePath,
+      reason: explainThumbnailFailure(detail),
+      detail: detail.slice(-12000),
+    };
+    existing.push(entry);
+    writeAllFailures(existing);
+  } catch (error) {
+    console.warn('[thumbnail] could not write failure log:', error);
+  }
+}
+
+export function clearThumbnailFailure(filePath: string) {
+  try {
     const target = logPath();
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    // Bound log storage while retaining the latest failures across restarts.
-    if (fs.existsSync(target) && fs.statSync(target).size > 2 * 1024 * 1024) {
-      fs.writeFileSync(target, fs.readFileSync(target, 'utf8').split('\n').filter(Boolean).slice(-200).join('\n') + '\n');
-    }
-    const entry: ThumbnailFailure = { time: Date.now(), path: filePath, reason: explainThumbnailFailure(detail), detail: detail.slice(-12000) };
-    fs.appendFileSync(target, JSON.stringify(entry) + '\n');
-  } catch (error) { console.warn('[thumbnail] could not write failure log:', error); }
+    if (!fs.existsSync(target)) return;
+    const key = normalizeKey(filePath);
+    const existing = readAllFailures();
+    const next = existing.filter((item) => normalizeKey(item.path) !== key);
+    if (next.length !== existing.length) writeAllFailures(next);
+  } catch (error) {
+    console.warn('[thumbnail] could not clear failure log entry:', error);
+  }
+}
+
+export function clearAllThumbnailFailures() {
+  try {
+    const target = logPath();
+    if (fs.existsSync(target)) fs.writeFileSync(target, '');
+  } catch (error) {
+    console.warn('[thumbnail] could not clear failure log:', error);
+  }
 }
 
 export function getThumbnailFailures(): ThumbnailFailure[] {
-  try {
-    return fs.readFileSync(logPath(), 'utf8').split('\n').filter(Boolean).slice(-200).flatMap(line => {
-      try { return [JSON.parse(line) as ThumbnailFailure]; } catch { return []; }
-    }).reverse();
-  } catch { return []; }
+  return readAllFailures().slice(-200).reverse();
 }

@@ -285,54 +285,62 @@ export async function generateThumbnailAsync(
     fs.renameSync(outputPath, finalPath);
     return toThumbUrl(finalPath);
   };
-  async function run(hwArgs: string[], vf: string): Promise<boolean> {
+  async function run(hwArgs: string[], vf: string, seekSeconds = ss, attemptTimeoutMs = 18000): Promise<{ ok: boolean; stderr: string }> {
     options.signal?.throwIfAborted();
     const { code, stderr } = await runProcess(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin',
       ...hwArgs, '-y',
-      '-ss', String(ss), '-i', videoPath,
+      '-ss', String(seekSeconds), '-i', videoPath,
       '-map', '0:v:0', '-an', '-sn', '-dn',
       '-frames:v', '1', '-vf', vf, '-q:v', '3', outputPath,
-    ], 30000, options.signal);
+    ], attemptTimeoutMs, options.signal);
     if (options.signal?.aborted) {
       // 被中断的单帧输出可能不完整，不能在恢复任务时误当缓存命中。
       try { fs.unlinkSync(outputPath); } catch { /* no output yet */ }
       options.signal.throwIfAborted();
     }
     const success = code === 0 && isValidThumbnailFile(outputPath);
-    if (!success) attempts.push(`${hwArgs.join(' ') || 'CPU'}: exit=${code}; ${stderr || '未输出有效图片'}`);
-    return success;
+    if (!success) attempts.push(`${hwArgs.join(' ') || 'CPU'}@${seekSeconds.toFixed(1)}s: exit=${code}; ${stderr || '未输出有效图片'}`);
+    return { ok: success, stderr };
   }
 
   try {
     if (hwaccel === 'cuda') {
       // ① 完整 CUDA 管线：NVDEC → 帧留在 GPU → scale_cuda → hwdownload
       if (_cudaPipelineSupported !== false) {
-        if (await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12')) {
+        const res = await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12', ss, 10000);
+        if (res.ok) {
           _cudaPipelineSupported = true;
           _cudaDecodeSupported = true;
           return publish();
         }
-        _cudaPipelineSupported = false;
+        if (/No such filter|scale_cuda|Device creation failed|Cannot load nvcuda/i.test(res.stderr)) {
+          _cudaPipelineSupported = false;
+        }
       }
       // ② NVDEC + CPU scale（不支持 scale_cuda 的格式/编解码器）
       if (_cudaDecodeSupported !== false) {
-        if (await run(['-hwaccel', 'cuda'], 'scale=480:-1')) {
+        const res = await run(['-hwaccel', 'cuda'], 'scale=480:-1', ss, 10000);
+        if (res.ok) {
           _cudaDecodeSupported = true;
           return publish();
         }
-        // 当前驱动/设备无法完成 CUDA 解码，后续视频直接使用 d3d11va。
-        _cudaDecodeSupported = false;
+        if (/Device creation failed|Cannot load nvcuda|No CUDA/i.test(res.stderr)) {
+          _cudaDecodeSupported = false;
+        }
       }
       console.warn('[thumbnail] CUDA failed, trying d3d11va:', path.basename(videoPath));
-      if (await run(['-hwaccel', 'd3d11va'], 'scale=480:-1')) return publish();
+      if ((await run(['-hwaccel', 'd3d11va'], 'scale=480:-1', ss, 10000)).ok) return publish();
     } else if (hwaccel) {
-      if (await run(['-hwaccel', hwaccel], 'scale=480:-1')) return publish();
+      if ((await run(['-hwaccel', hwaccel], 'scale=480:-1', ss, 10000)).ok) return publish();
       console.warn(`[thumbnail] GPU(${hwaccel}) failed, retrying CPU:`, path.basename(videoPath));
     }
 
-    // CPU 兜底
-    if (await run([], 'scale=480:-1')) return publish();
+    // ③ CPU 兜底（原截帧点）
+    if ((await run([], 'scale=480:-1', ss, 16000)).ok) return publish();
+    // ④ 关键帧 / 首帧兜底：避免容器时长不准或固定截帧点落在损坏 GOP 时批量失败、手动随机点却成功
+    if (ss > 0.2 && (await run([], 'scale=480:-1', 0, 14000)).ok) return publish();
+
     console.warn('[thumbnail] ffmpeg failed:', videoPath);
     throw new Error(`FFmpeg: ${ffmpeg}\n输出: ${finalPath}\n截帧: ${ss}s\n${attempts.join('\n')}`);
   } finally {

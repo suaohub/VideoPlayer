@@ -156,6 +156,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   generateThumbnails: (boost = false) => ipcRenderer.invoke('generate-thumbnails', Boolean(boost)),
   setThumbnailGenerationBoost: (boost: boolean) => ipcRenderer.invoke('set-thumbnail-generation-boost', Boolean(boost)),
   getThumbnailFailures: () => ipcRenderer.invoke('get-thumbnail-failures'),
+  clearThumbnailFailures: () => ipcRenderer.invoke('clear-thumbnail-failures'),
+  findVideoByPath: (filePath: string) => ipcRenderer.invoke('find-video-by-path', filePath),
   getThumbnailProgress: () => ipcRenderer.invoke('get-thumbnail-progress'),
   waitForPlaybackIdle: () => ipcRenderer.invoke('wait-for-playback-idle'),
   regenerateThumbnail: (videoId: number) => ipcRenderer.invoke('regenerate-thumbnail', videoId),

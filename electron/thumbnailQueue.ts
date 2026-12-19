@@ -1,5 +1,5 @@
 import { getDb } from './db';
-import { recordThumbnailFailure } from './thumbnailFailures';
+import { recordThumbnailFailure, clearThumbnailFailure } from './thumbnailFailures';
 import { buildThumbnailAsync, isValidThumbnailFile, thumbnailFilePathFromUrl, VideoMetadata } from './thumbnail';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -310,6 +310,7 @@ async function processOne(id: number, signal: AbortSignal): Promise<ThumbnailOut
       aspect_ratio: thumb.aspect_ratio,
     });
     blocked.delete(id);
+    if (typeof clearThumbnailFailure === 'function') clearThumbnailFailure(row.path);
     return 'completed';
   } catch (error) {
     if (signal.aborted) return 'skipped';

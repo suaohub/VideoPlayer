@@ -305,6 +305,8 @@ export interface ElectronAPI {
   getThumbnailProgress: () => Promise<ThumbnailProgress>;
   waitForPlaybackIdle: () => Promise<void>;
   getThumbnailFailures: () => Promise<Array<{ time: number; path: string; reason: string; detail: string }>>;
+  clearThumbnailFailures: () => Promise<{ success: boolean }>;
+  findVideoByPath: (filePath: string) => Promise<{ id: number; folder_id: number | null; path: string; name: string; ext: string; marked_for_deletion: number | null } | null>;
   regenerateThumbnail: (videoId: number) => Promise<{ success: boolean; error?: string; timestamp?: number; thumbnail_path?: string }>;
   getSetting: (key: string) => Promise<string | null>;
   setSetting: (key: string, value: string) => Promise<{ success: boolean }>;

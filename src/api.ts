@@ -234,6 +234,14 @@ export const api = {
     if (USE_MOCK) return [];
     return window.electronAPI.getThumbnailFailures();
   },
+  async clearThumbnailFailures(): Promise<{ success: boolean }> {
+    if (USE_MOCK) return { success: true };
+    return window.electronAPI.clearThumbnailFailures();
+  },
+  async findVideoByPath(filePath: string): Promise<{ id: number; folder_id: number | null; path: string; name: string; ext: string; marked_for_deletion: number | null } | null> {
+    if (USE_MOCK) return null;
+    return window.electronAPI.findVideoByPath(filePath);
+  },
   async generateMetadataFullSpeed(): Promise<{ total: number }> {
     if (USE_MOCK) return { total: 0 };
     return window.electronAPI.generateMetadataFullSpeed();

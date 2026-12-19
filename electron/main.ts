@@ -20,7 +20,7 @@ import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenera
 import { getMediaLibraryHealth } from './health';
 import { generateMetadataFullSpeed } from './thumbnailQueue';
 import { waitForPlaybackIdle } from './mpv';
-import { getThumbnailFailures, recordThumbnailFailure } from './thumbnailFailures';
+import { getThumbnailFailures, recordThumbnailFailure, clearThumbnailFailure, clearAllThumbnailFailures } from './thumbnailFailures';
 import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolderLocked, isFolderLocked, getVideos, getVideoCount, getSetting, setSetting, deleteFolderCascade, getFolderDeleteTargets, deleteTag, toggleFavorite, getFavoritedCount, batchUnfavorite, toggleMarkedForDeletion, getMarkedForDeletionCount, batchUnmarkForDeletion, exportMarkedForDeletionList, getUnfavoritedFileCandidatesInFolder, deleteVideoRecords, getVideoDeleteTargets, getOrganizeCategories, createOrganizeCategory, renameOrganizeCategory, deleteOrganizeCategory, reorderOrganizeCategories, setOrganizeCategoryEnabled, setVideoOrganizeCategory, batchSetVideoOrganizeCategory, getAllOrganizeCandidates, getOrganizeCandidatesInFolders, getOrCreateOrganizeFolder, updateVideoPath, getPlaybackProgress, getPlaybackProgressForVideo, savePlaybackProgress, savePlaybackProgressForVideo, clearPlaybackProgress, clearPlaybackProgressForVideo, getRecentPlayback, VideoFilter } from './queries';
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
 import { createReadStream } from 'fs';
@@ -1248,6 +1248,18 @@ ipcMain.handle('generate-metadata-full-speed', (event) => {
 });
 
 ipcMain.handle('get-thumbnail-failures', () => getThumbnailFailures());
+ipcMain.handle('clear-thumbnail-failures', () => {
+  clearAllThumbnailFailures();
+  return { success: true };
+});
+ipcMain.handle('find-video-by-path', (_event, filePath: string) => {
+  const pathValue = typeof filePath === 'string' ? filePath.trim() : '';
+  if (!pathValue) return null;
+  const row = getDb()
+    .prepare('SELECT id, folder_id, path, name, ext, marked_for_deletion FROM videos WHERE path = ? COLLATE NOCASE')
+    .get(pathValue) as { id: number; folder_id: number | null; path: string; name: string; ext: string; marked_for_deletion: number | null } | undefined;
+  return row ?? null;
+});
 ipcMain.handle('get-thumbnail-progress', () => getThumbnailProgress());
 ipcMain.handle('set-thumbnail-generation-boost', (_event, boost: boolean) => {
   setThumbnailGenerationBoost(Boolean(boost));
@@ -1308,6 +1320,7 @@ ipcMain.handle('regenerate-thumbnail', async (event, videoId: number) => {
       aspect_ratio: metadata.aspect_ratio,
     });
 
+    clearThumbnailFailure(row.path);
     return { success: true, timestamp, thumbnail_path: refreshedThumbnailPath };
   } catch (error) {
     console.error('[regenerate-thumbnail] failed:', error);

@@ -3,6 +3,7 @@ import { api } from '../api';
 import {
   Activity,
   AlertTriangle,
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -39,6 +40,7 @@ interface LibraryHealthProps {
   onSetThumbnailBoost: (boost: boolean) => void;
   onOpenRecycleBin: () => void;
   onOpenOrganizePreview: () => void;
+  onLocateFailurePath?: (filePath: string) => void | Promise<void>;
 }
 
 function formatBytes(bytes: number): string {
@@ -152,11 +154,33 @@ export function LibraryHealth({
   onSetThumbnailBoost,
   onOpenRecycleBin,
   onOpenOrganizePreview,
+  onLocateFailurePath,
 }: LibraryHealthProps) {
   const hasResult = health != null && !error;
   const [showFailures, setShowFailures] = useState(false);
   const [failures, setFailures] = useState<Array<{ time: number; path: string; reason: string; detail: string }>>([]);
   const [failureError, setFailureError] = useState('');
+  const [metaExiting, setMetaExiting] = useState(false);
+  const [thumbExiting, setThumbExiting] = useState(false);
+
+  // 成功任务在 3000ms 自动卸载前先播放 350ms 平滑收起淡出动画，避免突然闪灭
+  useEffect(() => {
+    if (!metadataProgress?.done || metadataProgress.failed > 0 || metadataProgress.error) {
+      setMetaExiting(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setMetaExiting(true), 2550);
+    return () => window.clearTimeout(timer);
+  }, [metadataProgress?.done, metadataProgress?.failed, metadataProgress?.error, metadataProgress?.total]);
+
+  useEffect(() => {
+    if (!thumbnailProgress?.finished || thumbnailProgress.active > 0 || thumbnailProgress.pending > 0 || thumbnailProgress.failed > 0) {
+      setThumbExiting(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setThumbExiting(true), 2550);
+    return () => window.clearTimeout(timer);
+  }, [thumbnailProgress?.batchId, thumbnailProgress?.finished, thumbnailProgress?.active, thumbnailProgress?.pending, thumbnailProgress?.failed]);
 
   useEffect(() => {
     if (!showFailures) return;
@@ -280,30 +304,53 @@ export function LibraryHealth({
               onAction={generatingMetadata ? undefined : onGenerateMetadata}
               tone="neutral"
             />
-            {metadataProgress && (
-              <div className="health-metadata-progress" role="status">
-                <div className="health-metadata-progress-summary">
-                  <strong>
-                    {metadataProgress.done && (
-                      <button className="health-progress-dismiss" aria-label="收起编码信息任务结果" title="收起结果" onClick={onDismissMetadata}>
-                        <X size={13} />
-                      </button>
-                    )}
-                    {metadataProgress.error
-                      ? '获取失败'
-                      : metadataProgress.done && metadataProgress.total === 0
-                        ? '所有视频均已具备编码信息'
-                        : metadataProgress.done
-                          ? '处理完成'
-                          : metadataProgress.paused
-                            ? '已暂停，等待播放结束'
-                            : '编码信息获取中'} · {metadataPercent}%
-                  </strong>
-                  <span>成功 {metadataProgress.completed.toLocaleString()} · 失败 {metadataProgress.failed.toLocaleString()} · 处理中 {metadataProgress.active}</span>
+            {metadataProgress && (() => {
+              const isDone = metadataProgress.done;
+              const isError = Boolean(metadataProgress.error) || (isDone && metadataProgress.failed > 0);
+              const isPaused = !isDone && metadataProgress.paused;
+              const toneClass = isError ? 'is-warning' : isDone ? 'is-success' : isPaused ? 'is-paused' : 'is-running';
+              const statusLabel = metadataProgress.error
+                ? '获取失败'
+                : isDone && metadataProgress.total === 0
+                  ? '全部视频均已具备编码信息'
+                  : isDone
+                    ? (metadataProgress.failed > 0 ? '处理结束（含失败）' : '编码信息补充完成')
+                    : isPaused
+                      ? '播放期间已暂停'
+                      : '正在获取编码信息';
+              return (
+                <div className={`health-metadata-progress ${toneClass}${metaExiting ? ' is-exiting' : ''}`} role="status">
+                  <div className="health-progress-card">
+                    <div className="health-metadata-progress-summary">
+                      <div className="health-progress-title">
+                        {isDone && (
+                          <button className="health-progress-dismiss" aria-label="收起编码信息任务结果" title="收起结果" onClick={onDismissMetadata}>
+                            <X size={13} />
+                          </button>
+                        )}
+                        <span className={`health-progress-badge ${toneClass}`}>
+                          <i className="health-progress-dot" aria-hidden="true" />
+                          <strong>{statusLabel}</strong>
+                        </span>
+                      </div>
+                      <span className="health-progress-pct">{metadataPercent}%</span>
+                    </div>
+                    <div className="health-progress-track-wrap">
+                      <div className="health-progress-visual" aria-hidden="true">
+                        <span className="health-progress-bar-fill" style={{ width: `${Math.max(isDone ? 100 : 2, metadataPercent)}%` }} />
+                      </div>
+                      <progress className="health-progress-sr" aria-label="视频编码信息获取进度" max={metadataProgress.total || 1} value={metadataProgress.total === 0 && isDone ? 1 : processedMetadata} />
+                    </div>
+                    <div className="health-progress-stats">
+                      <span>已处理 <b>{processedMetadata.toLocaleString()}</b> / {metadataProgress.total.toLocaleString()}</span>
+                      <span>成功 <b>{metadataProgress.completed.toLocaleString()}</b></span>
+                      {metadataProgress.active > 0 && <span>处理中 <b>{metadataProgress.active}</b></span>}
+                      {metadataProgress.failed > 0 && <span className="is-fail">失败 <b>{metadataProgress.failed.toLocaleString()}</b></span>}
+                    </div>
+                  </div>
                 </div>
-                <progress aria-label="视频编码信息获取进度" max={metadataProgress.total || 1} value={metadataProgress.total === 0 && metadataProgress.done ? 1 : processedMetadata} />
-              </div>
-            )}
+              );
+            })()}
 
             <IssueCard
               icon={<ImageOff size={16} />}
@@ -321,40 +368,68 @@ export function LibraryHealth({
               secondaryActionDisabled={changingThumbnailSpeed}
               tone={health?.missingThumbnails ? 'warning' : 'neutral'}
             />
-            {thumbnailProgress && thumbnailProgress.total > 0 && (
-              <div className="health-metadata-progress" role="status">
-                <div className="health-metadata-progress-summary">
-                  <strong>
-                    {thumbnailProgress.finished && (
-                      <button className="health-progress-dismiss" aria-label="收起缩略图任务结果" title="收起结果" onClick={onDismissThumbnails}>
-                        <X size={13} />
-                      </button>
+            {thumbnailProgress && thumbnailProgress.total > 0 && (() => {
+              const pct = Math.min(100, Math.round((thumbnailProgress.done / thumbnailProgress.total) * 100));
+              const isFinished = thumbnailProgress.finished;
+              const hasFail = thumbnailProgress.failed > 0;
+              const isPaused = !isFinished && thumbnailProgress.paused;
+              const toneClass = isFinished && hasFail ? 'is-warning' : isFinished ? 'is-success' : isPaused ? 'is-paused' : 'is-running';
+              const statusLabel = isFinished
+                ? (hasFail ? '缩略图生成结束（含失败）' : '缩略图全部生成完成')
+                : isPaused
+                  ? '播放期间已暂停'
+                  : thumbnailProgress.boosted
+                    ? '缩略图全速生成中'
+                    : '缩略图生成中';
+              return (
+                <div className={`health-metadata-progress ${toneClass}${thumbExiting ? ' is-exiting' : ''}`} role="status">
+                  <div className="health-progress-card">
+                    <div className="health-metadata-progress-summary">
+                      <div className="health-progress-title">
+                        {isFinished && (
+                          <button className="health-progress-dismiss" aria-label="收起缩略图任务结果" title="收起结果" onClick={onDismissThumbnails}>
+                            <X size={13} />
+                          </button>
+                        )}
+                        <span className={`health-progress-badge ${toneClass}`}>
+                          <i className="health-progress-dot" aria-hidden="true" />
+                          <strong>{statusLabel}</strong>
+                        </span>
+                      </div>
+                      <span className="health-progress-pct">{pct}%</span>
+                    </div>
+                    <div className="health-progress-track-wrap">
+                      <div className="health-progress-visual" aria-hidden="true">
+                        <span className="health-progress-bar-fill" style={{ width: `${Math.max(isFinished ? 100 : 2, pct)}%` }} />
+                      </div>
+                      <progress className="health-progress-sr" aria-label="缩略图生成进度" max={thumbnailProgress.total} value={Math.min(thumbnailProgress.done, thumbnailProgress.total)} />
+                    </div>
+                    <div className="health-progress-stats">
+                      <span>已处理 <b>{thumbnailProgress.done.toLocaleString()}</b> / {thumbnailProgress.total.toLocaleString()}</span>
+                      <span>成功 <b>{thumbnailProgress.completed.toLocaleString()}</b></span>
+                      {thumbnailProgress.active > 0 && <span>进行中 <b>{thumbnailProgress.active}</b></span>}
+                      {thumbnailProgress.pending > 0 && <span>排队 <b>{thumbnailProgress.pending.toLocaleString()}</b></span>}
+                      {thumbnailProgress.skipped > 0 && <span>跳过 <b>{thumbnailProgress.skipped}</b></span>}
+                      {hasFail && <span className="is-fail">失败 <b>{thumbnailProgress.failed}</b></span>}
+                    </div>
+                    {hasFail && (
+                      <div className="health-task-warning" role="status">
+                        <span>{isFinished ? '本轮部分生成失败' : '本轮已有生成失败'}：{thumbnailProgress.failed} 个，可点击下方日志路径直接跳转卡片手动重试。</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowFailures(true);
+                            document.getElementById('health-thumbnail-failures')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                          }}
+                        >
+                          查看失败日志<ChevronRight size={13} />
+                        </button>
+                      </div>
                     )}
-                    缩略图{thumbnailProgress.finished ? '处理结束' : thumbnailProgress.paused ? '已暂停' : thumbnailProgress.active > 0 ? '生成中' : '排队中'}
-                    {!thumbnailProgress.finished ? ` · ${thumbnailProgress.boosted ? '全速模式' : '普通速度'}` : ''} · {Math.round((thumbnailProgress.done / thumbnailProgress.total) * 100)}%
-                  </strong>
-                  <span>
-                    已处理 {thumbnailProgress.done.toLocaleString()} / {thumbnailProgress.total.toLocaleString()} · 成功 {thumbnailProgress.completed} · 失败 {thumbnailProgress.failed}
-                    {thumbnailProgress.skipped > 0 ? ` · 跳过 ${thumbnailProgress.skipped}` : ''} · 进行中 {thumbnailProgress.active} · 排队 {thumbnailProgress.pending}
-                  </span>
-                </div>
-                <progress aria-label="缩略图生成进度" max={thumbnailProgress.total} value={Math.min(thumbnailProgress.done, thumbnailProgress.total)} />
-                {thumbnailProgress.failed > 0 && (
-                  <div className="health-task-warning" role="status">
-                    <span>{thumbnailProgress.finished ? '本轮部分生成失败' : '本轮已有生成失败'}：{thumbnailProgress.failed} 个，可展开日志查看具体路径与原因。</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowFailures(true);
-                        document.getElementById('health-thumbnail-failures')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-                      }}
-                    >
-                      查看失败日志<ChevronRight size={13} />
-                    </button>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              );
+            })()}
 
             <IssueCard
               icon={<AlertTriangle size={16} />}
@@ -434,25 +509,56 @@ export function LibraryHealth({
             <div className="health-log-header">
               <div>
                 <h2>缩略图失败日志</h2>
-                <span className="health-section-note">保留最近 200 条记录，展开后每 2 秒自动刷新</span>
+                <span className="health-section-note">单条重试成功后会自动移出日志；点击路径可直接跳转到对应视频卡片手动重试</span>
               </div>
-              <button type="button" className="health-log-toggle" onClick={() => setShowFailures((value) => !value)}>
-                <span>{showFailures ? '收起日志' : '查看日志'}</span>
-                <ChevronDown size={14} className={showFailures ? 'is-open' : undefined} />
-              </button>
+              <div className="health-log-actions">
+                {showFailures && failures.length > 0 && (
+                  <button
+                    type="button"
+                    className="health-log-clear"
+                    onClick={async () => {
+                      await api.clearThumbnailFailures();
+                      setFailures([]);
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    <span>清空日志</span>
+                  </button>
+                )}
+                <button type="button" className="health-log-toggle" onClick={() => setShowFailures((value) => !value)}>
+                  <span>{showFailures ? '收起日志' : '查看日志'}</span>
+                  <ChevronDown size={14} className={showFailures ? 'is-open' : undefined} />
+                </button>
+              </div>
             </div>
             {showFailures && (
               <div className="health-failure-list">
                 {failureError ? (
                   <p className="health-failure-empty" role="alert">读取失败：{failureError}</p>
                 ) : failures.length === 0 ? (
-                  <p className="health-failure-empty">暂无失败记录。若缩略图生成失败，具体文件路径与原因会记录在这里。</p>
+                  <p className="health-failure-empty">暂无失败记录。若有缩略图生成失败，路径与原因会显示在这里，重试成功后自动清除。</p>
                 ) : (
                   failures.map((failure, index) => (
                     <details key={`${failure.time}-${index}`} className="health-failure-entry">
                       <summary>
                         <span className="health-failure-reason">{failure.reason}</span>
-                        <strong className="health-failure-path" title={failure.path}>{failure.path}</strong>
+                        {onLocateFailurePath ? (
+                          <button
+                            type="button"
+                            className="health-failure-path-btn"
+                            title={`点击跳转到卡片并聚焦：${failure.path}`}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              void onLocateFailurePath(failure.path);
+                            }}
+                          >
+                            <span>{failure.path}</span>
+                            <ArrowUpRight size={13} />
+                          </button>
+                        ) : (
+                          <strong className="health-failure-path" title={failure.path}>{failure.path}</strong>
+                        )}
                         <time>{new Date(failure.time).toLocaleString('zh-CN')}</time>
                       </summary>
                       <pre>{failure.detail}</pre>

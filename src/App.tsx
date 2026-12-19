@@ -294,6 +294,7 @@ function App() {
   const thumbnailSpeedChangingRef = useRef(false);
   const [generatingHealthMetadata, setGeneratingHealthMetadata] = useState(false);
   const [metadataProgress, setMetadataProgress] = useState<MetadataGenerationProgress | null>(null);
+  const [pendingFocusVideoId, setPendingFocusVideoId] = useState<number | null>(null);
   const metadataGenerationRef = useRef(false);
   const overviewRequestId = useRef(0);
   const videosRequestId = useRef(0);
@@ -2430,6 +2431,27 @@ function App() {
                 onSetThumbnailBoost={(boost) => { void handleSetHealthThumbnailBoost(boost); }}
                 onOpenRecycleBin={openHealthRecycleBin}
                 onOpenOrganizePreview={openHealthOrganizePreview}
+                onLocateFailurePath={async (filePath) => {
+                  const matched = await api.findVideoByPath(filePath);
+                  if (!matched) {
+                    notify('媒体库中未找到该文件记录，可能已被移除或位于离线磁盘。', 'warning');
+                    return;
+                  }
+                  if (matched.marked_for_deletion === 1) {
+                    setActivePage('trash');
+                    notify('该文件当前位于回收站中。', 'info');
+                    return;
+                  }
+                  setActivePage('library');
+                  setMediaType('video');
+                  setShowFavorited(false);
+                  setShowFavoritedInList(true);
+                  setSearch('');
+                  setSidebarFolderTab('source');
+                  setMergeSelectionMode(false);
+                  setSelectedFolderIds(matched.folder_id != null ? [matched.folder_id] : []);
+                  setPendingFocusVideoId(matched.id);
+                }}
               />
             ) : activePage === 'trash' ? (
               <MarkedForDeletionManager onRefresh={refreshWorkspace} />
@@ -2560,6 +2582,8 @@ function App() {
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
                   viewMode={viewMode}
+                  focusTargetVideoId={pendingFocusVideoId}
+                  onFocusTargetHandled={() => setPendingFocusVideoId(null)}
                 />
               </>
             )}

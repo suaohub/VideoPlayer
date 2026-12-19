@@ -40,6 +40,8 @@ interface VideoGridProps {
   onCreateOrganizeCategory?: (name: string) => void | Promise<unknown>;
   categoryTooltipEnabled?: boolean;
   viewMode?: LibraryViewMode;
+  focusTargetVideoId?: number | null;
+  onFocusTargetHandled?: () => void;
 }
 
 const GAP = 12;
@@ -520,7 +522,7 @@ const VideoListRow = memo(function VideoListRow({
   );
 });
 
-export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid' }: VideoGridProps) {
+export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 用 Map 存 ref，key=video.id，虚拟化后 index 不再稳定
   const cardEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -1089,6 +1091,21 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     pendingListFocus.current = null;
     cardEls.current.get(videoId)?.focus({ preventScroll: true });
   }, [renderedLayouts]);
+
+  // 外部跳转定位（例如从健康中心缩略图失败日志点击路径跳回对应卡片并聚焦）
+  useEffect(() => {
+    if (focusTargetVideoId == null) return;
+    const index = videos.findIndex((video) => video.id === focusTargetVideoId && !hiddenIds.has(video.id));
+    if (index < 0) return;
+    pointerFocusSuppressedUntilRef.current = performance.now() + 600;
+    lastPointerPos.current = null;
+    pendingListFocus.current = focusTargetVideoId;
+    focusedVideoIdRef.current = focusTargetVideoId;
+    focusedIndexRef.current = index;
+    setFocusedIndex(index);
+    scrollIntoView(index, 'smooth');
+    onFocusTargetHandled?.();
+  }, [focusTargetVideoId, videos, hiddenIds, scrollIntoView, onFocusTargetHandled]);
 
   useEffect(() => {
     const current = focusedIndexRef.current;
