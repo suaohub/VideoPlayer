@@ -60,6 +60,7 @@
     return target.top >= viewport.top - 1 && target.bottom <= viewport.bottom + 1;
   }, 'Keyboard target was not scrolled fully into view');
   assert(row(targetId).classList.contains('is-focused'), 'Keyboard highlight differs from focused row');
+  assert(getComputedStyle(row(targetId)).outlineStyle === 'solid', 'Keyboard-focused row has no visible focus outline');
   const playsBefore = fixture.events.plays;
   await press('Enter');
   assert(fixture.events.plays === playsBefore + 1, 'Enter played the focused item more than once');

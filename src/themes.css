@@ -1155,6 +1155,12 @@ textarea:focus-visible,
   box-shadow: var(--focus-shadow), var(--shadow-card);
 }
 
+.video-card.video-card-focused {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  z-index: 2;
+}
+
 .video-card img,
 .media-card img {
   transition: transform var(--motion-slow) cubic-bezier(0.22, 0.61, 0.36, 1), filter var(--motion-slow) ease;
@@ -3897,6 +3903,13 @@ button[aria-busy='true'] {
 .video-list-row.is-selected {
   border-color: color-mix(in srgb, var(--accent) 62%, var(--line-default));
   background: var(--accent-soft);
+}
+
+.video-list-row.is-focused,
+.video-list-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  z-index: 2;
 }
 
 .video-list-thumb {

@@ -60,6 +60,7 @@
       "icon": "assets/icon.ico"
     },
     "nsis": {
+      "include": "electron/installer.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
