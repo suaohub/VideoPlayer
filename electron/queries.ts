@@ -523,6 +523,23 @@ export function savePlaybackProgressForVideo(
   return savePlaybackProgress(row.path, position, duration, completed);
 }
 
+/** 根据路径读取视频 id 及收藏/标删状态，供 mpv 播放器内快捷操作使用。 */
+export function getVideoStatusByPath(filePath: string): { id: number; favorited: boolean; marked: boolean } | null {
+  const pathValue = typeof filePath === 'string' ? filePath.trim() : '';
+  if (!pathValue) return null;
+  const row = getDb().prepare(`
+    SELECT id, favorited, marked_for_deletion
+    FROM videos
+    WHERE path = ? COLLATE NOCASE
+  `).get(pathValue) as { id: number; favorited: number | null; marked_for_deletion: number | null } | undefined;
+  if (!row) return null;
+  return {
+    id: row.id,
+    favorited: row.favorited === 1,
+    marked: row.marked_for_deletion === 1,
+  };
+}
+
 /** 根据路径读取断点；路径不存在时返回 null。 */
 export function getPlaybackProgress(filePath: string): PlaybackProgress | null {
   const pathValue = typeof filePath === 'string' ? filePath.trim() : '';

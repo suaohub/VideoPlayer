@@ -33,7 +33,8 @@
 @media (prefers-reduced-motion: reduce) {
   .comic-reader, .comic-reader.is-closing { animation: none !important; }
 }
-.comic-topbar { display: flex; align-items: center; gap: 18px; flex-shrink: 0; height: 76px; padding: 0 28px; border-bottom: 1px solid #ffffff0b; background: #1b1d1c; }
+.comic-topbar { display: flex; align-items: center; gap: 18px; flex-shrink: 0; height: 76px; padding: 0 28px; border-bottom: 1px solid #ffffff0b; background: #1b1d1c; -webkit-app-region: drag; }
+.comic-topbar :is(button, input, select, a) { -webkit-app-region: no-drag; }
 .comic-identity { display: grid; gap: 5px; flex: 1; min-width: 80px; }
 .comic-identity strong { font-size: 16px; font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .comic-identity > span { font-size: 11px; color: var(--comic-muted); }

@@ -131,6 +131,11 @@
   flex-shrink: 0;
   height: 60px;
   padding: 0 clamp(20px, 3vw, 44px);
+  -webkit-app-region: drag;
+}
+
+.music-player-topbar :is(button, input, select, a) {
+  -webkit-app-region: no-drag;
 }
 
 .music-back {

@@ -2376,6 +2376,29 @@ function App() {
                 unmountedDrives={unmountedDrives}
                 onImport={handleImport}
                 onOpenFolder={handleOpenFolder}
+                onPlayFile={(file) => {
+                  const matched = videos.find((item) => item.id === file.id);
+                  const target: Video = matched ?? {
+                    id: file.id,
+                    folder_id: file.folderId ?? 0,
+                    path: file.path,
+                    name: file.name,
+                    ext: file.ext,
+                    size: file.bytes,
+                    mtime: 0,
+                    duration: null,
+                    width: null,
+                    height: null,
+                    aspect_ratio: null,
+                    thumbnail_path: null,
+                    added_at: 0,
+                    marked_for_deletion: file.marked ? 1 : 0,
+                  };
+                  void handlePlay(target, [target]);
+                }}
+                onToggleMarkForDeletion={async (fileId) => {
+                  await handleMarkForDeletion(fileId);
+                }}
                 onOpenLibrary={(folder, kind) => {
                   setActivePage('library'); setMediaType(kind); setShowFavorited(false);
                   setShowFavoritedInList(true); setSelectedFolderIds(folder ? [folder.id] : []);

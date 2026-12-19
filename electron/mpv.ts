@@ -5,7 +5,7 @@ import { spawn, execFile, ChildProcess } from 'child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import * as net from 'net';
-import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress } from './queries';
+import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress, getVideoStatusByPath, toggleFavorite, toggleMarkedForDeletion } from './queries';
 import { setPlaybackIoActive } from './thumbnailQueue';
 import { isAudioFile } from './media';
 import { ensureMpvInputConfig, buildMpvInputConfig } from './mpvInput';
@@ -209,20 +209,27 @@ function resolveMpvBin() {
  * 这些参数随每次启动传入，因此不会修改用户机器上的 mpv.conf 或 osc.conf。
  */
 function getMpvStyleArgs() {
-  const dayTheme = getSetting('theme') === 'day';
-  // 与主界面的主题令牌保持一致：日间使用暖金色强调，夜间使用低亮度金色。
-  const background = dayTheme ? '#e8ecf2' : '#171b22';
-  const foreground = dayTheme ? '#252a33' : '#e8ebef';
-  const muted = dayTheme ? '#aeb6c1' : '#737d8a';
-  const border = dayTheme ? '#ffffff' : '#c9d1dc';
-  const held = dayTheme ? '#89652f' : '#e3bd83';
+  // 视频播放器统一采用 IINA / Infuse 风格深色影院暗幕，避免日间模式下亮灰底栏刺眼；
+  // 进度条已播段与高亮态跟随用户的 4 套主题色（经典蓝 / 落日粉 / 森林青 / 月影紫）。
+  const palette = getSetting('themePalette');
+  const accentByPalette: Record<string, string> = {
+    sunset: '#f49b75',
+    forest: '#6fd3a7',
+    lunar: '#c4a6fa',
+    classic: '#5b9cff',
+  };
+  const accent = accentByPalette[palette ?? 'classic'] ?? '#5b9cff';
+  const background = '#0f131c';
+  const foreground = '#f4f7fc';
+  const muted = '#586274';
+  const border = '#ffffff';
   // 原生 OSC 是唯一的播放控制层。所有视觉参数通过启动参数注入，
   // 不修改用户机器上的 mpv.conf / osc.conf。
   return [
     '--osc=no',
     `--script=${OSC_SCRIPT}`,
     '--osd-level=1',
-    `--script-opts=osc-layout=medianest,osc-scalefullscreen=0.72,osc-scalewindowed=0.72,osc-background_color=${background},osc-glass_border_color=${border},osc-boxalpha=255,osc-timecode_color=${foreground},osc-title_color=${foreground},osc-time_pos_color=${foreground},osc-time_pos_outline_color=${dayTheme ? '#ffffff' : '#101319'},osc-seekrange_color=${muted},osc-buttons_color=${foreground},osc-held_element_color=${held},osc-seekbarstyle=knob,osc-seekbarhandlesize=0.45,osc-seekrangestyle=slider,osc-seekrangeseparate=yes,osc-seekrangealpha=255,osc-seekbarkeyframes=no,osc-fadeduration=240,osc-fadein=yes,osc-hidetimeout=3000,osc-deadzonesize=0,osc-visibility=auto,osc-timetotal=yes,osc-showfullscreenbutton=yes,osc-showwindowedbutton=no,osc-showontopbutton=no,osc-showinfo=yes,osc-showtitle=no,osc-playlist_prev_mbtn_left_command=script-message-to osc prev-item,osc-playlist_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_prev_mbtn_left_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_mid_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_right_command=script-message-to osc prev-item,osc-chapter_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_next_mbtn_mid_command=script-message-to osc next-item,osc-chapter_next_mbtn_right_command=script-message-to osc next-item`,
+    `--script-opts=osc-layout=medianest,osc-scalefullscreen=0.76,osc-scalewindowed=0.76,osc-background_color=${background},osc-glass_border_color=${border},osc-boxalpha=255,osc-timecode_color=${foreground},osc-title_color=${foreground},osc-time_pos_color=${foreground},osc-time_pos_outline_color=#0b0e14,osc-seekrange_color=${muted},osc-buttons_color=${foreground},osc-held_element_color=${accent},osc-seekbarstyle=knob,osc-seekbarhandlesize=0.52,osc-seekrangestyle=slider,osc-seekrangeseparate=yes,osc-seekrangealpha=255,osc-seekbarkeyframes=no,osc-fadeduration=220,osc-fadein=yes,osc-hidetimeout=2800,osc-deadzonesize=0,osc-visibility=auto,osc-timetotal=yes,osc-showfullscreenbutton=yes,osc-showwindowedbutton=no,osc-showontopbutton=no,osc-showinfo=yes,osc-showtitle=yes,osc-playlist_prev_mbtn_left_command=script-message-to osc prev-item,osc-playlist_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_prev_mbtn_left_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_mid_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_right_command=script-message-to osc prev-item,osc-chapter_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_next_mbtn_mid_command=script-message-to osc next-item,osc-chapter_next_mbtn_right_command=script-message-to osc next-item`,
   ];
 }
 
@@ -644,7 +651,12 @@ function waitAndConnectSocket(
         observeProperty('speed', 5);
         observeProperty('mute', 6);
         observeProperty('filename', 7);
+        observeProperty('path', 9);
         if (audioOnly) observeProperty('eof-reached', 8);
+        if (!audioOnly && currentPlaybackPath) {
+          const status = getVideoStatusByPath(currentPlaybackPath);
+          setProperty('user-data/medianest-favorited', status?.favorited ? '1' : '0');
+        }
         if (!audioOnly) {
           const currentIndex = currentPlaylistPaths.indexOf(videoPath);
           const rest = currentIndex >= 0
@@ -773,6 +785,31 @@ function handleMpvMessage(msg: any) {
     }
     return;
   }
+  if (msg.event === 'client-message' && Array.isArray(msg.args)) {
+    const command = msg.args[0];
+    if (command === 'medianest-toggle-favorite' && currentPlaybackPath) {
+      const info = getVideoStatusByPath(currentPlaybackPath);
+      if (info) {
+        const res = toggleFavorite(info.id);
+        setProperty('user-data/medianest-favorited', res.favorited ? '1' : '0');
+        sendCommand(['show-text', res.favorited ? '♥ 已收藏' : '♡ 已取消收藏', 1600]);
+      }
+      return;
+    }
+    if (command === 'medianest-mark-delete' && currentPlaybackPath) {
+      const info = getVideoStatusByPath(currentPlaybackPath);
+      if (info) {
+        if (!info.marked) toggleMarkedForDeletion(info.id);
+        sendCommand(['show-text', '已移入回收站', 1600]);
+        if (currentPlaylistPaths.length > 1) {
+          sendCommand(['script-message-to', 'osc', 'next-item']);
+        } else {
+          sendCommand(['quit']);
+        }
+      }
+      return;
+    }
+  }
   if (msg.event === 'end-file') {
     if (msg.reason === 'eof' && currentPlaybackPath) {
       try {
@@ -807,6 +844,13 @@ function handleMpvMessage(msg: any) {
           // 窗口标题同时用于 mpv 原生标题栏和 OSC 标题。启动时使用唯一标题
           // 便于定位窗口，媒体切换后改成当前文件名，避免标题停留在固定标识。
           setProperty('title', msg.data);
+        }
+        break;
+      case 'path':
+        if (typeof msg.data === 'string' && msg.data.length > 0) {
+          currentPlaybackPath = msg.data;
+          const status = getVideoStatusByPath(msg.data);
+          setProperty('user-data/medianest-favorited', status?.favorited ? '1' : '0');
         }
         break;
       case 'time-pos':
