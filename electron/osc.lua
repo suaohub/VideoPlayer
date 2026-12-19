@@ -2,6 +2,8 @@ local assdraw = require 'mp.assdraw'
 local msg = require 'mp.msg'
 local opt = require 'mp.options'
 
+local medianest_pending_play = false
+
 local function play_relative(delta)
     local count = mp.get_property_number("playlist-count", 0)
     local pos = mp.get_property_number("playlist-pos", 0)
@@ -9,8 +11,9 @@ local function play_relative(delta)
     if count <= 0 then return end
     -- 计算新的索引位置
     local new_pos = (pos + delta) % count
-    -- playlist-play-index 会直接开始播放目标项；即使当前项处于暂停，
-    -- 手动点击上一项/下一项也应恢复播放。
+    -- 标记切曲待恢复播放，待 file-loaded 真正装载完成后再兜底复位与解除暂停，
+    -- 避免 --keep-open=always 在 EOF 留下的暂停态让新视频黑屏无画面。
+    medianest_pending_play = true
     mp.commandv("playlist-play-index", tostring(new_pos))
     mp.set_property("pause", "no")
 end
@@ -3744,6 +3747,13 @@ mp.register_event("file-loaded", function()
     state.file_loaded = true
     state.last_playback_time = nil
     state.no_video = mp.get_property_native("current-tracks/video") == nil
+    if medianest_pending_play then
+        medianest_pending_play = false
+        if mp.get_property_bool("eof-reached") then
+            mp.commandv("seek", "0", "absolute")
+        end
+        mp.set_property("pause", "no")
+    end
     request_tick()
 end)
 mp.add_hook("on_unload", 50, function()

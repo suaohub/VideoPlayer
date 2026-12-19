@@ -116,14 +116,30 @@ function issuePlaybackRestore(expectedProcess: ChildProcess) {
   if (!playbackRestorePending || playbackRestoreTarget == null || playbackRestoreIssued) return;
   if (mpvProcess !== expectedProcess || !playbackIpcConnected) return;
 
+  // 若断点已落入视频最后 5 秒（或已接近末尾最后一个关键帧之后），直接从头播放，
+  // 避免 D3D11 硬解直接撞上 EOF 导致黑屏无画面。
+  if (currentPlaybackDuration != null && currentPlaybackDuration > 0 && playbackRestoreTarget >= currentPlaybackDuration - 5) {
+    writeRuntimeLog(`[mpv-resume-skip-near-eof] target=${playbackRestoreTarget.toFixed(2)} duration=${currentPlaybackDuration.toFixed(2)}`);
+    clearPlaybackRestoreTimer();
+    playbackRestorePending = false;
+    playbackRestoreTarget = null;
+    playbackRestoreIssued = false;
+    playbackRestoreRequestId = null;
+    currentPlaybackPosition = 0;
+    setProperty('pause', 'no');
+    return;
+  }
+
   const target = currentPlaybackDuration != null && currentPlaybackDuration > 0
-    ? Math.min(playbackRestoreTarget, Math.max(0, currentPlaybackDuration - 0.5))
+    ? Math.min(playbackRestoreTarget, Math.max(0, currentPlaybackDuration - 5))
     : playbackRestoreTarget;
   playbackRestoreTarget = target;
   currentPlaybackPosition = target;
   playbackRestoreIssued = true;
   writeRuntimeLog(`[mpv-resume-seek] target=${target.toFixed(2)} duration=${currentPlaybackDuration ?? 'unknown'}`);
-  playbackRestoreRequestId = sendCommand(['seek', target, 'absolute+exact']);
+  // 使用 keyframe 对齐的 absolute 跳转，保证恢复瞬间立即解出有效关键帧，不黑屏。
+  playbackRestoreRequestId = sendCommand(['seek', target, 'absolute']);
+  setProperty('pause', 'no');
 
   clearPlaybackRestoreTimer();
   playbackRestoreTimer = setTimeout(() => {
@@ -137,6 +153,40 @@ function issuePlaybackRestore(expectedProcess: ChildProcess) {
     playbackRestoreTimer = null;
     persistCurrentPlayback(true);
   }, PLAYBACK_RESTORE_TIMEOUT_MS);
+}
+
+function preparePlaybackRestore(filePath: string, expectedProcess: ChildProcess) {
+  clearPlaybackRestoreTimer();
+  clearRelativeSeek();
+  currentPlaybackPosition = 0;
+  playbackLatestObservedPosition = 0;
+  currentPlaybackDuration = null;
+  playbackRestoreTarget = null;
+  playbackRestorePending = false;
+  playbackRestoreIssued = false;
+  playbackRestoreRequestId = null;
+  try {
+    const progress = mpvProcess === expectedProcess && filePath
+      ? getPlaybackProgress(filePath)
+      : null;
+    const duration = progress?.duration ?? null;
+    const position = progress?.position ?? 0;
+    // 接近结尾（最后 5 秒）或已完成的内容一律从头开始，避免切曲后落在 EOF 无画面。
+    const canResume = Boolean(
+      progress
+      && !progress.completed
+      && position > 5
+      && (!duration || position < duration - 5),
+    );
+    if (canResume && mpvProcess === expectedProcess) {
+      currentPlaybackPosition = position;
+      playbackRestoreTarget = position;
+      playbackRestorePending = true;
+      writeRuntimeLog(`[mpv-resume-pending] path=${filePath} target=${position.toFixed(2)} duration=${duration ?? 'unknown'}`);
+    }
+  } catch (error) {
+    console.warn('[mpv] failed to restore playback progress:', error);
+  }
 }
 
 function clearRelativeSeek() {
@@ -669,33 +719,9 @@ function waitAndConnectSocket(
           writeRuntimeLog(`[mpv-playlist-append] current=${videoPath} appended=${rest.length}`);
         }
         // 从上次离开的位置继续播放；接近结尾或已完成的内容从头开始，
-        // 避免用户每次打开都落在最后一帧。
-        try {
-          const progress = mpvProcess === expectedProcess && currentPlaybackPath
-            ? getPlaybackProgress(currentPlaybackPath)
-            : null;
-          const duration = progress?.duration ?? currentPlaybackDuration;
-          const position = progress?.position ?? 0;
-          const canResume = progress && !progress.completed && position > 5
-            && (!duration || position < duration - 3);
-          if (canResume && mpvProcess === expectedProcess) {
-            currentPlaybackPosition = position;
-            playbackRestoreTarget = position;
-            playbackRestorePending = true;
-            // 等 file-loaded / duration 事件后再 seek；媒体尚未装载时直接 seek 会被 mpv 丢弃。
-            writeRuntimeLog(`[mpv-resume-pending] target=${position.toFixed(2)} duration=${duration ?? 'unknown'}`);
-          } else {
-            playbackRestoreTarget = null;
-            playbackRestorePending = false;
-            playbackRestoreIssued = false;
-            clearPlaybackRestoreTimer();
-          }
-        } catch (error) {
-          console.warn('[mpv] failed to restore playback progress:', error);
-          playbackRestorePending = false;
-          playbackRestoreTarget = null;
-          playbackRestoreIssued = false;
-          clearPlaybackRestoreTimer();
+        // 避免用户每次打开都落在最后一帧或 EOF 无画面。
+        if (currentPlaybackPath) {
+          preparePlaybackRestore(currentPlaybackPath, expectedProcess);
         }
         finish(true);
       });
@@ -782,7 +808,12 @@ function handleMpvMessage(msg: any) {
     const current = mpvProcess;
     if (current) {
       writeRuntimeLog('[mpv-file-loaded]');
-      issuePlaybackRestore(current);
+      if (playbackRestorePending) {
+        issuePlaybackRestore(current);
+      } else if (currentPlaybackPath && !isAudioFile(currentPlaybackPath)) {
+        // 切曲到已播完或无断点的视频时，确保解除 --keep-open=always 遗留的暂停状态，立刻出画面。
+        setProperty('pause', 'no');
+      }
     }
     return;
   }
@@ -849,7 +880,15 @@ function handleMpvMessage(msg: any) {
         break;
       case 'path':
         if (typeof msg.data === 'string' && msg.data.length > 0) {
+          const switched = currentPlaybackPath != null && currentPlaybackPath.toLowerCase() !== msg.data.toLowerCase();
+          if (switched) {
+            // 切到下一部前先保存上一部的断点，再为新视频重新计算断点（已播完则从 0 开始）。
+            persistCurrentPlayback(true);
+          }
           currentPlaybackPath = msg.data;
+          if (switched && mpvProcess) {
+            preparePlaybackRestore(msg.data, mpvProcess);
+          }
           const status = getVideoStatusByPath(msg.data);
           sendCommand(['script-message-to', 'osc', 'medianest-set-favorited', status?.favorited ? '1' : '0']);
         }
