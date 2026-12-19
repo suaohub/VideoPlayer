@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Settings, X, Search, FolderPlus, Loader2, Trash2, Image as ImageIcon, FolderKanban, Plus, FolderOpen, EyeOff, SlidersHorizontal, RefreshCw, GripVertical, Film, Zap, Info, type LucideIcon,
 } from 'lucide-react';
@@ -188,11 +189,16 @@ export function SettingsModal(props: SettingsModalProps) {
   }, [onClose]);
 
   const enabledCategoryCount = organizeCategories.filter(category => category.enabled !== 0).length;
+  const effectiveBackdropFilter = settingsBackdropBlur > 0 ? `blur(${settingsBackdropBlur}px)` : 'none';
 
-  return (
+  return createPortal(
     <div
       className="settings-overlay"
-      style={{ '--settings-backdrop-filter': settingsBackdropBlur > 0 ? `blur(${settingsBackdropBlur}px)` : 'none' } as CSSProperties}
+      style={{
+        '--settings-backdrop-filter': effectiveBackdropFilter,
+        backdropFilter: effectiveBackdropFilter,
+        WebkitBackdropFilter: effectiveBackdropFilter,
+      } as CSSProperties}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -515,6 +521,7 @@ export function SettingsModal(props: SettingsModalProps) {
           </div>
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }

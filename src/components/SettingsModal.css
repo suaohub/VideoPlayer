@@ -6,22 +6,15 @@
   display: grid;
   place-items: center;
   padding: 20px;
+  background: rgba(10, 14, 22, 0.28);
   backdrop-filter: var(--settings-backdrop-filter, blur(14px));
   -webkit-backdrop-filter: var(--settings-backdrop-filter, blur(14px));
+  will-change: backdrop-filter;
   -webkit-app-region: no-drag;
 }
 
-.settings-overlay::before {
-  position: absolute;
-  inset: 0;
-  content: '';
-  pointer-events: none;
-  background: rgba(10, 14, 22, 0.36);
-  animation: settings-scrim-in 150ms ease-out both;
-}
-
-:root[data-theme='night'] .settings-overlay::before {
-  background: rgba(6, 9, 15, 0.56);
+:root[data-theme='night'] .settings-overlay {
+  background: rgba(6, 9, 15, 0.44);
 }
 
 .settings-window {
@@ -711,7 +704,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .settings-overlay::before,
   .settings-window {
     animation: none;
   }
