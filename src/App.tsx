@@ -2392,6 +2392,7 @@ function App() {
                     aspect_ratio: null,
                     thumbnail_path: null,
                     added_at: 0,
+                    favorited: 0,
                     marked_for_deletion: file.marked ? 1 : 0,
                   };
                   void handlePlay(target, [target]);
