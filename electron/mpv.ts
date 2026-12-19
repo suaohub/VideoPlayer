@@ -229,7 +229,7 @@ function getMpvStyleArgs() {
     '--osc=no',
     `--script=${OSC_SCRIPT}`,
     '--osd-level=1',
-    `--script-opts=osc-layout=medianest,osc-scalefullscreen=0.76,osc-scalewindowed=0.76,osc-background_color=${background},osc-glass_border_color=${border},osc-boxalpha=255,osc-timecode_color=${foreground},osc-title_color=${foreground},osc-time_pos_color=${foreground},osc-time_pos_outline_color=#0b0e14,osc-seekrange_color=${muted},osc-buttons_color=${foreground},osc-held_element_color=${accent},osc-seekbarstyle=knob,osc-seekbarhandlesize=0.52,osc-seekrangestyle=slider,osc-seekrangeseparate=yes,osc-seekrangealpha=255,osc-seekbarkeyframes=no,osc-fadeduration=220,osc-fadein=yes,osc-hidetimeout=2800,osc-deadzonesize=0,osc-visibility=auto,osc-timetotal=yes,osc-showfullscreenbutton=yes,osc-showwindowedbutton=no,osc-showontopbutton=no,osc-showinfo=yes,osc-showtitle=yes,osc-playlist_prev_mbtn_left_command=script-message-to osc prev-item,osc-playlist_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_prev_mbtn_left_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_mid_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_right_command=script-message-to osc prev-item,osc-chapter_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_next_mbtn_mid_command=script-message-to osc next-item,osc-chapter_next_mbtn_right_command=script-message-to osc next-item`,
+    `--script-opts=osc-layout=medianest,osc-icon_style=fluent,osc-scalefullscreen=0.72,osc-scalewindowed=0.72,osc-background_color=${background},osc-glass_border_color=${border},osc-boxalpha=255,osc-timecode_color=${foreground},osc-title_color=${foreground},osc-time_pos_color=${foreground},osc-time_pos_outline_color=#0b0e14,osc-seekrange_color=${muted},osc-buttons_color=${foreground},osc-held_element_color=${accent},osc-seekbarstyle=knob,osc-seekbarhandlesize=0.46,osc-seekrangestyle=slider,osc-seekrangeseparate=yes,osc-seekrangealpha=255,osc-seekbarkeyframes=no,osc-fadeduration=220,osc-fadein=yes,osc-hidetimeout=2800,osc-deadzonesize=0,osc-visibility=auto,osc-timetotal=yes,osc-showfullscreenbutton=yes,osc-showwindowedbutton=no,osc-showontopbutton=no,osc-showinfo=yes,osc-showtitle=yes,osc-playlist_prev_mbtn_left_command=script-message-to osc prev-item,osc-playlist_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_prev_mbtn_left_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_mid_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_right_command=script-message-to osc prev-item,osc-chapter_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_next_mbtn_mid_command=script-message-to osc next-item,osc-chapter_next_mbtn_right_command=script-message-to osc next-item`,
   ];
 }
 
@@ -652,10 +652,11 @@ function waitAndConnectSocket(
         observeProperty('mute', 6);
         observeProperty('filename', 7);
         observeProperty('path', 9);
+        sendCommand(['enable_event', 'client-message']);
         if (audioOnly) observeProperty('eof-reached', 8);
         if (!audioOnly && currentPlaybackPath) {
           const status = getVideoStatusByPath(currentPlaybackPath);
-          setProperty('user-data/medianest-favorited', status?.favorited ? '1' : '0');
+          sendCommand(['script-message-to', 'osc', 'medianest-set-favorited', status?.favorited ? '1' : '0']);
         }
         if (!audioOnly) {
           const currentIndex = currentPlaylistPaths.indexOf(videoPath);
@@ -791,7 +792,7 @@ function handleMpvMessage(msg: any) {
       const info = getVideoStatusByPath(currentPlaybackPath);
       if (info) {
         const res = toggleFavorite(info.id);
-        setProperty('user-data/medianest-favorited', res.favorited ? '1' : '0');
+        sendCommand(['script-message-to', 'osc', 'medianest-set-favorited', res.favorited ? '1' : '0']);
         sendCommand(['show-text', res.favorited ? '♥ 已收藏' : '♡ 已取消收藏', 1600]);
       }
       return;
@@ -850,7 +851,7 @@ function handleMpvMessage(msg: any) {
         if (typeof msg.data === 'string' && msg.data.length > 0) {
           currentPlaybackPath = msg.data;
           const status = getVideoStatusByPath(msg.data);
-          setProperty('user-data/medianest-favorited', status?.favorited ? '1' : '0');
+          sendCommand(['script-message-to', 'osc', 'medianest-set-favorited', status?.favorited ? '1' : '0']);
         }
         break;
       case 'time-pos':

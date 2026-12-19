@@ -802,11 +802,16 @@ function App() {
     void refreshAll();
   }, [mediaType, preferencesLoaded, refreshAll]);
 
-  // mpv 退出后刷新概览，让“继续观看”立刻反映最新断点。
+  // mpv 退出后刷新概览与媒体列表，让断点、播放器内收藏和标删状态立刻同步。
   useEffect(() => {
-    const offStopped = api.onStopped(() => { void loadOverview(); });
+    const offStopped = api.onStopped(() => {
+      void loadOverview();
+      void loadVideos();
+      void api.getFavoritedCount(mediaType).then(setFavoritedCount).catch(() => {});
+      void api.getMarkedForDeletionCount().then(setMarkedForDeletionCount).catch(() => {});
+    });
     return () => { offStopped?.(); };
-  }, [loadOverview]);
+  }, [loadOverview, loadVideos, mediaType]);
 
   // 导入进度监听
   useEffect(() => {

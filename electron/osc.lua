@@ -17,6 +17,7 @@ end
 
 mp.register_script_message("next-item", function () play_relative(1) end)
 mp.register_script_message("prev-item", function () play_relative(-1) end)
+local medianest_favorited = false
 
 do
     local mirror_label = "medianest-mirror"
@@ -373,17 +374,15 @@ local function set_osc_styles()
             osc_color_convert(user_opts.seekrange_color) .. "}",
         seekbarPlayed = "{\\blur0\\bord0\\1c&H" ..
             osc_color_convert(user_opts.held_element_color) .. "}",
-        mnScrim = "{\\blur0\\bord0\\1c&H090B10&\\shad0}",
-        mnDockGlint = "{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
-        mnPlayMedallion = "{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
-        mnPlayIcon = "{\\blur0\\bord0\\1c&H0B0E15&\\shad0}",
-        mnPillBg = "{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}",
-        mnChip = "{\\blur0\\bord0\\1c&HE6ECF5&\\fs17\\b1\\fnSegoe UI\\shad0}",
-        mnIconBtn = "{\\blur0\\bord0\\1c&HDDE4F0&\\shad0}",
-        mnTitle = "{\\blur0\\bord0\\1c&HF6F8FC&\\3c&H000000&\\shad1.5\\4a&H88&\\fs22\\b1\\fnSegoe UI\\q2}",
-        mnSub = "{\\blur0\\bord0\\1c&HA4AEBF&\\fs17\\fnSegoe UI}",
-        mnTimeMain = "{\\blur0\\bord0\\1c&HF4F7FC&\\fs18\\b1\\fnSegoe UI}",
-        mnTimeSub = "{\\blur0\\bord0\\1c&H8E98AA&\\fs17\\fnSegoe UI}",
+        mnHover = "{\\1c&HFFFFFF&}",
+        mnButton = "{\\blur0\\bord0\\1c&HD6DEE8&\\fs26\\fn" .. icon_font .. "}",
+        mnPlayButton = "{\\blur0\\bord0\\1c&HFFFFFF&\\fs34\\fn" .. icon_font .. "}",
+        mnChip = "{\\blur0\\bord0\\1c&HC8D2E0&\\fs18\\fnSegoe UI}",
+        mnIconBtn = "{\\blur0\\bord0\\1c&HC8D2E0&\\shad0}",
+        mnTitle = "{\\blur0\\bord1.2\\1c&HF6F8FC&\\3c&H000000&\\3a&H66&\\shad1\\4a&H88&\\fs21\\fnSegoe UI\\q2}",
+        mnSub = "{\\blur0\\bord1\\1c&HBEC8D6&\\3c&H000000&\\3a&H78&\\fs17\\fnSegoe UI}",
+        mnTimeMain = "{\\blur0\\bord0\\1c&HF2F6FC&\\fs19\\fnSegoe UI}",
+        mnTimeSub = "{\\blur0\\bord0\\1c&H94A0B2&\\fs18\\fnSegoe UI}",
         seekOverlayTime = "{\\blur0\\bord2\\1c&H" ..
             osc_color_convert(user_opts.timecode_color) ..
             "\\3c&H000000&\\fs20}",
@@ -833,6 +832,11 @@ local function request_init()
     state.initREQ = true
     request_tick()
 end
+
+mp.register_script_message("medianest-set-favorited", function (val)
+    medianest_favorited = (val == "1" or val == "true")
+    request_tick()
+end)
 
 -- Like request_init(), but also request an immediate update
 local function request_init_resize()
@@ -1407,26 +1411,12 @@ local function render_elements(master_ass)
             end
 
         elseif element.type == "button" then
+            -- Subtle brightness highlight on hover in medianest layout (zero geometry shift).
             if user_opts.layout == "medianest" and element.eventresponder
                and (element.eventresponder["mbtn_left_up"] or element.eventresponder["mbtn_left_down"])
-               and mouse_hit(element)
-               and element.name ~= "play_pause" and element.name ~= "tc_left"
-               and element.name ~= "tc_right" and element.name ~= "mn_top_title" then
-                local g = element.layout.geometry
-                local hw = math.max(g.w, 30)
-                local hh = math.max(g.h, 24)
-                local hr = math.floor(math.min(hw, hh) / 2)
-                local hover_ass = assdraw.ass_new()
-                hover_ass:append("{}") -- force newline before new_event
-                hover_ass:new_event()
-                hover_ass:pos(g.x, g.y)
-                hover_ass:an(5)
-                hover_ass:append("{\\blur0\\bord0\\1c&HFFFFFF&\\shad0}")
-                ass_append_alpha(hover_ass, {[1] = 222, [2] = 255, [3] = 255, [4] = 255}, 0)
-                hover_ass:draw_start()
-                ass_draw_rr_h_cw(hover_ass, 0, 0, hw, hh, hr)
-                hover_ass:draw_stop()
-                master_ass:merge(hover_ass)
+               and mouse_hit(element) and state.active_element ~= n
+               and element.name ~= "mn_top_title" then
+                elem_ass:append(osc_styles.mnHover)
             end
 
             local buttontext
@@ -2464,21 +2454,20 @@ end
 -- MediaNest compact transparent player bar.
 -- This is deliberately separate from mpv's floating layout so the application
 -- controls keep a stable one-row hierarchy and do not inherit the large
--- Apple TV+ / Infuse Pro inspired cinema floating island + feathered gradient scrims.
+-- Restrained full-width slim cinema bar: sleek glass surface, Fluent icons, accent timeline.
 layouts["medianest"] = function ()
     local fullW = osc_param.playresx
     local fullH = osc_param.playresy
-    local w = math.min(math.max(660, fullW - 88), 960)
-    local h = 84
+    local w = math.max(520, fullW - 36)
+    local h = 62
     local x = math.floor(fullW / 2)
-    local y = math.floor(fullH - h / 2 - 26)
+    local y = math.floor(fullH - h / 2 - 20)
     local half = math.floor(w / 2)
     local left = x - half
     local right = x + half
-    local pad = 22
-    local btn = 30
-    local ctrlY = y + 17
-    local buttonStyle = osc_styles.mnIconBtn
+    local pad = 18
+    local btn = 28
+    local ctrlY = y + 10
 
     osc_param.areas = {}
     add_area("input", get_hitbox_coords(x, y, 5, w, h))
@@ -2486,90 +2475,35 @@ layouts["medianest"] = function ()
 
     local lo
 
-    -- Feathered top cinema vignette scrim (no hard rectangle box!).
+    -- Minimal floating title at top-left (no box, no banded scrims).
     if user_opts.showtitle then
-        local topBands = {
-            {y = 0,  h = 26, a = 150},
-            {y = 26, h = 24, a = 186},
-            {y = 50, h = 22, a = 216},
-            {y = 72, h = 20, a = 238},
-        }
-        for i, band in ipairs(topBands) do
-            new_element("mn_top_scrim_" .. i, "box")
-            lo = add_layout("mn_top_scrim_" .. i)
-            lo.geometry = {x = 0, y = band.y, an = 7, w = fullW, h = band.h}
-            lo.layer = 5
-            lo.style = osc_styles.mnScrim
-            lo.alpha[1] = band.a
-            lo.alpha[3] = 255
-            lo.box.radius = 0
-        end
-
         lo = add_layout("mn_top_title")
-        lo.geometry = {x = 34, y = 30, an = 4, w = math.max(240, fullW - 180), h = 30}
+        lo.geometry = {x = 24, y = 26, an = 4, w = math.max(240, fullW - 140), h = 28}
         lo.layer = 15
         lo.style = osc_styles.mnTitle
 
-        if state.playlist_count and state.playlist_count > 1 then
-            new_element("mn_top_idx_bg", "box")
-            lo = add_layout("mn_top_idx_bg")
-            lo.geometry = {x = fullW - 72, y = 30, an = 5, w = 76, h = 26}
-            lo.layer = 12
-            lo.style = osc_styles.mnPillBg
-            lo.alpha[1] = 222
-            lo.alpha[3] = 255
-            lo.box.radius = 13
-        end
-
         lo = add_layout("mn_top_index")
-        lo.geometry = {x = fullW - 72, y = 30, an = 5, w = 76, h = 26}
+        lo.geometry = {x = fullW - 24, y = 26, an = 6, w = 88, h = 26}
         lo.layer = 15
         lo.style = osc_styles.mnSub
     end
 
-    -- Soft bottom cinema vignette behind the floating dock.
-    local botBands = {
-        {y = fullH - 138, h = 38, a = 238},
-        {y = fullH - 100, h = 44, a = 214},
-        {y = fullH - 56,  h = 56, a = 182},
-    }
-    for i, band in ipairs(botBands) do
-        new_element("mn_bot_scrim_" .. i, "box")
-        lo = add_layout("mn_bot_scrim_" .. i)
-        lo.geometry = {x = 0, y = band.y, an = 7, w = fullW, h = band.h}
-        lo.layer = 5
-        lo.style = osc_styles.mnScrim
-        lo.alpha[1] = band.a
-        lo.alpha[3] = 255
-        lo.box.radius = 0
-    end
-
-    -- Sculpted Obsidian Floating Glass Dock.
+    -- Slim obsidian translucent glass bar.
     new_element("bgbox", "box")
     lo = add_layout("bgbox")
     lo.geometry = {x = x, y = y, an = 5, w = w, h = h}
     lo.layer = 10
     lo.style = osc_styles.glassBox
-    lo.alpha[1] = 48
-    lo.alpha[3] = 214
-    lo.box.radius = 20
+    lo.alpha[1] = 84
+    lo.alpha[3] = 216
+    lo.box.radius = 14
 
-    -- Subtle 1px top specular highlight along the dock rim.
-    new_element("mn_dock_glint", "box")
-    lo = add_layout("mn_dock_glint")
-    lo.geometry = {x = x, y = math.floor(y - h / 2 + 1), an = 5, w = w - 44, h = 1}
-    lo.layer = 11
-    lo.style = osc_styles.mnDockGlint
-    lo.alpha[1] = 218
-    lo.alpha[3] = 255
-    lo.box.radius = 0
-
-    -- Row 1: Refined accent seekbar with chapter ticks.
-    local seekY = y - 19
+    -- Top row: full-width theme-accent timeline with chapter ticks.
+    local seekY = y - 22
     local seekL = left + pad
     local seekR = right - pad
     lo = add_layout("seekbar")
-    lo.geometry = {x = math.floor((seekL + seekR) / 2), y = seekY, an = 5, w = seekR - seekL, h = 18}
+    lo.geometry = {x = math.floor((seekL + seekR) / 2), y = seekY, an = 5, w = seekR - seekL, h = 16}
     lo.layer = 15
     lo.style = osc_styles.seekbarTrack
     lo.slider.border = 0
@@ -2581,7 +2515,7 @@ layouts["medianest"] = function ()
     lo.slider.stype = user_opts["seekbarstyle"]
     lo.slider.rtype = user_opts["seekrangestyle"]
 
-    -- Row 2 Left: Symmetrical paired timestamps (never collide on MM:SS or HH:MM:SS).
+    -- Bottom row left: symmetrical paired timecodes.
     lo = add_layout("tc_left")
     lo.geometry = {x = left + pad + 72, y = ctrlY, an = 6, w = 74, h = btn}
     lo.layer = 15
@@ -2597,80 +2531,62 @@ layouts["medianest"] = function ()
     lo.layer = 15
     lo.style = osc_styles.mnTimeSub
 
-    -- Row 2 Center: Luminous White Circular Play Medallion + Flanking Transport.
+    -- Bottom row center: clean Fluent 5-key transport.
     lo = add_layout("playlist_prev")
-    lo.geometry = {x = x - 86, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x - 74, y = ctrlY, an = 5, w = btn, h = btn}
     lo.layer = 15
-    lo.style = buttonStyle
+    lo.style = osc_styles.mnButton
 
     lo = add_layout("skip_backward")
-    lo.geometry = {x = x - 48, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x - 38, y = ctrlY, an = 5, w = btn, h = btn}
     lo.layer = 15
-    lo.style = buttonStyle
-
-    new_element("mn_play_circle", "box")
-    lo = add_layout("mn_play_circle")
-    lo.geometry = {x = x, y = ctrlY, an = 5, w = 40, h = 40}
-    lo.layer = 14
-    lo.style = osc_styles.mnPlayMedallion
-    lo.alpha[1] = 14
-    lo.alpha[3] = 255
-    lo.box.radius = 20
+    lo.style = osc_styles.mnButton
 
     lo = add_layout("play_pause")
-    lo.geometry = {x = x, y = ctrlY, an = 5, w = 40, h = 40}
-    lo.layer = 18
-    lo.style = osc_styles.mnPlayIcon
+    lo.geometry = {x = x, y = ctrlY, an = 5, w = 34, h = 34}
+    lo.layer = 16
+    lo.style = osc_styles.mnPlayButton
 
     lo = add_layout("skip_forward")
-    lo.geometry = {x = x + 48, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x + 38, y = ctrlY, an = 5, w = btn, h = btn}
     lo.layer = 15
-    lo.style = buttonStyle
+    lo.style = osc_styles.mnButton
 
     lo = add_layout("playlist_next")
-    lo.geometry = {x = x + 86, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.geometry = {x = x + 74, y = ctrlY, an = 5, w = btn, h = btn}
     lo.layer = 15
-    lo.style = buttonStyle
+    lo.style = osc_styles.mnButton
 
-    -- Row 2 Right: Speed Pill + Vector Icons (uniform 36px spacing, no hover overlap).
-    new_element("mn_speed_bg", "box")
-    lo = add_layout("mn_speed_bg")
-    lo.geometry = {x = right - pad - 205, y = ctrlY, an = 5, w = 48, h = 24}
-    lo.layer = 13
-    lo.style = osc_styles.mnPillBg
-    lo.alpha[1] = 228
-    lo.alpha[3] = 255
-    lo.box.radius = 12
-
+    -- Bottom row right: quiet utility cluster (speed, mirror, fav, delete, volume, fullscreen).
     lo = add_layout("mn_speed")
-    lo.geometry = {x = right - pad - 205, y = ctrlY, an = 5, w = 48, h = 24}
-    lo.layer = 16
+    lo.geometry = {x = right - pad - 186, y = ctrlY, an = 5, w = 44, h = btn}
+    lo.layer = 15
     lo.style = osc_styles.mnChip
 
     lo = add_layout("mn_mirror")
-    lo.geometry = {x = right - pad - 159, y = ctrlY, an = 5, w = 30, h = 30}
-    lo.layer = 16
+    lo.geometry = {x = right - pad - 144, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("mn_fav")
-    lo.geometry = {x = right - pad - 123, y = ctrlY, an = 5, w = 30, h = 30}
-    lo.layer = 16
+    lo.geometry = {x = right - pad - 110, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("mn_delete")
-    lo.geometry = {x = right - pad - 87, y = ctrlY, an = 5, w = 30, h = 30}
-    lo.layer = 16
+    lo.geometry = {x = right - pad - 76, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
     lo.style = osc_styles.mnIconBtn
 
     lo = add_layout("volume")
-    lo.geometry = {x = right - pad - 51, y = ctrlY, an = 5, w = btn, h = btn}
-    lo.layer = 16
-    lo.style = buttonStyle
+    lo.geometry = {x = right - pad - 42, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
+    lo.style = osc_styles.mnButton
 
     lo = add_layout("fullscreen")
-    lo.geometry = {x = right - pad - 15, y = ctrlY, an = 5, w = btn, h = btn}
-    lo.layer = 16
-    lo.style = buttonStyle
+    lo.geometry = {x = right - pad - 10, y = ctrlY, an = 5, w = btn, h = btn}
+    lo.layer = 15
+    lo.style = osc_styles.mnButton
 end
 
 local function to_fraction(num, den)
@@ -2749,18 +2665,14 @@ local function osc_init()
     -- prev
     ne = new_element("playlist_prev", "button")
 
-    ne.content = user_opts.layout == "medianest"
-        and "{\\bord0\\p2}m 0 2 l 4 2 l 4 24 l 0 24 l 0 2 m 6 13 l 22 2 l 22 24 l 6 13{\\p0}"
-        or icons.prev
+    ne.content = icons.prev
     ne.enabled = state.playlist_pos_1 > 1 or loop ~= "no"
     bind_mouse_buttons("playlist_prev")
 
     --next
     ne = new_element("playlist_next", "button")
 
-    ne.content = user_opts.layout == "medianest"
-        and "{\\bord0\\p2}m 0 2 l 16 13 l 0 24 l 0 2 m 18 2 l 22 2 l 22 24 l 18 24 l 18 2{\\p0}"
-        or icons.next
+    ne.content = icons.next
     ne.enabled = (state.playlist_count > 1 and state.playlist_pos_1 < state.playlist_count)
                  or loop ~= "no"
     bind_mouse_buttons("playlist_next")
@@ -2774,13 +2686,6 @@ local function osc_init()
     ne.content = function ()
         if mp.get_property_bool("paused-for-cache") ~= false then
             return icons.clock
-        end
-
-        if user_opts.layout == "medianest" then
-            if not state.pause then
-                return "{\\1c&H0B0E15&\\bord0\\p2}m 0 0 l 8 0 l 8 26 l 0 26 l 0 0 m 16 0 l 24 0 l 24 26 l 16 26 l 16 0{\\p0}"
-            end
-            return "{\\1c&H0B0E15&\\bord0\\p2}m 0 0 l 22 13 l 0 26 l 0 0{\\p0}"
         end
 
         if not state.pause then
@@ -2797,18 +2702,14 @@ local function osc_init()
     ne = new_element("skip_backward", "button")
 
     ne.softrepeat = true
-    ne.content = user_opts.layout == "medianest"
-        and "{\\bord0\\p2}m 0 11 l 13 1 l 13 21 l 0 11 m 13 11 l 26 1 l 26 21 l 13 11{\\p0}"
-        or icons.skip_backward
+    ne.content = icons.skip_backward
     bind_mouse_buttons("skip_backward")
 
     --skip_forward
     ne = new_element("skip_forward", "button")
 
     ne.softrepeat = true
-    ne.content = user_opts.layout == "medianest"
-        and "{\\bord0\\p2}m 0 1 l 13 11 l 0 21 l 0 1 m 13 1 l 26 11 l 13 21 l 13 1{\\p0}"
-        or icons.skip_forward
+    ne.content = icons.skip_forward
     bind_mouse_buttons("skip_forward")
 
     --chapter_prev
@@ -2864,24 +2765,6 @@ local function osc_init()
     --fullscreen
     ne = new_element("fullscreen", "button")
     ne.content = function ()
-        if user_opts.layout == "medianest" then
-            if state.fullscreen then
-                -- 4 inward corners (exit fullscreen)
-                return "{\\bord0\\p2}"
-                    .. "m 0 8 l 8 8 l 8 0 l 11 0 l 11 11 l 0 11 l 0 8 "
-                    .. "m 28 8 l 20 8 l 20 0 l 17 0 l 17 11 l 28 11 l 28 8 "
-                    .. "m 0 20 l 8 20 l 8 28 l 11 28 l 11 17 l 0 17 l 0 20 "
-                    .. "m 28 20 l 20 20 l 20 28 l 17 28 l 17 17 l 28 17 l 28 20"
-                    .. "{\\p0}"
-            end
-            -- 4 outward corners (enter fullscreen)
-            return "{\\bord0\\p2}"
-                .. "m 0 0 l 10 0 l 10 3 l 3 3 l 3 10 l 0 10 l 0 0 "
-                .. "m 18 0 l 28 0 l 28 10 l 25 10 l 25 3 l 18 3 l 18 0 "
-                .. "m 0 18 l 3 18 l 3 25 l 10 25 l 10 28 l 0 28 l 0 18 "
-                .. "m 25 18 l 28 18 l 28 28 l 18 28 l 18 25 l 25 25 l 25 18"
-                .. "{\\p0}"
-        end
         return state.fullscreen and icons.exit_fullscreen or icons.fullscreen
     end
     bind_mouse_buttons("fullscreen")
@@ -3099,13 +2982,12 @@ local function osc_init()
         mp.commandv("script-message-to", "osc", "medianest-toggle-mirror")
     end
 
-    -- MediaNest favorite vector heart icon (pure-integer p2 half-pixel grid)
+    -- MediaNest favorite vector heart icon (synced with Electron DB via IPC)
     ne = new_element("mn_fav", "button")
     ne.content = function ()
-        local fav = mp.get_property("user-data/medianest-favorited", "0") == "1"
         local heartPath = "m 18 32 b 8 24 2 18 2 11 b 2 5 7 1 12 1 b 15 1 17 3 18 5 b 19 3 21 1 24 1 b 29 1 34 5 34 11 b 34 18 28 24 18 32"
-        if fav then
-            return "{\\1c&H755BFF&\\1a&H00&\\bord0\\p2}" .. heartPath .. "{\\p0}"
+        if medianest_favorited then
+            return "{\\1c&H5C4BFF&\\1a&H00&\\bord0\\p2}" .. heartPath .. "{\\p0}"
         end
         return "{\\1a&HFF&\\3c&HDDE4F0&\\3a&H18&\\bord1.5\\p2}" .. heartPath .. "{\\p0}"
     end
@@ -3154,24 +3036,6 @@ local function osc_init()
     ne = new_element("volume", "button")
 
     ne.content = function()
-        if user_opts.layout == "medianest" then
-            local speaker = "m 0 9 l 8 9 l 17 2 l 17 26 l 8 19 l 0 19 l 0 9 "
-            if state.volume == 0 or state.mute then
-                return "{\\bord0\\p2}" .. speaker
-                    .. "m 22 9 l 24 7 l 32 15 l 30 17 l 22 9 "
-                    .. "m 30 7 l 32 9 l 24 17 l 22 15 l 30 7"
-                    .. "{\\p0}"
-            end
-            if state.volume > 50 then
-                return "{\\bord0\\p2}" .. speaker
-                    .. "m 21 9 b 25 11 25 17 21 19 l 23 21 b 28 18 28 10 23 7 l 21 9 "
-                    .. "m 26 5 b 32 9 32 19 26 23 l 28 25 b 35 20 35 8 28 3 l 26 5"
-                    .. "{\\p0}"
-            end
-            return "{\\bord0\\p2}" .. speaker
-                .. "m 21 9 b 25 11 25 17 21 19 l 23 21 b 28 18 28 10 23 7 l 21 9"
-                .. "{\\p0}"
-        end
         if state.volume == 0 or state.mute then
             return icons.mute
         end
