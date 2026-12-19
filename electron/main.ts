@@ -51,7 +51,10 @@ const IMAGE_MIME: Record<string, string> = {
   '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif',
 };
 
-// 注册 media:// 为特权 scheme：支持 fetch/流式/Range，供「刷视频」应用内 <video> 播放并可 seek。
+// 允许通过 media://wallpaper 流式访问的壁纸路径白名单（由 get-background-image-url 注册）
+const allowedWallpaperPaths = new Set<string>();
+
+// 注册 media:// 为特权 scheme：支持 fetch/流式/Range，供「刷视频」应用内 <video> 播放并可 seek，以及壁纸流式加载。
 // 必须在 app ready 之前、模块顶层调用。
 protocol.registerSchemesAsPrivileged([
   {
@@ -89,7 +92,7 @@ function createWindow() {
     title: 'MediaNest — Local Media Library',
     autoHideMenuBar: true,
     hasShadow: true,
-    backgroundColor: bootTheme === 'day' ? '#f2f4f8' : '#111318',
+    backgroundColor: bootTheme === 'day' ? '#f4f6fa' : '#0d111a',
     icon: join(app.getAppPath(), 'assets', 'icon.ico'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -164,8 +167,37 @@ app.whenReady().then(async () => {
     });
   });
 
-  // 视频流：media://stream/<videoId> → 按 Range 分块返回本地视频文件，支持 seek
-  protocol.handle('media', (request) => {
+  // 本地媒体流：
+  // - media://wallpaper?path=... → 异步流式返回已授权的壁纸文件，避免 Base64 膨胀与主进程同步读盘
+  // - media://stream/<videoId> → 按 Range 分块返回本地视频文件，支持 seek
+  protocol.handle('media', async (request) => {
+    if (request.url.startsWith('media://wallpaper')) {
+      try {
+        const parsed = new URL(request.url);
+        const rawPath = parsed.searchParams.get('path');
+        if (!rawPath) return new Response(null, { status: 400 });
+        const resolvedPath = resolve(rawPath);
+        if (!allowedWallpaperPaths.has(resolvedPath)) return new Response(null, { status: 403 });
+        const dotIdx = resolvedPath.lastIndexOf('.');
+        const ext = dotIdx >= 0 ? resolvedPath.slice(dotIdx).toLowerCase() : '';
+        const mime = IMAGE_MIME[ext];
+        if (!mime) return new Response(null, { status: 415 });
+        const info = await statAsync(resolvedPath);
+        if (!info.isFile()) return new Response(null, { status: 404 });
+        const stream = createReadStream(resolvedPath);
+        return new Response(Readable.toWeb(stream) as ReadableStream, {
+          status: 200,
+          headers: {
+            'Content-Type': mime,
+            'Content-Length': String(info.size),
+            'Cache-Control': 'private, max-age=3600',
+          },
+        });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
+
     const m = /^media:\/\/stream\/(\d+)/.exec(request.url);
     if (!m) return new Response(null, { status: 400 });
     const id = Number(m[1]);
@@ -176,11 +208,19 @@ app.whenReady().then(async () => {
     } catch {
       return new Response(null, { status: 500 });
     }
-    if (!filePath || !existsSync(filePath)) return new Response(null, { status: 404 });
+    if (!filePath) return new Response(null, { status: 404 });
+
+    let total: number;
+    try {
+      const info = await statAsync(filePath);
+      if (!info.isFile()) return new Response(null, { status: 404 });
+      total = info.size;
+    } catch {
+      return new Response(null, { status: 404 });
+    }
 
     const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
     const mime = VIDEO_MIME[ext] ?? 'application/octet-stream';
-    const total = statSync(filePath).size;
     const range = request.headers.get('Range') || request.headers.get('range');
 
     if (range) {
@@ -434,24 +474,17 @@ ipcMain.handle('select-background-image', async () => {
 
 ipcMain.handle('get-background-image-url', async (event, imagePath: string) => {
   try {
-    if (!imagePath || !existsSync(imagePath)) return null;
-    const extension = imagePath.toLowerCase().split('.').pop() ?? '';
-    const mimeTypes: Record<string, string> = {
-      jpg: 'image/jpeg',
-      jpeg: 'image/jpeg',
-      png: 'image/png',
-      webp: 'image/webp',
-      gif: 'image/gif',
-      bmp: 'image/bmp',
-      avif: 'image/avif',
-    };
-    const mime = mimeTypes[extension];
-    if (!mime) return null;
-    const data = readFileSync(imagePath);
-    if (data.byteLength > 30 * 1024 * 1024) return null;
-    return `data:${mime};base64,${data.toString('base64')}`;
+    if (!imagePath) return null;
+    const resolvedPath = resolve(imagePath);
+    const dotIdx = resolvedPath.lastIndexOf('.');
+    const ext = dotIdx >= 0 ? resolvedPath.slice(dotIdx).toLowerCase() : '';
+    if (!IMAGE_MIME[ext]) return null;
+    const info = await statAsync(resolvedPath);
+    if (!info.isFile() || info.size > 30 * 1024 * 1024) return null;
+    allowedWallpaperPaths.add(resolvedPath);
+    return `media://wallpaper/?path=${encodeURIComponent(resolvedPath)}&v=${Math.round(info.mtimeMs)}`;
   } catch (error) {
-    console.error('[background] failed to read image:', error);
+    console.error('[background] failed to resolve image:', error);
     return null;
   }
 });

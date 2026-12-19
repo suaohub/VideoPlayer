@@ -198,12 +198,12 @@ interface VideoCardProps {
   height: number;
   focused: boolean;
   animate: boolean;
-  onFocus: () => void;
+  onFocus: (videoId: number) => void;
   onPlay: (video: Video) => void;
   onToggleFavorite: (videoId: number) => void;
   onRegenerateThumbnail: (videoId: number) => void;
   regenerating: boolean;
-  cardRef: (el: HTMLDivElement | null) => void;
+  cardRef: (videoId: number, el: HTMLDivElement | null) => void;
   selectionMode: boolean;
   selectionDisabled: boolean;
   isSelected: boolean;
@@ -221,8 +221,9 @@ interface VideoCardProps {
   pointerFocusSuppressedUntilRef?: React.MutableRefObject<number>;
 }
 
-function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, selectionDisabled, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
+const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, selectionDisabled, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
   const [hover, setHover] = useState(false);
+  const setCardRef = useCallback((el: HTMLDivElement | null) => cardRef(video.id, el), [cardRef, video.id]);
   const durLabel = formatDuration(video.duration);
   const comicItem = isComicExt(video.ext);
   const mediaSpecs = formatMediaSpecs(video);
@@ -230,7 +231,7 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
   const stampMatched = stampMode && stampCategoryId != null && video.organize_category_id === stampCategoryId;
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
-    onFocus();
+    onFocus(video.id);
     event.currentTarget.focus({ preventScroll: true });
     if (selectionMode) {
       onToggleSelect(video.id, event);
@@ -244,7 +245,7 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
 
   return (
     <div
-      ref={cardRef}
+      ref={setCardRef}
       data-video-id={video.id}
       tabIndex={-1}
       onClick={handleClick}
@@ -260,12 +261,12 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
           if (last) {
             const moved = Math.abs(event.clientX - last.x) > 2 || Math.abs(event.clientY - last.y) > 2;
             if (moved) {
-              onFocus();
+              onFocus(video.id);
               event.currentTarget.focus({ preventScroll: true });
             }
           } else {
             // 第一次进入卡片，允许改变焦点
-            onFocus();
+            onFocus(video.id);
             event.currentTarget.focus({ preventScroll: true });
           }
         }
@@ -430,7 +431,7 @@ function VideoCard({ video, animationDelay, x, y, width, height, focused, animat
       </div>
     </div>
   );
-}
+});
 
 const VideoListRow = memo(function VideoListRow({
   layout,
@@ -529,6 +530,10 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const registerListRow = useCallback((videoId: number, el: HTMLDivElement | null) => {
     if (el) cardEls.current.set(videoId, el);
     else cardEls.current.delete(videoId);
+  }, []);
+
+  const handleCardContextMenu = useCallback((video: Video, event: MouseEvent<HTMLDivElement>) => {
+    setContextMenu({ video, x: event.clientX, y: event.clientY });
   }, []);
   const pendingListFocus = useRef<number | null>(null);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
@@ -1491,19 +1496,12 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 height={L.height}
                 focused={i === focusedIndex}
                 animate={animate}
-                onFocus={() => {
-                  focusedVideoIdRef.current = L.video.id;
-                  focusedIndexRef.current = i;
-                  setFocusedIndex(i);
-                }}
+                onFocus={focusVideoById}
                 onPlay={handlePlayFromGrid}
                 onToggleFavorite={onToggleFavorite}
                 onRegenerateThumbnail={onRegenerateThumbnail}
                 regenerating={regeneratingThumbnailIds.has(L.video.id)}
-                cardRef={(el) => {
-                  if (el) cardEls.current.set(L.video.id, el);
-                  else cardEls.current.delete(L.video.id);
-                }}
+                cardRef={registerListRow}
                 selectionMode={selectionMode}
                 selectionDisabled={organizeSelection && !isVideoFile(L.video.ext)}
                 isSelected={selectedIds.has(L.video.id)}
@@ -1515,9 +1513,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 organizeCategories={organizeCategories}
                 onCategoryTooltipEnter={!selectionMode && !stampMode && categoryTooltipEnabled ? showCategoryTooltip : undefined}
                 onCategoryTooltipLeave={!selectionMode && !stampMode && categoryTooltipEnabled ? scheduleCategoryTooltipHide : undefined}
-                onContextMenu={(video, event) => {
-                  setContextMenu({ video, x: event.clientX, y: event.clientY });
-                }}
+                onContextMenu={handleCardContextMenu}
                 lastPointerPosRef={lastPointerPos}
                 pointerFocusSuppressedUntilRef={pointerFocusSuppressedUntilRef}
                 animationDelay={Math.min(i, 18) * 16}

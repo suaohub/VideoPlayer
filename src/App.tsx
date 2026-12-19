@@ -345,16 +345,41 @@ function App() {
     };
   }, []);
 
-  // 深度规格由主进程逐文件低优先级探测；概览页统一防抖刷新，避免卡片逐条重排。
+  // 深度规格由主进程逐文件低优先级探测；按 180ms 窗口合批提交，避免高频逐条触发全量列表重排。
   useEffect(() => {
+    const pendingMetadata = new Map<number, Partial<Video> & { id: number }>();
+    let flushTimer: number | null = null;
+    const flushMetadata = () => {
+      flushTimer = null;
+      if (pendingMetadata.size === 0) return;
+      const batch = new Map(pendingMetadata);
+      pendingMetadata.clear();
+      startTransition(() => {
+        setVideos((prev) => {
+          let changed = false;
+          const next = prev.map((video) => {
+            const patch = batch.get(video.id);
+            if (!patch) return video;
+            changed = true;
+            return { ...video, ...patch };
+          });
+          return changed ? next : prev;
+        });
+      });
+    };
     const offMetadata = api.onMediaMetadataReady((data) => {
       // 概览页不展示这些深度字段；后台探测期间跳过父级状态更新，避免整页重绘。
       if (activePage === 'overview') return;
-      startTransition(() => {
-        setVideos((prev) => prev.map((video) => video.id === data.id ? { ...video, ...data } : video));
-      });
+      pendingMetadata.set(data.id, data);
+      if (flushTimer == null) {
+        flushTimer = window.setTimeout(flushMetadata, 180);
+      }
     });
-    return () => { offMetadata?.(); };
+    return () => {
+      offMetadata?.();
+      if (flushTimer != null) window.clearTimeout(flushTimer);
+      pendingMetadata.clear();
+    };
   }, [activePage]);
 
   // 刷新标签、目录、视频总数（跟随当前媒体类型分类）
@@ -648,7 +673,7 @@ function App() {
       splashFinished = true;
       setBootStage('ready', initializationFailed ? '部分内容暂未载入，正在进入主界面' : undefined);
       // Count from the first HTML paint, so loading the bundle does not add another forced wait.
-      const minimumSplashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 2800;
+      const minimumSplashDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1500;
       const remaining = Math.max(0, minimumSplashDuration - (performance.now() - splashStartedAt));
       window.setTimeout(() => {
         // 等待 React 提交首屏数据后再显示根节点，避免闪过“无数据”状态。
@@ -660,84 +685,114 @@ function App() {
       }, remaining);
     };
     (async () => {
-      const [savedTheme, savedPalette] = await Promise.all([
+      // 并行读取所有偏好设置，避免开屏期间 15+ 次串行 IPC 与连续 React 重渲染导致动画掉帧
+      const [
+        savedTheme,
+        savedPalette,
+        savedSize,
+        savedSidebarWidth,
+        savedCategoryTooltip,
+        savedSortBy,
+        savedSortDir,
+        savedViewMode,
+        savedFolderSortBy,
+        savedFolderSortDir,
+        savedOpacity,
+        savedSettingsBackdropBlur,
+        savedTransparencyAreas,
+        savedFixedLayoutMode,
+        savedWallpaperPath,
+        savedOrganizeOutputPath,
+      ] = await Promise.all([
         api.getSetting('theme'),
         api.getSetting('themePalette'),
+        api.getSetting('cardSize'),
+        api.getSetting('sidebarWidth'),
+        api.getSetting('categoryTooltipEnabled'),
+        api.getSetting('sortBy'),
+        api.getSetting('sortDir'),
+        api.getSetting('libraryViewMode'),
+        api.getSetting('folderSortBy'),
+        api.getSetting('folderSortDir'),
+        api.getSetting('wallpaperOpacity'),
+        api.getSetting('settingsBackdropBlur'),
+        api.getSetting('transparencyAreas'),
+        api.getSetting('listFixedMode'),
+        api.getSetting('wallpaperPath'),
+        api.getSetting('organizeOutputPath'),
       ]);
+
+      let savedWallpaperUrl: string | null = null;
+      if (savedWallpaperPath) {
+        savedWallpaperUrl = await api.getBackgroundImageUrl(savedWallpaperPath);
+        if (!savedWallpaperUrl) {
+          void api.setSetting('wallpaperPath', '');
+        }
+      }
+
+      // 在同一个同步 tick 内批量提交全部状态（React 19 自动合并为单次渲染）
       if (savedTheme === 'day' || savedTheme === 'night') setTheme(savedTheme);
       setThemePalette(readThemePalette(savedPalette));
-      const savedSize = await api.getSetting('cardSize');
       if (savedSize) {
         const parsedSize = Number(savedSize);
         if (Number.isFinite(parsedSize)) {
           setCardSize(Math.min(CARD_MAX, Math.max(CARD_MIN, parsedSize)));
         }
       }
-      const savedSidebarWidth = await api.getSetting('sidebarWidth');
       if (savedSidebarWidth) {
         const parsedWidth = Number(savedSidebarWidth);
         if (Number.isFinite(parsedWidth)) {
           setSidebarWidth(clampSidebarWidth(parsedWidth));
         }
       }
-      const savedCategoryTooltip = await api.getSetting('categoryTooltipEnabled');
       if (savedCategoryTooltip === '0' || savedCategoryTooltip === 'false') {
         setCategoryTooltipEnabled(false);
       }
-      const savedSortBy = await api.getSetting('sortBy');
       if (savedSortBy) setSortBy(savedSortBy as SortBy);
-      const savedSortDir = await api.getSetting('sortDir');
       if (savedSortDir === 'asc' || savedSortDir === 'desc') setSortDir(savedSortDir);
-      const savedViewMode = await api.getSetting('libraryViewMode');
       if (savedViewMode === 'grid' || savedViewMode === 'list') setViewMode(savedViewMode);
-      const savedFolderSortBy = await api.getSetting('folderSortBy');
       if (savedFolderSortBy === 'name' || savedFolderSortBy === 'size' || savedFolderSortBy === 'imported') setFolderSortBy(savedFolderSortBy);
-      const savedFolderSortDir = await api.getSetting('folderSortDir');
       if (savedFolderSortDir === 'asc' || savedFolderSortDir === 'desc') setFolderSortDir(savedFolderSortDir);
-      const savedOpacity = await api.getSetting('wallpaperOpacity');
       if (savedOpacity) {
         const parsedOpacity = Number(savedOpacity);
         if (Number.isFinite(parsedOpacity)) {
           setWallpaperOpacity(Math.min(100, Math.max(0, parsedOpacity)));
         }
       }
-      const savedSettingsBackdropBlur = await api.getSetting('settingsBackdropBlur');
       if (savedSettingsBackdropBlur) {
         const parsedBlur = Number(savedSettingsBackdropBlur);
         if (Number.isFinite(parsedBlur)) {
           setSettingsBackdropBlur(Math.min(30, Math.max(0, parsedBlur)));
         }
       }
-      const savedTransparencyAreas = await api.getSetting('transparencyAreas');
+      let nextTransparencyAreas: TransparencyAreas | null = null;
       if (savedTransparencyAreas) {
         try {
           const parsed = JSON.parse(savedTransparencyAreas) as Partial<TransparencyAreas>;
-          setTransparencyAreas({
+          nextTransparencyAreas = {
             toolbar: parsed.toolbar !== false,
             sidebar: parsed.sidebar !== false,
             content: parsed.content !== false,
             overview: parsed.overview !== false,
-          });
+          };
         } catch { /* ignore invalid preference */ }
       }
-      const savedFixedLayoutMode = await api.getSetting('listFixedMode');
       if (savedFixedLayoutMode === '1' || savedFixedLayoutMode === 'true') {
         setFixedLayoutMode(true);
       }
-      const savedWallpaperPath = await api.getSetting('wallpaperPath');
-      if (savedWallpaperPath) {
-        const savedWallpaperUrl = await api.getBackgroundImageUrl(savedWallpaperPath);
-        if (savedWallpaperUrl) {
-          setWallpaperPath(savedWallpaperPath);
-          setWallpaperUrl(savedWallpaperUrl);
-          // Opaque content surfaces completely hide a configured wallpaper.
-          // Reveal it on restore while leaving toolbar/sidebar preferences intact.
-          setTransparencyAreas(previous => previous.content ? previous : { ...previous, content: true });
+      if (savedWallpaperPath && savedWallpaperUrl) {
+        setWallpaperPath(savedWallpaperPath);
+        setWallpaperUrl(savedWallpaperUrl);
+        // Opaque content surfaces completely hide a configured wallpaper.
+        // Reveal it on restore while leaving toolbar/sidebar preferences intact.
+        if (nextTransparencyAreas) {
+          setTransparencyAreas({ ...nextTransparencyAreas, content: true });
         } else {
-          await api.setSetting('wallpaperPath', '');
+          setTransparencyAreas(previous => previous.content ? previous : { ...previous, content: true });
         }
+      } else if (nextTransparencyAreas) {
+        setTransparencyAreas(nextTransparencyAreas);
       }
-      const savedOrganizeOutputPath = await api.getSetting('organizeOutputPath');
       if (savedOrganizeOutputPath) {
         setOrganizeOutputPath(savedOrganizeOutputPath);
       }
@@ -845,28 +900,50 @@ function App() {
       + (group.status === 'error' || group.status === 'canceled' ? 1 : group.progress), 0) / mergeTaskGroups.length : 0);
   }, [mergeTaskGroups]);
 
-  // 缩略图后台生成：单张就绪时就地替换该卡，避免整体重刷
+  // 缩略图后台生成：按 180ms 窗口合批就地替换，避免高频逐张拷贝整表并重算瀑布流
   useEffect(() => {
+    const pendingThumbs = new Map<number, {
+      id: number;
+      thumbnail_path?: string | null;
+      duration?: number | null;
+      width?: number | null;
+      height?: number | null;
+      aspect_ratio?: number | null;
+    }>();
+    let flushThumbTimer: number | null = null;
+    const flushThumbs = () => {
+      flushThumbTimer = null;
+      if (pendingThumbs.size === 0) return;
+      const batch = new Map(pendingThumbs);
+      pendingThumbs.clear();
+      startTransition(() => setVideos((prev) => {
+        let changed = false;
+        const next = prev.map((video) => {
+          const data = batch.get(video.id);
+          if (!data) return video;
+          changed = true;
+          return {
+            ...video,
+            thumbnail_path: data.thumbnail_path ?? video.thumbnail_path,
+            duration: data.duration ?? video.duration,
+            width: data.width ?? video.width,
+            height: data.height ?? video.height,
+            aspect_ratio: data.aspect_ratio ?? video.aspect_ratio,
+          };
+        });
+        return changed ? next : prev;
+      }));
+    };
     const offReady = api.onThumbnailReady((data) => {
       if (settingsOpenRef.current) {
         pendingThumbnailRefreshRef.current = true;
         return;
       }
-      // 缩略图完成属于低优先级后台更新，不能抢占目录切换和筛选等交互。
-      startTransition(() => setVideos((prev) => {
-          const idx = prev.findIndex((v) => v.id === data.id);
-          if (idx < 0) return prev;
-          const next = [...prev];
-          next[idx] = {
-            ...next[idx],
-            thumbnail_path: data.thumbnail_path ?? next[idx].thumbnail_path,
-            duration: data.duration ?? next[idx].duration,
-            width: data.width ?? next[idx].width,
-            height: data.height ?? next[idx].height,
-            aspect_ratio: data.aspect_ratio ?? next[idx].aspect_ratio,
-          };
-          return next;
-        }));
+      // 缩略图完成属于低优先级后台更新，合并短时间内的批量结果，不能抢占目录切换和筛选交互。
+      pendingThumbs.set(data.id, data);
+      if (flushThumbTimer == null) {
+        flushThumbTimer = window.setTimeout(flushThumbs, 180);
+      }
     });
     let receivedProgress = false;
     const offProgress = api.onThumbnailProgress((data) => {
@@ -892,6 +969,8 @@ function App() {
     }).catch(error => console.warn('[thumbnail] could not restore progress:', error));
     return () => {
       disposed = true;
+      if (flushThumbTimer != null) window.clearTimeout(flushThumbTimer);
+      pendingThumbs.clear();
       offReady?.();
       offProgress?.();
     };

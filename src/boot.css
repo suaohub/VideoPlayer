@@ -46,49 +46,60 @@ html[data-palette='lunar'] #boot-splash {
   --splash-accent-2: #c4a6fa;
 }
 
-/* Ambient breathing aurora */
+/* Ambient breathing aurora (pure radial gradients — no expensive runtime blur filter) */
 .splash-atmosphere {
   position: absolute;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
+  contain: strict;
 }
 
 .splash-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.28;
-  will-change: transform, opacity;
+  opacity: 0.24;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
 }
 
 html[data-theme='day'] .splash-orb {
-  opacity: 0.18;
+  opacity: 0.16;
 }
 
 .splash-orb-primary {
   top: 50%;
   left: 50%;
-  width: 440px;
-  height: 440px;
-  transform: translate(-60%, -62%);
-  background: radial-gradient(circle, var(--splash-accent), transparent 68%);
+  width: 680px;
+  height: 680px;
+  background: radial-gradient(
+    circle,
+    var(--splash-accent) 0%,
+    color-mix(in srgb, var(--splash-accent) 42%, transparent) 34%,
+    color-mix(in srgb, var(--splash-accent) 12%, transparent) 58%,
+    transparent 74%
+  );
   animation: splash-orb-float 6s ease-in-out infinite alternate;
 }
 
 .splash-orb-secondary {
   top: 50%;
   left: 50%;
-  width: 380px;
-  height: 380px;
-  transform: translate(-36%, -34%);
-  background: radial-gradient(circle, var(--splash-accent-2), transparent 68%);
+  width: 580px;
+  height: 580px;
+  background: radial-gradient(
+    circle,
+    var(--splash-accent-2) 0%,
+    color-mix(in srgb, var(--splash-accent-2) 38%, transparent) 34%,
+    color-mix(in srgb, var(--splash-accent-2) 10%, transparent) 58%,
+    transparent 74%
+  );
   animation: splash-orb-float 7.5s ease-in-out infinite alternate-reverse;
 }
 
 @keyframes splash-orb-float {
-  from { transform: translate(-56%, -58%) scale(0.96); }
-  to { transform: translate(-44%, -44%) scale(1.06); }
+  from { transform: translate3d(-55%, -57%, 0) scale(0.96); }
+  to { transform: translate3d(-45%, -45%, 0) scale(1.05); }
 }
 
 /* Centerpiece stage */
@@ -116,13 +127,14 @@ html[data-theme='day'] .splash-orb {
   border-radius: 34px;
   border: 1px solid var(--splash-ring);
   opacity: 0;
+  will-change: transform, opacity;
   animation: splash-ring-pulse 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @keyframes splash-ring-pulse {
-  0% { transform: scale(0.9); opacity: 0; }
+  0% { transform: translate3d(0, 0, 0) scale(0.9); opacity: 0; }
   35% { opacity: 0.7; }
-  100% { transform: scale(1.22); opacity: 0; }
+  100% { transform: translate3d(0, 0, 0) scale(1.22); opacity: 0; }
 }
 
 .splash-mark {
@@ -159,24 +171,25 @@ html[data-theme='day'] .splash-mark {
     rgba(255, 255, 255, 0.32) 50%,
     transparent 62%
   );
-  transform: translateX(-110%);
+  transform: translate3d(-110%, 0, 0);
+  will-change: transform;
   animation: splash-sheen 2.4s cubic-bezier(0.4, 0, 0.2, 1) 0.4s infinite;
   pointer-events: none;
 }
 
 @keyframes splash-sheen {
-  0% { transform: translateX(-110%); }
-  45%, 100% { transform: translateX(110%); }
+  0% { transform: translate3d(-110%, 0, 0); }
+  45%, 100% { transform: translate3d(110%, 0, 0); }
 }
 
 @keyframes splash-mark-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.86);
+    transform: translate3d(0, 12px, 0) scale(0.86);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -249,18 +262,21 @@ html[data-theme='day'] .splash-mark {
 .splash-progress-fill {
   display: block;
   height: 100%;
-  width: 34%;
+  width: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, var(--splash-accent), var(--splash-accent-2));
-  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: left center;
+  transform: scaleX(0.34);
+  will-change: transform;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #boot-splash[data-stage='library'] .splash-progress-fill {
-  width: 72%;
+  transform: scaleX(0.72);
 }
 
 #boot-splash[data-stage='ready'] .splash-progress-fill {
-  width: 100%;
+  transform: scaleX(1);
 }
 
 .splash-status {
@@ -270,6 +286,29 @@ html[data-theme='day'] .splash-mark {
 }
 
 /* Shared-element handoff layer */
+#boot-splash.is-exiting {
+  will-change: transform, opacity;
+  contain: layout paint style;
+}
+
+#boot-splash.is-exiting .splash-orb,
+#boot-splash.is-exiting .splash-ring,
+#boot-splash.is-exiting .splash-mark-sheen {
+  animation-play-state: paused !important;
+}
+
+#root.app-entering {
+  will-change: clip-path, transform, opacity;
+  contain: layout paint style;
+}
+
+/* 退场转场期间暂停主界面高开销的毛玻璃采样与子元素过渡，确保 60fps 流畅度 */
+#root.app-entering * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: none !important;
+}
+
 .boot-handoff-effects {
   position: fixed;
   inset: 0;
@@ -284,7 +323,7 @@ html[data-theme='day'] .splash-mark {
   border-radius: 24px;
   pointer-events: none;
   transform-origin: center center;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.28);
+  will-change: transform, opacity;
 }
 
 #root.has-boot-logo-flight .brand-mark img {
