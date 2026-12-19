@@ -1234,7 +1234,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     if (current < 0) {
       const firstVisibleIndex = videos.findIndex((video) => !hiddenIds.has(video.id));
       if (firstVisibleIndex >= 0) {
-        if (viewMode === 'list') pendingListFocus.current = videos[firstVisibleIndex].id;
+        pendingListFocus.current = videos[firstVisibleIndex].id;
         focusedVideoIdRef.current = videos[firstVisibleIndex].id;
         focusedIndexRef.current = firstVisibleIndex;
         setFocusedIndex(firstVisibleIndex);
@@ -1245,7 +1245,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
 
     const target = findTarget(getLayoutRects(), current, dir);
     if (target < 0 || target === current) return;
-    if (viewMode === 'list') pendingListFocus.current = videos[target].id;
+    pendingListFocus.current = videos[target].id;
     focusedVideoIdRef.current = videos[target].id;
     focusedIndexRef.current = target;
     setFocusedIndex(target);

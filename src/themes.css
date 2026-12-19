@@ -5621,14 +5621,19 @@ button[aria-busy='true'] {
 /* 5. 网格卡片整体质感升级：发丝边 + 柔和阴影 + 图片悬停微缩放 */
 .video-card,
 .media-card {
-  border: 1px solid color-mix(in srgb, var(--line-default) 52%, transparent) !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.04) !important;
+  border: 1px solid color-mix(in srgb, var(--line-default) 52%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.04);
 }
 
 .video-card:hover,
 .media-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--line-default)) !important;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line-default));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.video-card:not(.video-card-focused):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 .video-card img,
