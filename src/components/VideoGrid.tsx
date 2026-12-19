@@ -1092,21 +1092,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     cardEls.current.get(videoId)?.focus({ preventScroll: true });
   }, [renderedLayouts]);
 
-  // 外部跳转定位（例如从健康中心缩略图失败日志点击路径跳回对应卡片并聚焦）
-  useEffect(() => {
-    if (focusTargetVideoId == null) return;
-    const index = videos.findIndex((video) => video.id === focusTargetVideoId && !hiddenIds.has(video.id));
-    if (index < 0) return;
-    pointerFocusSuppressedUntilRef.current = performance.now() + 600;
-    lastPointerPos.current = null;
-    pendingListFocus.current = focusTargetVideoId;
-    focusedVideoIdRef.current = focusTargetVideoId;
-    focusedIndexRef.current = index;
-    setFocusedIndex(index);
-    scrollIntoView(index, 'smooth');
-    onFocusTargetHandled?.();
-  }, [focusTargetVideoId, videos, hiddenIds, scrollIntoView, onFocusTargetHandled]);
-
   useEffect(() => {
     const current = focusedIndexRef.current;
     const currentLayout = current >= 0 ? layouts[current] : undefined;
@@ -1243,6 +1228,21 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     focusedIndexRef.current = nextIndex;
     setFocusedIndex(nextIndex);
   }, [videos, hiddenIds]);
+
+  // 外部跳转定位（例如从健康中心缩略图失败日志点击路径跳回对应卡片并聚焦）
+  useEffect(() => {
+    if (focusTargetVideoId == null) return;
+    const index = videos.findIndex((video) => video.id === focusTargetVideoId && !hiddenIds.has(video.id));
+    if (index < 0) return;
+    pointerFocusSuppressedUntilRef.current = performance.now() + 600;
+    lastPointerPos.current = null;
+    pendingListFocus.current = focusTargetVideoId;
+    focusedVideoIdRef.current = focusTargetVideoId;
+    focusedIndexRef.current = index;
+    setFocusedIndex(index);
+    scrollIntoView(index, 'smooth');
+    onFocusTargetHandled?.();
+  }, [focusTargetVideoId, videos, hiddenIds, scrollIntoView, onFocusTargetHandled]);
 
   const move = useCallback((behavior: MoveBehavior = 'smooth') => {
     const dir = keysToDir(pressedKeys.current);
