@@ -1150,8 +1150,9 @@ function App() {
     try {
       const result = await api.clearPlaybackHistory();
       if (!result.success) throw new Error(result.error ?? '未知错误');
+      // 作废清除前启动的概览请求，避免旧结果重新显示播放记录。
+      overviewRequestId.current += 1;
       setOverviewRecentPlayback([]);
-      await loadOverview();
       notify(`已清除 ${result.deletedCount ?? 0} 条播放记录。`, 'success');
     } catch (error) { notify(`清除播放记录失败：${error instanceof Error ? error.message : String(error)}`, 'danger'); }
   };

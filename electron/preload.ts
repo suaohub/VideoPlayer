@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readTextFile: (filePath: string) => ipcRenderer.invoke('read-text-file', filePath),
   listComicPages: (comicDir: string) => ipcRenderer.invoke('list-comic-pages', comicDir),
   getComicBook: (directory: string) => ipcRenderer.invoke('get-comic-book', directory),
+  getComicReadingCache: (imageUrl: string) => ipcRenderer.invoke('get-comic-reading-cache', imageUrl),
   getMusicArtwork: (filePath: string) => ipcRenderer.invoke('get-music-artwork', filePath),
   getAudioCaptions: (filePath: string) => ipcRenderer.invoke('get-audio-captions', filePath),
   saveAudioCaption: (filePath: string, format: AudioCaptionFormat, content: string, model?: AudioTranscriptionModel | null) => ipcRenderer.invoke('save-audio-caption', filePath, format, content, model),

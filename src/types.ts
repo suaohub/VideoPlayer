@@ -254,6 +254,7 @@ export interface ElectronAPI {
   readTextFile: (filePath: string) => Promise<{ success: boolean; content?: string; encoding?: string; error?: string }>;
   listComicPages: (comicDir: string) => Promise<{ success: boolean; pages: string[]; error?: string }>;
   getComicBook: (directory: string) => Promise<ComicBookResult>;
+  getComicReadingCache: (imageUrl: string) => Promise<string | null>;
   getMusicArtwork: (filePath: string) => Promise<string | null>;
   getAudioCaptions: (filePath: string) => Promise<AudioCaptionData>;
   saveAudioCaption: (filePath: string, format: AudioCaptionFormat, content: string, model?: AudioTranscriptionModel | null) => Promise<{ success: boolean; location?: 'sidecar' | 'appdata'; warning?: string; error?: string }>;

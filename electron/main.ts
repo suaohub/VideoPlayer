@@ -10,6 +10,7 @@ import {
 } from './mpv';
 import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, migrateComicLibrary, refreshImportedFolders, refreshImportedSubfolders } from './scanner';
 import { comicWorkPath, listComicBook } from './comics';
+import { getComicReadingCache } from './comicReadingCache';
 import { getMusicArtwork } from './musicArtwork';
 import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, saveAudioCaption } from './audioTranscription';
 import type { AudioTranscriptionModel } from '../src/types';
@@ -527,6 +528,17 @@ ipcMain.handle('get-comic-book', async (_event, directory: string) => {
     return book.chapters.length ? { success: true, book } : { success: false, error: '作品文件夹中没有可阅读的图片' };
   } catch (error) {
     return { success: false, error: `无法读取作品目录，${String(error)}` };
+  }
+});
+
+ipcMain.handle('get-comic-reading-cache', async (_event, imageUrl: string) => {
+  const sourcePath = comicFilePathFromUrl(imageUrl);
+  if (!sourcePath) return null;
+  try {
+    return await getComicReadingCache(sourcePath);
+  } catch (error) {
+    console.warn('[comic] could not prepare a reading image:', sourcePath, error);
+    return null;
   }
 });
 

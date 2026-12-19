@@ -16,6 +16,7 @@
     "build": "npm run typecheck && npm run build:vite && npm run build:electron",
     "test:thumbnails": "node scripts/test-thumbnail-lifecycle.mjs && node scripts/test-playback-io.mjs",
     "test:list": "node scripts/test-video-list.mjs",
+    "test:comic-cache": "node scripts/test-comic-reading-cache.mjs",
     "test:mpv-input": "node scripts/test-mpv-input.mjs",
     "test:shortcuts": "node scripts/test-shortcuts.mjs",
     "start": "electron .",

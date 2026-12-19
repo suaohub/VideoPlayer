@@ -32,6 +32,13 @@ app.whenReady().then(async () => {
       app.exit(0);
       return;
     }
+    if (process.env.MEDIANEST_TEST_COMIC_UI === '1') {
+      await run('window.appLayoutCheck.comicReader()');
+      await run('window.appLayoutCheck.closeComicReader()');
+      fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: true, results: ['Comic chapter navigation, single/double/scroll modes and reading position'] }));
+      app.exit(0);
+      return;
+    }
     if (process.env.MEDIANEST_TEST_MEDIA_UI === '1') {
       for (const width of [1280, 960]) {
         win.setSize(width, 800);

@@ -389,6 +389,10 @@ export const api = {
     }
     return window.electronAPI.getComicBook(directory);
   },
+  async getComicReadingCache(imageUrl: string): Promise<string | null> {
+    if (USE_MOCK) return null;
+    return window.electronAPI.getComicReadingCache(imageUrl);
+  },
   async getMusicArtwork(filePath: string): Promise<string | null> {
     if (USE_MOCK) return null;
     return window.electronAPI.getMusicArtwork(filePath);

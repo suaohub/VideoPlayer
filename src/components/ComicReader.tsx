@@ -8,6 +8,73 @@ import './ComicReader.css';
 interface ComicReaderProps { video: Video; onClose: () => void }
 type ReadingMode = 'scroll' | 'single' | 'double';
 
+function ComicPageImage({ url, alt, root, zoom, loading, fetchPriority, onError }: {
+  url: string;
+  alt: string;
+  root: Element | null;
+  zoom: number;
+  loading: 'lazy' | 'eager';
+  fetchPriority: 'auto' | 'high';
+  onError: () => void;
+}) {
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [cachedUrl, setCachedUrl] = useState<string | null>(null);
+  const [failedCachedUrl, setFailedCachedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (zoom > 1) return;
+    let active = true;
+    let requested = false;
+    let observer: IntersectionObserver | null = null;
+    const prepareCache = () => {
+      if (requested) return;
+      requested = true;
+      void api.getComicReadingCache(url).then(result => {
+        if (active && result) setCachedUrl(result);
+      }).catch(() => {});
+    };
+
+    if (typeof IntersectionObserver === 'undefined') {
+      prepareCache();
+    } else {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer?.disconnect();
+          prepareCache();
+        }
+      }, { root, rootMargin: '140% 0px' });
+      const target = imageRef.current?.closest('.comic-page-frame') ?? imageRef.current;
+      if (target) observer.observe(target);
+      else prepareCache();
+    }
+
+    return () => {
+      active = false;
+      observer?.disconnect();
+    };
+  }, [root, url, zoom]);
+
+  const displayCached = zoom <= 1 && cachedUrl !== null && cachedUrl !== failedCachedUrl;
+  return <img
+    ref={imageRef}
+    className="comic-page"
+    src={displayCached ? cachedUrl : url}
+    alt={alt}
+    loading={loading}
+    decoding="async"
+    fetchPriority={fetchPriority}
+    draggable={false}
+    data-reading-cache={displayCached ? 'true' : undefined}
+    onError={() => {
+      if (displayCached && cachedUrl) {
+        setFailedCachedUrl(cachedUrl);
+        return;
+      }
+      onError();
+    }}
+  />;
+}
+
 export function ComicReader({ video, onClose }: ComicReaderProps) {
   const [book, setBook] = useState<ComicBook | null>(null);
   const [loading, setLoading] = useState(true);
@@ -228,7 +295,11 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
           {error && <div className="comic-status comic-error">{error}</div>}
           {!loading && !error && <div className="comic-pages" ref={pagesRef} key={`${chapterIndex}-${mode}`}>
             {(mode === 'scroll' ? pages : pages.slice(page, page + spread)).map((url, index) => <figure className="comic-page-frame" data-page={mode === 'scroll' ? index : page + index} key={url}>
-              <img className="comic-page" src={url} alt={`${chapter?.name} · 第 ${(mode === 'scroll' ? index : page + index) + 1} 张`} loading={mode === 'scroll' && Math.abs(index - page) > 3 ? 'lazy' : 'eager'} decoding="async" fetchPriority={mode === 'scroll' ? 'auto' : 'high'} draggable={false} onError={() => setImageError('部分图片读取失败，请检查磁盘文件')} />
+              <ComicPageImage url={url} alt={`${chapter?.name} · 第 ${(mode === 'scroll' ? index : page + index) + 1} 张`}
+                root={viewportRef.current} zoom={zoom}
+                loading={mode === 'scroll' && Math.abs(index - page) > 3 ? 'lazy' : 'eager'}
+                fetchPriority={mode === 'scroll' ? 'auto' : 'high'}
+                onError={() => setImageError('部分图片读取失败，请检查磁盘文件')} />
             </figure>)}
             {mode === 'scroll' && <div className="comic-chapter-end"><span>本章已读完</span><button onClick={() => goChapter(chapterIndex + 1)} disabled={chapterIndex >= (book?.chapters.length ?? 1) - 1}>{chapterIndex >= (book?.chapters.length ?? 1) - 1 ? '已到作品末尾' : '继续下一章'}<ChevronRight size={16} /></button></div>}
           </div>}
