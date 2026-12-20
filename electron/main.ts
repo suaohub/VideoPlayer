@@ -691,13 +691,16 @@ ipcMain.handle('merge-videos', async ({ sender }, videoPaths: string[], _totalDu
       defaultUserData,
       appDataUserData,
     ];
+    const systemFfmpeg = resolveBinary('ffmpeg');
     const hevcFfmpegCandidates = process.platform === 'win32' ? [...new Set(toolRoots)]
       .map(directory => join(directory, 'media-tools', 'hevc', 'ffmpeg.exe')).filter(path => existsSync(path)) : [];
-    const mergeFfmpeg = hevcFfmpegCandidates[0] ?? resolveBinary('ffmpeg');
-    console.info('[merge] FFmpeg candidates:', [mergeFfmpeg, ...hevcFfmpegCandidates.slice(1), resolveBinary('ffmpeg')]);
+    if (systemFfmpeg && existsSync(systemFfmpeg)) hevcFfmpegCandidates.push(systemFfmpeg);
+    const uniqueFfmpegCandidates = [...new Set(hevcFfmpegCandidates)];
+    const mergeFfmpeg = uniqueFfmpegCandidates[0] ?? systemFfmpeg;
+    console.info('[merge] FFmpeg candidates:', uniqueFfmpegCandidates);
     const output = await mergeVideoFiles(paths, await nextOutput(), {
       ffmpeg: mergeFfmpeg, ffprobe: resolveBinary('ffprobe'),
-      hevcFfmpegCandidates,
+      hevcFfmpegCandidates: uniqueFfmpegCandidates,
       protectedPaths: protectedPaths ?? paths,
       noOverwrite: true,
       signal: controller.signal, nextOutput,

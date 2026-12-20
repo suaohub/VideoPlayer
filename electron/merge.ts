@@ -166,6 +166,7 @@ interface MergeEncoder { name: string; label: string; args: string[] }
 type HevcHardwareProbe = { encoder: MergeEncoder } | { failure: string };
 const softwareEncoder: MergeEncoder = { name: 'libx264', label: 'CPU 快速编码', args: ['-c:v', 'libx264', '-preset', 'fast', '-crf', '20'] };
 const encoderCache = new Map<string, MergeEncoder>();
+const encoderProbeFailures = new Map<string, string>();
 const hevcEncoderCache = new Map<string, MergeEncoder>();
 const decoderCache = new Set<string>();
 
@@ -215,18 +216,25 @@ export async function selectMergeEncoder(binary: string, tenBit: boolean, signal
   const cached = encoderCache.get(binary);
   if (cached) return cached;
   const candidates: MergeEncoder[] = [
-    { name: 'h264_nvenc', label: 'NVIDIA 显卡编码', args: ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', '19', '-b:v', '0'] },
-    { name: 'h264_qsv', label: 'Intel 显卡编码', args: ['-c:v', 'h264_qsv', '-preset', 'fast', '-global_quality', '19'] },
-    { name: 'h264_amf', label: 'AMD 显卡编码', args: ['-c:v', 'h264_amf', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', '19', '-qp_p', '20'] },
+    { name: 'h264_nvenc', label: 'NVIDIA 显卡编码', args: ['-c:v', 'h264_nvenc', '-pix_fmt', 'nv12', '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', '19', '-b:v', '0'] },
+    { name: 'h264_qsv', label: 'Intel 显卡编码', args: ['-c:v', 'h264_qsv', '-pix_fmt', 'nv12', '-preset', 'fast', '-global_quality', '19'] },
+    { name: 'h264_amf', label: 'AMD 显卡编码', args: ['-c:v', 'h264_amf', '-pix_fmt', 'nv12', '-quality', 'balanced', '-rc', 'cqp', '-qp_i', '19', '-qp_p', '20'] },
   ];
+  const failures: string[] = [];
   for (const encoder of candidates) {
     try {
       await testHardwareEncoder(binary, encoder, signal);
       encoderCache.set(binary, encoder);
+      encoderProbeFailures.delete(binary);
       return encoder;
-    } catch { checkCancellation(signal); }
+    } catch (error) {
+      checkCancellation(signal);
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
   }
-  encoderCache.set(binary, softwareEncoder);
+  // Do not cache a software fallback. A transient driver/device failure must
+  // be probed again for the next merge task.
+  encoderProbeFailures.set(binary, failures[failures.length - 1] || '没有可用的 H.264 显卡编码器');
   return softwareEncoder;
 }
 
@@ -545,7 +553,7 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
           let hardware: HevcHardwareProbe;
           if (quality === undefined) {
             const candidate = await selectMergeEncoder(binary, preserveHighBitDepth, signal);
-            hardware = candidate === softwareEncoder ? { failure: '没有可用的 H.264 显卡编码器' } : { encoder: candidate };
+            hardware = candidate === softwareEncoder ? { failure: encoderProbeFailures.get(binary) || '没有可用的 H.264 显卡编码器' } : { encoder: candidate };
           } else {
             hardware = await selectHevcHardwareEncoder(binary, preserveHighBitDepth, quality, signal);
           }
@@ -588,8 +596,16 @@ export async function mergeVideoFiles(videoPaths: string[], outputPath: string, 
       let decoders: Array<string | null> = [];
       const encode = async (binary: string, selected: MergeEncoder) => {
         decoders = [];
+        let hardwareDecoderCount = 0;
+        const maxHardwareDecoders = 4;
         for (const clip of clips) {
-          decoders.push(hardwareDecodingDisabled ? null : await selectMergeDecoder(binary, clip, selected, signal));
+          if (hardwareDecodingDisabled || hardwareDecoderCount >= maxHardwareDecoders) {
+            decoders.push(null);
+            continue;
+          }
+          const decoder = await selectMergeDecoder(binary, clip, selected, signal);
+          decoders.push(decoder);
+          if (decoder) hardwareDecoderCount++;
         }
         const acceleratedClips = decoders.filter(Boolean).length;
         decoderLabel = acceleratedClips ? `GPU 解码 ${acceleratedClips}/${clips.length} 段` : 'CPU 解码';

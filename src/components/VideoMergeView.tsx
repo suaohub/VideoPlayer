@@ -128,7 +128,14 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
   hidden?: boolean;
 }) {
   // A finished export refreshes the library. Keep the current draft's material set stable.
-  const [materialIds] = useState(() => new Set(videos.map(video => video.id)));
+  // If the view mounts while the folder query is still pending, adopt the first
+  // non-empty result so the workbench does not stay permanently empty until a
+  // folder switch remounts it.
+  const [materialIds, setMaterialIds] = useState(() => new Set(videos.map(video => video.id)));
+  useEffect(() => {
+    if (videos.length === 0) return;
+    setMaterialIds(previous => previous.size === 0 ? new Set(videos.map(video => video.id)) : previous);
+  }, [videos]);
   const library = useMemo(() => uniqueMergeVideos(videos).filter(video => materialIds.has(video.id)), [materialIds, videos]);
   const [draft, setDraft] = useState(newDraft);
   const [excludeLong, setExcludeLong] = useState(true);

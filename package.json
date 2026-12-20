@@ -40,6 +40,10 @@
     ],
     "extraResources": [
       {
+        "from": "media-tools",
+        "to": "media-tools"
+      },
+      {
         "from": "electron/osc.lua",
         "to": "osc.lua"
       },
