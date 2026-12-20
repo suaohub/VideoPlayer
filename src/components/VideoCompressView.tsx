@@ -32,6 +32,7 @@ interface QueueItemState {
   phase?: CompressProgressInfo['phase'];
   encoder?: string;
   decoder?: string;
+  speed?: string;
   originalSize?: number;
   outputSize?: number;
   outputPath?: string;
@@ -117,6 +118,7 @@ export function VideoCompressView({
             phase: info?.phase ?? current.phase,
             encoder: info?.encoder ?? current.encoder,
             decoder: info?.decoder ?? current.decoder,
+            speed: info?.speed ?? current.speed,
             originalSize: info?.originalSize ?? current.originalSize,
             outputSize: info?.outputSize ?? current.outputSize,
             outputPath: info?.outputPath ?? current.outputPath,
@@ -615,7 +617,7 @@ export function VideoCompressView({
                           <span className="compress-status-badge is-running">
                             <Loader2 size={12} className="spin" />
                             {state.phase === 'encoding'
-                              ? `${Math.round(state.progress * 100)}%`
+                              ? `${Math.round(state.progress * 100)}%${state.speed ? ` · ${state.speed}` : ''}`
                               : phaseText(state.phase)}
                           </span>
                         )}
@@ -661,9 +663,9 @@ export function VideoCompressView({
                       </div>
                     )}
 
-                    {(state?.error || state?.note) && (
+                    {(state?.error || state?.note || (status === 'running' && state?.decoder)) && (
                       <div className={`compress-item-note${state.error ? ' is-error' : ''}`}>
-                        <span>{state.error ?? state.note}</span>
+                        <span>{state.error ?? state.note ?? ''}</span>
                         {state.decoder && status === 'running' && <span>{state.decoder}</span>}
                       </div>
                     )}

@@ -43,6 +43,7 @@ export interface CompressProgressInfo {
   phase: 'checking' | 'encoding' | 'verifying' | 'publishing' | 'complete' | 'skipped';
   encoder?: string;
   decoder?: string;
+  speed?: string;
   originalSize?: number;
   outputSize?: number;
   outputPath?: string;

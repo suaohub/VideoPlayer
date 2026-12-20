@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { access, copyFile, link, lstat, rename, stat, unlink } from 'fs/promises';
 import { constants } from 'fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'path';
-import type { CompressProgressInfo, CompressResult, CompressSettings } from '../src/types';
+import type { CompressPreset, CompressProgressInfo, CompressResult, CompressSettings } from '../src/types';
 
 export const COMPRESS_PRESET_QUALITY = {
   quality: 20,
@@ -58,16 +58,22 @@ function checkCanceled(signal?: AbortSignal) {
   if (signal?.aborted) throw canceledError();
 }
 
-function createProgressParser(duration: number, onProgress: (ratio: number) => void) {
+function createProgressParser(duration: number, onProgress: (ratio: number, speed?: string) => void) {
   let pending = '';
   let last = 0;
   let lastTime = -1;
+  let lastSpeed: string | undefined;
   return (chunk: string) => {
     pending += chunk;
     const lines = pending.split(/\r?\n/);
     pending = lines.pop() ?? '';
     let advanced = false;
     for (const line of lines) {
+      const speedMatch = /^speed=\s*([\d.]+x)$/i.exec(line.trim());
+      if (speedMatch) {
+        lastSpeed = speedMatch[1];
+        continue;
+      }
       const match = /^out_time_(?:us|ms)=(\d+)$/.exec(line);
       if (!match || duration <= 0) continue;
       const timestamp = Number(match[1]);
@@ -77,7 +83,7 @@ function createProgressParser(duration: number, onProgress: (ratio: number) => v
       const value = Math.min(0.98, timestamp / 1_000_000 / duration);
       if (Number.isFinite(value) && value > last) {
         last = value;
-        onProgress(value);
+        onProgress(value, lastSpeed);
       }
     }
     return advanced;
@@ -176,19 +182,37 @@ function testHardwareEncoder(binary: string, encoder: EncoderCandidate, signal?:
   );
 }
 
+function buildCpuEncoder(tenBit: boolean, quality: number, preset: CompressPreset): EncoderCandidate {
+  const x265Preset = preset === 'smaller' ? 'faster' : 'fast';
+  return {
+    name: 'libx265',
+    label: 'CPU HEVC 编码',
+    args: ['-c:v', 'libx265', '-pix_fmt', tenBit ? 'yuv420p10le' : 'yuv420p', '-preset', x265Preset, '-crf', String(quality)],
+    isHardware: false,
+  };
+}
+
+function stripPixFmtArgs(args: string[]): string[] {
+  const result: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-pix_fmt') {
+      i++;
+      continue;
+    }
+    result.push(args[i]);
+  }
+  return result;
+}
+
 async function selectHevcEncoder(
   binaries: string[],
   tenBit: boolean,
   quality: number,
+  preset: CompressPreset,
   preferCpu: boolean,
   signal?: AbortSignal,
 ): Promise<{ binary: string; encoder: EncoderCandidate; failures: string[] }> {
-  const cpuFallback: EncoderCandidate = {
-    name: 'libx265',
-    label: 'CPU HEVC 编码',
-    args: ['-c:v', 'libx265', '-pix_fmt', tenBit ? 'yuv420p10le' : 'yuv420p', '-preset', 'medium', '-crf', String(quality)],
-    isHardware: false,
-  };
+  const cpuFallback = buildCpuEncoder(tenBit, quality, preset);
   if (preferCpu) {
     return { binary: binaries[0], encoder: cpuFallback, failures: [] };
   }
@@ -196,37 +220,59 @@ async function selectHevcEncoder(
   const level = String(quality);
   const pixelFormats = tenBit ? ['p010le', 'nv12'] : ['nv12'];
   const failures: string[] = [];
+  const qsvPreset = preset === 'quality' ? 'medium' : preset === 'smaller' ? 'veryfast' : 'fast';
+  const amfQuality = preset === 'quality' ? 'quality' : preset === 'smaller' ? 'speed' : 'balanced';
 
   for (const binary of binaries) {
     for (const pixelFormat of pixelFormats) {
-      const cacheKey = `${binary}::${pixelFormat}::${level}`;
+      const cacheKey = `${binary}::${pixelFormat}::${level}::${preset}`;
       const cached = encoderProbeCache.get(cacheKey);
       if (cached) {
         return { binary, encoder: cached, failures };
       }
+
+      const nvencCandidates: EncoderCandidate[] = preset === 'quality'
+        ? [
+            {
+              name: 'hevc_nvenc',
+              label: 'NVIDIA NVENC · HEVC',
+              args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', level, '-b:v', '0', '-spatial-aq', '1'],
+              isHardware: true,
+            },
+            {
+              name: 'hevc_nvenc',
+              label: 'NVIDIA NVENC · HEVC',
+              args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p4', '-rc', 'vbr', '-cq', level, '-b:v', '0'],
+              isHardware: true,
+            },
+          ]
+        : [
+            {
+              name: 'hevc_nvenc',
+              label: 'NVIDIA NVENC · HEVC',
+              args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p4', '-rc', 'vbr', '-cq', level, '-b:v', '0'],
+              isHardware: true,
+            },
+            {
+              name: 'hevc_nvenc',
+              label: 'NVIDIA NVENC · HEVC',
+              args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'fast', '-rc', 'vbr', '-cq', level, '-b:v', '0'],
+              isHardware: true,
+            },
+          ];
+
       const candidates: EncoderCandidate[] = [
-        {
-          name: 'hevc_nvenc',
-          label: 'NVIDIA NVENC · HEVC',
-          args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', level, '-b:v', '0', '-spatial-aq', '1'],
-          isHardware: true,
-        },
-        {
-          name: 'hevc_nvenc',
-          label: 'NVIDIA NVENC · HEVC',
-          args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p4', '-rc', 'vbr', '-cq', level, '-b:v', '0'],
-          isHardware: true,
-        },
+        ...nvencCandidates,
         {
           name: 'hevc_qsv',
           label: 'Intel Quick Sync · HEVC',
-          args: ['-c:v', 'hevc_qsv', '-pix_fmt', pixelFormat, '-preset', 'medium', '-global_quality', level],
+          args: ['-c:v', 'hevc_qsv', '-pix_fmt', pixelFormat, '-preset', qsvPreset, '-global_quality', level],
           isHardware: true,
         },
         {
           name: 'hevc_amf',
           label: 'AMD AMF · HEVC',
-          args: ['-c:v', 'hevc_amf', '-pix_fmt', pixelFormat, '-quality', 'quality', '-rc', 'cqp', '-qp_i', level, '-qp_p', level],
+          args: ['-c:v', 'hevc_amf', '-pix_fmt', pixelFormat, '-quality', amfQuality, '-rc', 'cqp', '-qp_i', level, '-qp_p', level],
           isHardware: true,
         },
       ];
@@ -279,18 +325,24 @@ async function publishOutput(temporary: string, output: string): Promise<void> {
   }
 }
 
-function buildScaleFilter(width: number, height: number, maxResolution: CompressSettings['maxResolution']): string | null {
+function computeTargetDimensions(
+  width: number,
+  height: number,
+  maxResolution: CompressSettings['maxResolution'],
+): { width: number; height: number } | null {
   if (maxResolution === 'original') return null;
   const maxLongEdge = maxResolution === '1080p' ? 1920 : 1280;
   const maxShortEdge = maxResolution === '1080p' ? 1080 : 720;
   const longEdge = Math.max(width, height);
   const shortEdge = Math.min(width, height);
   if (longEdge <= maxLongEdge && shortEdge <= maxShortEdge) return null;
-  if (width >= height) {
-    return `scale=w='min(iw,${maxLongEdge})':h='min(ih,${maxShortEdge})':force_original_aspect_ratio=decrease:force_divisible_by=2`;
-  }
-  return `scale=w='min(iw,${maxShortEdge})':h='min(ih,${maxLongEdge})':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+  const scale = Math.min(maxLongEdge / longEdge, maxShortEdge / shortEdge);
+  const targetW = Math.max(2, Math.floor((width * scale) / 2) * 2);
+  const targetH = Math.max(2, Math.floor((height * scale) / 2) * 2);
+  return { width: targetW, height: targetH };
 }
+
+type DecodeMode = 'cuda-full' | 'cuda-download' | 'd3d11va' | 'cpu';
 
 export async function compressVideoFile(sourcePath: string, options: CompressOptions): Promise<CompressResult> {
   const { signal, settings } = options;
@@ -316,10 +368,10 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
   report(0, { phase: 'checking' });
   const probed = await probeVideo(inputPath, options.ffprobe, signal);
   const codecName = (probed.video.codec_name ?? '').toLowerCase();
-  const scaleFilter = buildScaleFilter(probed.video.width!, probed.video.height!, settings.maxResolution);
+  const targetDims = computeTargetDimensions(probed.video.width!, probed.video.height!, settings.maxResolution);
 
   // 若开启“跳过已压缩编码”且无需降分辨率，则直接跳过已是 HEVC/AV1 的视频
-  if (settings.skipAlreadyCompressed && !scaleFilter && (codecName === 'hevc' || codecName === 'h265' || codecName === 'av1')) {
+  if (settings.skipAlreadyCompressed && !targetDims && (codecName === 'hevc' || codecName === 'h265' || codecName === 'av1')) {
     report(1, { phase: 'skipped', note: `原片已是 ${codecName.toUpperCase()} 编码，已自动跳过` });
     return {
       success: true,
@@ -345,6 +397,7 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
     candidateBinaries,
     tenBit,
     quality,
+    settings.preset,
     settings.encoder === 'cpu',
     signal,
   );
@@ -354,7 +407,9 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
   const failures = [...selected.failures];
   let note: string | undefined;
   if (settings.encoder === 'auto' && !activeEncoder.isHardware) {
-    note = '未检测到可用 HEVC 显卡编码器，已自动使用 CPU 编码。';
+    note = failures.length
+      ? `未命中 HEVC 显卡编码器，已改用 CPU（${failures[0]}）`
+      : '未检测到可用 HEVC 显卡编码器，已自动使用 CPU 编码。';
   }
 
   const audioCodec = (probed.audio?.codec_name ?? '').toLowerCase();
@@ -365,16 +420,23 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       ? ['-c:a', 'copy']
       : ['-c:a', 'aac', '-b:a', '192k'];
 
-  const hwDecodeMethod = activeEncoder.name.endsWith('_nvenc')
-    ? 'cuda'
+  // NVENC 优先走全链路显存零拷贝（cuda decode -> scale_cuda -> hevc_nvenc），避免 PCIe 往返拖慢速度
+  let decodeMode: DecodeMode = activeEncoder.name.endsWith('_nvenc')
+    ? 'cuda-full'
     : process.platform === 'win32' && /_(qsv|amf)$/.test(activeEncoder.name)
       ? 'd3d11va'
-      : null;
-
-  let allowHwDecode = Boolean(hwDecodeMethod);
+      : 'cpu';
 
   const runEncodeAttempt = async () => {
-    const decoderLabel = allowHwDecode && hwDecodeMethod ? `GPU 解码 (${hwDecodeMethod})` : 'CPU 解码';
+    const isFullCuda = decodeMode === 'cuda-full' && activeEncoder.name.endsWith('_nvenc');
+    const decoderLabel = isFullCuda
+      ? 'GPU 显存直通 (CUDA)'
+      : decodeMode === 'cuda-download'
+        ? 'GPU 解码 (CUDA)'
+        : decodeMode === 'd3d11va'
+          ? 'GPU 解码 (D3D11VA)'
+          : 'CPU 解码';
+
     report(0.01, {
       phase: 'encoding',
       encoder: activeEncoder.label,
@@ -384,10 +446,27 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       encoderDetails: [...failures, `${activeBinary}：${activeEncoder.name}`],
     });
 
+    const hwInputArgs = isFullCuda
+      ? ['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda']
+      : decodeMode === 'cuda-download'
+        ? ['-hwaccel', 'cuda']
+        : decodeMode === 'd3d11va'
+          ? ['-hwaccel', 'd3d11va']
+          : [];
+
+    const vfArg = targetDims
+      ? ['-vf', isFullCuda
+          ? `scale_cuda=${targetDims.width}:${targetDims.height}`
+          : `scale=${targetDims.width}:${targetDims.height}`]
+      : [];
+
+    // 全链路 CUDA 模式下帧已经在显存表面中，无需强制 -pix_fmt 触发软件转换
+    const encoderArgs = isFullCuda ? stripPixFmtArgs(activeEncoder.args) : activeEncoder.args;
+
     const args = [
       '-hide_banner', '-nostdin', '-y', '-v', 'warning',
       '-progress', 'pipe:1', '-nostats',
-      ...(allowHwDecode && hwDecodeMethod ? ['-hwaccel', hwDecodeMethod] : []),
+      ...hwInputArgs,
       '-fflags', '+discardcorrupt', '-err_detect', 'ignore_err',
       '-protocol_whitelist', 'file',
       '-i', inputPath,
@@ -395,8 +474,8 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       ...(probed.audio ? ['-map', '0:a:0'] : []),
       '-map_metadata', '0',
       '-map_chapters', '0',
-      ...(scaleFilter ? ['-vf', scaleFilter] : []),
-      ...activeEncoder.args,
+      ...vfArg,
+      ...encoderArgs,
       '-tag:v', 'hvc1',
       ...audioArgs,
       '-movflags', '+faststart',
@@ -407,11 +486,12 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       signal,
       timeoutMs: options.idleTimeoutMs ?? 180_000,
       stage: '视频压缩',
-      onProgressData: createProgressParser(probed.duration, (ratio) => {
+      onProgressData: createProgressParser(probed.duration, (ratio, speed) => {
         report(ratio * 0.95, {
           phase: 'encoding',
           encoder: activeEncoder.label,
           decoder: decoderLabel,
+          speed,
           outputPath,
           note,
         });
@@ -431,21 +511,21 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
         }
         await cleanupTemp();
         const detail = error instanceof Error ? error.message : String(error);
-        if (allowHwDecode) {
-          allowHwDecode = false;
+        if (decodeMode === 'cuda-full') {
+          decodeMode = 'cuda-download';
+          failures.push(`CUDA 显存直通未通过，回退常规 GPU 解码：${detail.slice(0, 160)}`);
+          continue;
+        }
+        if (decodeMode !== 'cpu') {
+          decodeMode = 'cpu';
           failures.push(`GPU 解码失败，已切回 CPU 解码：${detail.slice(0, 160)}`);
           continue;
         }
         if (activeEncoder.isHardware) {
           failures.push(`${activeEncoder.name} 编码失败，已回退 CPU：${detail.slice(0, 160)}`);
           activeBinary = options.ffmpeg;
-          activeEncoder = {
-            name: 'libx265',
-            label: 'CPU HEVC 编码',
-            args: ['-c:v', 'libx265', '-pix_fmt', tenBit ? 'yuv420p10le' : 'yuv420p', '-preset', 'medium', '-crf', String(quality)],
-            isHardware: false,
-          };
-          note = '显卡编码未通过，已自动回退 CPU 编码。';
+          activeEncoder = buildCpuEncoder(tenBit, quality, settings.preset);
+          note = `显卡编码未通过，已回退 CPU（${detail.slice(0, 120)}）`;
           continue;
         }
         throw error;
@@ -464,7 +544,7 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
     }
 
     // 防越压越大保护：未明显节省空间（节省不足 5%）则舍弃临时成品
-    if (settings.discardIfLarger && !scaleFilter && resultInfo.size >= originalSize * 0.95) {
+    if (settings.discardIfLarger && !targetDims && resultInfo.size >= originalSize * 0.95) {
       await cleanupTemp();
       const reason = resultInfo.size >= originalSize
         ? '压缩后体积未减小，已自动保留原片'
