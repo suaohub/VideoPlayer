@@ -770,7 +770,7 @@ ipcMain.handle('compress-video', async (event, videoId: number, videoPath: strin
       }
       if (settings.originalAction === 'mark_delete' && Number.isFinite(videoId)) {
         try {
-          markMergedSourcesForDeletion([{ id: videoId, path: videoPath }], result.path);
+          markMergedSourcesForDeletion([{ id: videoId, path: videoPath }]);
         } catch (error) {
           warning = [warning, '原视频移入回收站失败：' + String(error)].filter(Boolean).join('；');
         }
