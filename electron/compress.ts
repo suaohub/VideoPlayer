@@ -4,6 +4,7 @@ import { access, copyFile, link, lstat, rename, stat, unlink } from 'fs/promises
 import { constants } from 'fs';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'path';
 import type { CompressPreset, CompressProgressInfo, CompressResult, CompressSettings } from '../src/types';
+import { estimateBitrateMbps, evaluateCompressibility, formatCodecDisplay } from '../src/compressAdvice';
 
 export const COMPRESS_PRESET_QUALITY = {
   quality: 20,
@@ -17,13 +18,14 @@ interface ProbeStream {
   width?: number;
   height?: number;
   duration?: string;
+  bit_rate?: string;
   pix_fmt?: string;
   disposition?: { attached_pic?: number };
 }
 
 interface ProbePayload {
   streams?: ProbeStream[];
-  format?: { duration?: string };
+  format?: { duration?: string; bit_rate?: string };
 }
 
 interface EncoderCandidate {
@@ -165,7 +167,14 @@ async function probeVideo(filePath: string, ffprobe: string, signal?: AbortSigna
   const duration = durations.length ? Math.max(...durations) : 0;
   if (!duration) throw new Error('无法确定视频时长');
   const audio = info.streams?.find((stream) => stream.codec_type === 'audio');
-  return { video, audio, duration };
+  const streamBitrate = Number(video.bit_rate);
+  const formatBitrate = Number(info.format?.bit_rate);
+  const bitrateBps = Number.isFinite(streamBitrate) && streamBitrate > 0
+    ? streamBitrate
+    : Number.isFinite(formatBitrate) && formatBitrate > 0
+      ? formatBitrate
+      : null;
+  return { video, audio, duration, bitrateBps };
 }
 
 function testHardwareEncoder(binary: string, encoder: EncoderCandidate, signal?: AbortSignal) {
@@ -368,17 +377,38 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
   report(0, { phase: 'checking' });
   const probed = await probeVideo(inputPath, options.ffprobe, signal);
   const codecName = (probed.video.codec_name ?? '').toLowerCase();
-  const targetDims = computeTargetDimensions(probed.video.width!, probed.video.height!, settings.maxResolution);
+  const originalCodec = formatCodecDisplay(codecName);
+  const originalWidth = probed.video.width!;
+  const originalHeight = probed.video.height!;
+  const targetDims = computeTargetDimensions(originalWidth, originalHeight, settings.maxResolution);
 
-  // 若开启“跳过已压缩编码”且无需降分辨率，则直接跳过已是 HEVC/AV1 的视频
-  if (settings.skipAlreadyCompressed && !targetDims && (codecName === 'hevc' || codecName === 'h265' || codecName === 'av1')) {
-    report(1, { phase: 'skipped', note: `原片已是 ${codecName.toUpperCase()} 编码，已自动跳过` });
+  // 智能判断是否值得压缩（结合编码、分辨率、实测码率与当前压缩档位），能压/不能压均给出明确提示
+  const assessment = evaluateCompressibility(
+    {
+      codec: codecName,
+      width: originalWidth,
+      height: originalHeight,
+      sizeBytes: originalSize,
+      durationSec: probed.duration,
+      bitrateBps: probed.bitrateBps,
+    },
+    settings,
+  );
+  const originalBitrateMbps = assessment.bitrateMbps ?? undefined;
+
+  if (!assessment.shouldCompress) {
+    report(1, { phase: 'skipped', note: assessment.reason, advice: assessment.reason });
     return {
       success: true,
       skipped: true,
-      skipReason: `原片已是 ${codecName.toUpperCase()} 编码`,
+      skipReason: assessment.reason,
+      advice: assessment.reason,
       originalSize,
       outputSize: originalSize,
+      originalBitrateMbps,
+      originalCodec,
+      originalWidth,
+      originalHeight,
     };
   }
 
@@ -443,6 +473,7 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       decoder: decoderLabel,
       outputPath,
       note,
+      advice: assessment.reason,
       encoderDetails: [...failures, `${activeBinary}：${activeEncoder.name}`],
     });
 
@@ -494,6 +525,7 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
           speed,
           outputPath,
           note,
+          advice: assessment.reason,
         });
       }),
     });
@@ -532,7 +564,7 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       }
     }
 
-    report(0.96, { phase: 'verifying', encoder: activeEncoder.label, outputPath, note });
+    report(0.96, { phase: 'verifying', encoder: activeEncoder.label, outputPath, note, advice: assessment.reason });
     const resultInfo = await stat(temporary);
     if (resultInfo.size <= 0) {
       throw new Error('压缩产物为空，已取消保存');
@@ -543,24 +575,38 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       throw new Error('压缩产物时长异常，已自动舍弃并保留原片');
     }
 
+    const outputBitrateMbps = estimateBitrateMbps({
+      sizeBytes: resultInfo.size,
+      durationSec: verified.duration,
+      bitrateBps: verified.bitrateBps,
+    }) ?? undefined;
+    const outputWidth = verified.video.width ?? targetDims?.width ?? originalWidth;
+    const outputHeight = verified.video.height ?? targetDims?.height ?? originalHeight;
+
     // 防越压越大保护：未明显节省空间（节省不足 5%）则舍弃临时成品
     if (settings.discardIfLarger && !targetDims && resultInfo.size >= originalSize * 0.95) {
       await cleanupTemp();
       const reason = resultInfo.size >= originalSize
-        ? '压缩后体积未减小，已自动保留原片'
-        : '节省空间不足 5%，已自动保留原片';
-      report(1, { phase: 'skipped', encoder: activeEncoder.label, outputSize: resultInfo.size, note: reason });
+        ? '实测压缩后体积未减小，已自动舍弃成品并保留原片'
+        : '实测节省空间不足 5%，已自动舍弃成品并保留原片';
+      report(1, { phase: 'skipped', encoder: activeEncoder.label, outputSize: resultInfo.size, note: reason, advice: assessment.reason });
       return {
         success: true,
         skipped: true,
         skipReason: reason,
+        advice: assessment.reason,
         originalSize,
         outputSize: resultInfo.size,
+        originalBitrateMbps,
+        outputBitrateMbps,
+        originalCodec,
+        originalWidth,
+        originalHeight,
         encoder: activeEncoder.label,
       };
     }
 
-    report(0.99, { phase: 'publishing', encoder: activeEncoder.label, outputSize: resultInfo.size, outputPath, note });
+    report(0.99, { phase: 'publishing', encoder: activeEncoder.label, outputSize: resultInfo.size, outputPath, note, advice: assessment.reason });
     if (dirname(outputPath) === dirname(temporary)) {
       await rename(temporary, outputPath);
     } else {
@@ -568,12 +614,20 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
       await cleanupTemp();
     }
 
-    report(1, { phase: 'complete', encoder: activeEncoder.label, outputSize: resultInfo.size, outputPath, note });
+    report(1, { phase: 'complete', encoder: activeEncoder.label, outputSize: resultInfo.size, outputPath, note, advice: assessment.reason });
     return {
       success: true,
       path: outputPath,
+      advice: assessment.reason,
       originalSize,
       outputSize: resultInfo.size,
+      originalBitrateMbps,
+      outputBitrateMbps,
+      originalCodec,
+      originalWidth,
+      originalHeight,
+      outputWidth,
+      outputHeight,
       encoder: activeEncoder.label,
       note,
     };

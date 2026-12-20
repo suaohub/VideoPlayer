@@ -345,6 +345,11 @@ export const api = {
   mediaStreamUrl(id: number): string {
     return `media://stream/${id}`;
   },
+  // 压缩画质双画面对比专用流式 URL（由主进程在压缩完成后加入白名单）
+  mediaCompareUrl(filePath: string): string {
+    if (USE_MOCK) return filePath;
+    return `media://compare/?path=${encodeURIComponent(filePath)}`;
+  },
   // 保存一帧截图（dataURL）为壁纸文件，返回文件路径
   async saveWallpaperFrame(dataUrl: string): Promise<{ success: boolean; path?: string; error?: string }> {
     if (USE_MOCK) return { success: false, error: 'mock' };

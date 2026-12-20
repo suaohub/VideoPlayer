@@ -24,6 +24,7 @@
     "src/mergeNaming.ts",
     "src/mergeGroups.ts",
     "src/mergeOutput.ts",
+    "src/compressAdvice.ts",
     "vite.config.ts"
   ]
 }

@@ -48,6 +48,7 @@ export interface CompressProgressInfo {
   outputSize?: number;
   outputPath?: string;
   note?: string;
+  advice?: string;
   encoderDetails?: string[];
 }
 
@@ -56,8 +57,16 @@ export interface CompressResult {
   path?: string;
   skipped?: boolean;
   skipReason?: string;
+  advice?: string;
   originalSize?: number;
   outputSize?: number;
+  originalBitrateMbps?: number;
+  outputBitrateMbps?: number;
+  originalCodec?: string;
+  originalWidth?: number;
+  originalHeight?: number;
+  outputWidth?: number;
+  outputHeight?: number;
   encoder?: string;
   note?: string;
   warning?: string;

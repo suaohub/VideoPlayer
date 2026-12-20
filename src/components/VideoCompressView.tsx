@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, CheckCircle2, Film, FolderOpen, Loader2, Minimize2, Play, RotateCcw, SkipForward, Square, Trash2, XCircle,
+  ArrowLeft, CheckCircle2, Columns2, Film, FolderOpen, Loader2, Minimize2, Play, RotateCcw,
+  SkipForward, Square, Trash2, XCircle,
 } from 'lucide-react';
 import type {
   CompressAudioMode,
@@ -12,6 +13,8 @@ import type {
   Video,
 } from '../types';
 import { api } from '../api';
+import { evaluateCompressibility, formatBitrateMbps, formatCodecDisplay } from '../compressAdvice';
+import { VideoCompareModal, type CompareItem } from './VideoCompareModal';
 import './VideoCompressView.css';
 
 export interface VideoCompressViewProps {
@@ -35,9 +38,19 @@ interface QueueItemState {
   speed?: string;
   originalSize?: number;
   outputSize?: number;
+  originalBitrateMbps?: number;
+  outputBitrateMbps?: number;
+  originalCodec?: string;
+  originalWidth?: number;
+  originalHeight?: number;
+  outputWidth?: number;
+  outputHeight?: number;
   outputPath?: string;
+  advice?: string;
   note?: string;
   error?: string;
+  originalRecycled?: boolean;
+  reviewedKeep?: boolean;
 }
 
 const DEFAULT_SETTINGS: CompressSettings = {
@@ -87,6 +100,7 @@ export function VideoCompressView({
   const [running, setRunning] = useState(false);
   const [activeVideoId, setActiveVideoId] = useState<number | null>(null);
   const [itemStates, setItemStates] = useState<Record<number, QueueItemState>>({});
+  const [compareStartIndex, setCompareStartIndex] = useState<number | null>(null);
   const cancelRequestedRef = useRef(false);
   const activeVideoIdRef = useRef<number | null>(null);
   activeVideoIdRef.current = activeVideoId;
@@ -101,6 +115,7 @@ export function VideoCompressView({
         : new Set(videos.map((v) => v.id)),
     );
     setItemStates({});
+    setCompareStartIndex(null);
   }, [videos, initialSelectedIds]);
 
   useEffect(() => {
@@ -122,6 +137,7 @@ export function VideoCompressView({
             originalSize: info?.originalSize ?? current.originalSize,
             outputSize: info?.outputSize ?? current.outputSize,
             outputPath: info?.outputPath ?? current.outputPath,
+            advice: info?.advice ?? current.advice,
             note: info?.note ?? current.note,
           },
         };
@@ -134,6 +150,38 @@ export function VideoCompressView({
     () => queueVideos.filter((v) => selectedIds.has(v.id)),
     [queueVideos, selectedIds],
   );
+
+  // 为队列中每个视频实时计算“能否压缩”的智能预评估
+  const preAssessments = useMemo(() => {
+    const map = new Map<number, ReturnType<typeof evaluateCompressibility>>();
+    for (const v of queueVideos) {
+      map.set(
+        v.id,
+        evaluateCompressibility(
+          {
+            codec: v.video_codec,
+            width: v.width,
+            height: v.height,
+            sizeBytes: v.size,
+            durationSec: v.duration,
+          },
+          settings,
+        ),
+      );
+    }
+    return map;
+  }, [queueVideos, settings]);
+
+  const preAssessmentSummary = useMemo(() => {
+    let compressible = 0;
+    let willSkip = 0;
+    for (const v of selectedVideos) {
+      const a = preAssessments.get(v.id);
+      if (a && !a.shouldCompress) willSkip++;
+      else compressible++;
+    }
+    return { compressible, willSkip };
+  }, [selectedVideos, preAssessments]);
 
   const totalSelectedBytes = useMemo(
     () => selectedVideos.reduce((sum, v) => sum + (v.size || 0), 0),
@@ -164,6 +212,79 @@ export function VideoCompressView({
     const savedPercent = originalCompletedBytes > 0 ? Math.round((savedBytes / originalCompletedBytes) * 100) : 0;
     return { doneCount, skippedCount, errorCount, savedBytes, savedPercent };
   }, [queueVideos, itemStates]);
+
+  // 所有已完成且有成品路径的视频，按队列顺序组织为可双画面对比的验收列表
+  const compareItems = useMemo<CompareItem[]>(() => {
+    const list: CompareItem[] = [];
+    for (const video of queueVideos) {
+      const state = itemStates[video.id];
+      if (!state || state.status !== 'done' || !state.outputPath) continue;
+      list.push({
+        videoId: video.id,
+        name: video.name,
+        originalPath: video.path,
+        outputPath: state.outputPath,
+        originalSize: state.originalSize ?? video.size,
+        outputSize: state.outputSize ?? video.size,
+        originalBitrateMbps: state.originalBitrateMbps,
+        outputBitrateMbps: state.outputBitrateMbps,
+        originalCodec: state.originalCodec ?? (video.video_codec ? formatCodecDisplay(video.video_codec) : undefined),
+        originalWidth: state.originalWidth ?? video.width ?? undefined,
+        originalHeight: state.originalHeight ?? video.height ?? undefined,
+        outputWidth: state.outputWidth,
+        outputHeight: state.outputHeight,
+        encoder: state.encoder,
+        originalRecycled: Boolean(state.originalRecycled),
+        reviewedKeep: Boolean(state.reviewedKeep),
+      });
+    }
+    return list;
+  }, [queueVideos, itemStates]);
+
+  const openCompareForVideo = useCallback((videoId?: number) => {
+    if (compareItems.length === 0) return;
+    if (videoId != null) {
+      const idx = compareItems.findIndex((item) => item.videoId === videoId);
+      setCompareStartIndex(idx >= 0 ? idx : 0);
+      return;
+    }
+    // 批量入口默认定位到第一个尚未验收的视频
+    const firstPending = compareItems.findIndex((item) => !item.originalRecycled && !item.reviewedKeep);
+    setCompareStartIndex(firstPending >= 0 ? firstPending : 0);
+  }, [compareItems]);
+
+  const handleCompareMarkKeep = useCallback((videoId: number) => {
+    setItemStates((prev) => {
+      const current = prev[videoId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [videoId]: { ...current, reviewedKeep: true },
+      };
+    });
+  }, []);
+
+  const handleCompareMoveOriginalToTrash = useCallback(async (item: CompareItem): Promise<boolean> => {
+    const res = await api.markMergedSourcesForDeletion(
+      [{ id: item.videoId, path: item.originalPath }],
+      item.outputPath,
+    );
+    if (!res.success) {
+      onNotify?.(`原片移入回收站失败：${res.error ?? '未知错误'}`, 'danger');
+      return false;
+    }
+    setItemStates((prev) => {
+      const current = prev[item.videoId];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [item.videoId]: { ...current, originalRecycled: true, reviewedKeep: false },
+      };
+    });
+    onCompleted?.();
+    onNotify?.(`已将「${item.name}」原片移入回收站`, 'success');
+    return true;
+  }, [onCompleted, onNotify]);
 
   const toggleSelect = useCallback((videoId: number) => {
     if (running) return;
@@ -202,6 +323,7 @@ export function VideoCompressView({
     if (running || selectedVideos.length === 0) return;
     cancelRequestedRef.current = false;
     setRunning(true);
+    setCompareStartIndex(null);
 
     const initialStates: Record<number, QueueItemState> = {};
     for (const v of selectedVideos) {
@@ -249,7 +371,13 @@ export function VideoCompressView({
             progress: 1,
             originalSize: result.originalSize ?? video.size,
             outputSize: result.outputSize ?? video.size,
+            originalBitrateMbps: result.originalBitrateMbps,
+            outputBitrateMbps: result.outputBitrateMbps,
+            originalCodec: result.originalCodec,
+            originalWidth: result.originalWidth,
+            originalHeight: result.originalHeight,
             encoder: result.encoder,
+            advice: result.advice,
             note: result.skipReason ?? '已自动跳过',
           },
         }));
@@ -265,9 +393,18 @@ export function VideoCompressView({
             progress: 1,
             originalSize: orig,
             outputSize: out,
+            originalBitrateMbps: result.originalBitrateMbps,
+            outputBitrateMbps: result.outputBitrateMbps,
+            originalCodec: result.originalCodec,
+            originalWidth: result.originalWidth,
+            originalHeight: result.originalHeight,
+            outputWidth: result.outputWidth,
+            outputHeight: result.outputHeight,
             outputPath: result.path,
             encoder: result.encoder,
+            advice: result.advice,
             note: result.warning ?? result.note,
+            originalRecycled: settings.originalAction === 'mark_delete',
           },
         }));
       } else {
@@ -332,11 +469,21 @@ export function VideoCompressView({
               )}
             </div>
             <p className="compress-subtitle">
-              独立 HEVC / H.265 硬件加速压缩，不合并视频，支持单文件或整批瘦身
+              独立 HEVC / H.265 硬件加速压缩 · 智能识别高/低码率并支持压缩后左右双画面同步验收
             </p>
           </div>
         </div>
         <div className="compress-header-actions">
+          {!running && compareItems.length > 0 && (
+            <button
+              type="button"
+              className="compress-btn is-compare"
+              onClick={() => openCompareForVideo()}
+            >
+              <Columns2 size={14} />
+              <span>{compareItems.length > 1 ? `批量对比验收（${compareItems.length}）` : '左右对比画质'}</span>
+            </button>
+          )}
           {running ? (
             <button type="button" className="compress-btn is-danger" onClick={() => void handleCancel()}>
               <Square size={14} /><span>停止压缩</span>
@@ -484,12 +631,12 @@ export function VideoCompressView({
               <input
                 type="checkbox"
                 disabled={running}
-                checked={settings.discardIfLarger}
-                onChange={(e) => setSettings((prev) => ({ ...prev, discardIfLarger: e.target.checked }))}
+                checked={settings.skipAlreadyCompressed}
+                onChange={(e) => setSettings((prev) => ({ ...prev, skipAlreadyCompressed: e.target.checked }))}
               />
               <span className="compress-toggle-copy">
-                <span>防越压越大保护</span>
-                <small>节省空间不足 5% 时自动舍弃成品、保留原片</small>
+                <span>智能判断 HEVC / AV1 是否值得重压</span>
+                <small>高码率 HEVC 照常压缩，低码率已紧凑视频自动跳过并给出原因提示</small>
               </span>
             </label>
 
@@ -497,12 +644,12 @@ export function VideoCompressView({
               <input
                 type="checkbox"
                 disabled={running}
-                checked={settings.skipAlreadyCompressed}
-                onChange={(e) => setSettings((prev) => ({ ...prev, skipAlreadyCompressed: e.target.checked }))}
+                checked={settings.discardIfLarger}
+                onChange={(e) => setSettings((prev) => ({ ...prev, discardIfLarger: e.target.checked }))}
               />
               <span className="compress-toggle-copy">
-                <span>跳过已是 HEVC / AV1 的视频</span>
-                <small>保持原分辨率时避免重复转码损失画质</small>
+                <span>防越压越大保护</span>
+                <small>实测节省空间不足 5% 时自动舍弃成品、保留原片</small>
               </span>
             </label>
 
@@ -518,7 +665,7 @@ export function VideoCompressView({
               />
               <span className="compress-toggle-copy">
                 <span>压缩完成后将原片移入回收站</span>
-                <small>仅在成品校验通过后标记原片删除，可随时在回收站还原</small>
+                <small>也可保持不勾，先用「左右对比画质」验收满意后再一键移入回收站</small>
               </span>
             </label>
           </div>
@@ -527,8 +674,10 @@ export function VideoCompressView({
         <div className="compress-queue-pane">
           <div className="compress-queue-toolbar">
             <div className="compress-queue-summary">
-              已选 <strong>{selectedVideos.length}</strong> / {queueVideos.length} 个视频 · 共 <strong>{formatBytes(totalSelectedBytes)}</strong>
-              {(summary.doneCount > 0 || summary.skippedCount > 0 || summary.errorCount > 0) && (
+              已选 <strong>{selectedVideos.length}</strong> / {queueVideos.length} 个 · 共 <strong>{formatBytes(totalSelectedBytes)}</strong>
+              {summary.doneCount === 0 && summary.skippedCount === 0 && summary.errorCount === 0 ? (
+                <> · 预估可压 <strong>{preAssessmentSummary.compressible}</strong>{preAssessmentSummary.willSkip > 0 ? ` / 将跳过 ${preAssessmentSummary.willSkip}` : ''}</>
+              ) : (
                 <> · 完成 {summary.doneCount}{summary.skippedCount ? ` / 跳过 ${summary.skippedCount}` : ''}{summary.errorCount ? ` / 失败 ${summary.errorCount}` : ''}</>
               )}
             </div>
@@ -572,9 +721,13 @@ export function VideoCompressView({
                 const selected = selectedIds.has(video.id);
                 const state = itemStates[video.id];
                 const status = state?.status;
+                const pre = preAssessments.get(video.id);
+                const estBitrate = pre?.bitrateMbps != null ? formatBitrateMbps(pre.bitrateMbps) : '';
+
                 const specs = [
                   video.width && video.height ? `${video.width}×${video.height}` : '',
-                  video.video_codec ? video.video_codec.toUpperCase() : '',
+                  video.video_codec ? formatCodecDisplay(video.video_codec) : '',
+                  estBitrate,
                   formatBytes(video.size),
                 ].filter(Boolean).join(' · ');
 
@@ -584,10 +737,24 @@ export function VideoCompressView({
                   ? Math.round(((orig - out) / orig) * 100)
                   : null;
 
+                // 决定展示哪条提示文本：运行中/完成后优先显示实测判断或结果说明，未运行前始终显示智能预判理由
+                const hintText = state?.error
+                  ?? (status === 'skipped' ? state?.note : undefined)
+                  ?? (state?.note && state?.advice ? `${state.advice} · ${state.note}` : state?.note ?? state?.advice)
+                  ?? pre?.reason;
+
+                const hintTone = state?.error
+                  ? 'is-error'
+                  : status === 'skipped' || (!status && pre?.level === 'skip')
+                    ? 'is-warn'
+                    : status === 'done'
+                      ? 'is-ok'
+                      : '';
+
                 return (
                   <div
                     key={video.id}
-                    className={`compress-item${selected ? ' is-selected' : ''}${status === 'running' ? ' is-running' : ''}${status === 'done' ? ' is-done' : ''}${status === 'error' ? ' is-error' : ''}`}
+                    className={`compress-item${selected ? ' is-selected' : ''}${status === 'running' ? ' is-running' : ''}${status === 'done' ? ' is-done' : ''}${status === 'skipped' ? ' is-skipped' : ''}${status === 'error' ? ' is-error' : ''}`}
                   >
                     <div className="compress-item-top">
                       <input
@@ -613,6 +780,11 @@ export function VideoCompressView({
                         </div>
                       </div>
                       <div className="compress-item-right">
+                        {!status && pre && (
+                          <span className={`compress-advice-pill is-${pre.level}`} title={pre.reason}>
+                            {pre.badge}
+                          </span>
+                        )}
                         {status === 'running' && (
                           <span className="compress-status-badge is-running">
                             <Loader2 size={12} className="spin" />
@@ -622,10 +794,23 @@ export function VideoCompressView({
                           </span>
                         )}
                         {status === 'done' && (
-                          <span className="compress-status-badge is-done">
-                            <CheckCircle2 size={12} />
-                            {out != null ? `${formatBytes(out)}${savedRatio != null ? ` (-${savedRatio}%)` : ''}` : '已完成'}
-                          </span>
+                          <>
+                            <span className="compress-status-badge is-done">
+                              <CheckCircle2 size={12} />
+                              {out != null ? `${formatBytes(out)}${savedRatio != null ? ` (-${savedRatio}%)` : ''}` : '已完成'}
+                            </span>
+                            {state.outputPath && (
+                              <button
+                                type="button"
+                                className="compress-compare-btn"
+                                onClick={() => openCompareForVideo(video.id)}
+                                title="左右双画面同步对比原片与压缩成品"
+                              >
+                                <Columns2 size={12} />
+                                <span>对比画质</span>
+                              </button>
+                            )}
+                          </>
                         )}
                         {status === 'skipped' && (
                           <span className="compress-status-badge is-skipped">
@@ -663,10 +848,14 @@ export function VideoCompressView({
                       </div>
                     )}
 
-                    {(state?.error || state?.note || (status === 'running' && state?.decoder)) && (
-                      <div className={`compress-item-note${state.error ? ' is-error' : ''}`}>
-                        <span>{state.error ?? state.note ?? ''}</span>
-                        {state.decoder && status === 'running' && <span>{state.decoder}</span>}
+                    {(hintText || (status === 'running' && state?.decoder) || state?.originalRecycled || state?.reviewedKeep) && (
+                      <div className={`compress-item-note ${hintTone}`}>
+                        <span>{hintText ?? ''}</span>
+                        <span className="compress-item-note-right">
+                          {state?.originalRecycled && <em className="compress-review-tag is-recycled">原片已入回收站</em>}
+                          {!state?.originalRecycled && state?.reviewedKeep && <em className="compress-review-tag is-kept">已验收保留原片</em>}
+                          {state?.decoder && status === 'running' && <span>{state.decoder}</span>}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -676,6 +865,16 @@ export function VideoCompressView({
           )}
         </div>
       </div>
+
+      {compareStartIndex != null && compareItems.length > 0 && (
+        <VideoCompareModal
+          items={compareItems}
+          initialIndex={compareStartIndex}
+          onClose={() => setCompareStartIndex(null)}
+          onMarkKeep={handleCompareMarkKeep}
+          onMoveOriginalToTrash={handleCompareMoveOriginalToTrash}
+        />
+      )}
     </section>
   );
 }

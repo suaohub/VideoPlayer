@@ -55,6 +55,9 @@ const IMAGE_MIME: Record<string, string> = {
 
 // 允许通过 media://wallpaper 流式访问的壁纸路径白名单（由 get-background-image-url 注册）
 const allowedWallpaperPaths = new Set<string>();
+// 允许通过 media://compare 流式访问的视频对比路径白名单（由 compress-video 完成后注册）
+const allowedComparePaths = new Set<string>();
+const normalizeComparePathKey = (filePath: string) => (process.platform === 'win32' ? resolve(filePath).toLowerCase() : resolve(filePath));
 
 // 注册 media:// 为特权 scheme：支持 fetch/流式/Range，供「刷视频」应用内 <video> 播放并可 seek，以及壁纸流式加载。
 // 必须在 app ready 之前、模块顶层调用。
@@ -169,49 +172,7 @@ app.whenReady().then(async () => {
     });
   });
 
-  // 本地媒体流：
-  // - media://wallpaper?path=... → 异步流式返回已授权的壁纸文件，避免 Base64 膨胀与主进程同步读盘
-  // - media://stream/<videoId> → 按 Range 分块返回本地视频文件，支持 seek
-  protocol.handle('media', async (request) => {
-    if (request.url.startsWith('media://wallpaper')) {
-      try {
-        const parsed = new URL(request.url);
-        const rawPath = parsed.searchParams.get('path');
-        if (!rawPath) return new Response(null, { status: 400 });
-        const resolvedPath = resolve(rawPath);
-        if (!allowedWallpaperPaths.has(resolvedPath)) return new Response(null, { status: 403 });
-        const dotIdx = resolvedPath.lastIndexOf('.');
-        const ext = dotIdx >= 0 ? resolvedPath.slice(dotIdx).toLowerCase() : '';
-        const mime = IMAGE_MIME[ext];
-        if (!mime) return new Response(null, { status: 415 });
-        const info = await statAsync(resolvedPath);
-        if (!info.isFile()) return new Response(null, { status: 404 });
-        const stream = createReadStream(resolvedPath);
-        return new Response(Readable.toWeb(stream) as ReadableStream, {
-          status: 200,
-          headers: {
-            'Content-Type': mime,
-            'Content-Length': String(info.size),
-            'Cache-Control': 'private, max-age=3600',
-          },
-        });
-      } catch {
-        return new Response(null, { status: 404 });
-      }
-    }
-
-    const m = /^media:\/\/stream\/(\d+)/.exec(request.url);
-    if (!m) return new Response(null, { status: 400 });
-    const id = Number(m[1]);
-    let filePath: string | undefined;
-    try {
-      const row = getDb().prepare('SELECT path FROM videos WHERE id = ?').get(id) as { path?: string } | undefined;
-      filePath = row?.path;
-    } catch {
-      return new Response(null, { status: 500 });
-    }
-    if (!filePath) return new Response(null, { status: 404 });
-
+  const streamVideoWithRange = async (filePath: string, rangeHeader: string | null) => {
     let total: number;
     try {
       const info = await statAsync(filePath);
@@ -223,7 +184,7 @@ app.whenReady().then(async () => {
 
     const ext = filePath.slice(filePath.lastIndexOf('.')).toLowerCase();
     const mime = VIDEO_MIME[ext] ?? 'application/octet-stream';
-    const range = request.headers.get('Range') || request.headers.get('range');
+    const range = rangeHeader;
 
     if (range) {
       const rm = /bytes=(\d*)-(\d*)/.exec(range);
@@ -258,6 +219,65 @@ app.whenReady().then(async () => {
         'Accept-Ranges': 'bytes',
       },
     });
+  };
+
+  // 本地媒体流：
+  // - media://wallpaper?path=... → 异步流式返回已授权的壁纸文件
+  // - media://compare?path=... → 异步 Range 流式返回已授权的压缩对比视频
+  // - media://stream/<videoId> → 按 Range 分块返回本地视频文件，支持 seek
+  protocol.handle('media', async (request) => {
+    if (request.url.startsWith('media://wallpaper')) {
+      try {
+        const parsed = new URL(request.url);
+        const rawPath = parsed.searchParams.get('path');
+        if (!rawPath) return new Response(null, { status: 400 });
+        const resolvedPath = resolve(rawPath);
+        if (!allowedWallpaperPaths.has(resolvedPath)) return new Response(null, { status: 403 });
+        const dotIdx = resolvedPath.lastIndexOf('.');
+        const ext = dotIdx >= 0 ? resolvedPath.slice(dotIdx).toLowerCase() : '';
+        const mime = IMAGE_MIME[ext];
+        if (!mime) return new Response(null, { status: 415 });
+        const info = await statAsync(resolvedPath);
+        if (!info.isFile()) return new Response(null, { status: 404 });
+        const stream = createReadStream(resolvedPath);
+        return new Response(Readable.toWeb(stream) as ReadableStream, {
+          status: 200,
+          headers: {
+            'Content-Type': mime,
+            'Content-Length': String(info.size),
+            'Cache-Control': 'private, max-age=3600',
+          },
+        });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
+
+    if (request.url.startsWith('media://compare')) {
+      try {
+        const parsed = new URL(request.url);
+        const rawPath = parsed.searchParams.get('path');
+        if (!rawPath) return new Response(null, { status: 400 });
+        const resolvedPath = resolve(rawPath);
+        if (!allowedComparePaths.has(normalizeComparePathKey(resolvedPath))) return new Response(null, { status: 403 });
+        return streamVideoWithRange(resolvedPath, request.headers.get('Range') || request.headers.get('range'));
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
+
+    const m = /^media:\/\/stream\/(\d+)/.exec(request.url);
+    if (!m) return new Response(null, { status: 400 });
+    const id = Number(m[1]);
+    let filePath: string | undefined;
+    try {
+      const row = getDb().prepare('SELECT path FROM videos WHERE id = ?').get(id) as { path?: string } | undefined;
+      filePath = row?.path;
+    } catch {
+      return new Response(null, { status: 500 });
+    }
+    if (!filePath) return new Response(null, { status: 404 });
+    return streamVideoWithRange(filePath, request.headers.get('Range') || request.headers.get('range'));
   });
   initDatabase(); // Windows-only：启动时直接初始化 SQLite 数据库。
   await migrateComicLibrary();
@@ -761,6 +781,8 @@ ipcMain.handle('compress-video', async (event, videoId: number, videoPath: strin
       },
     });
     if (result.success && !result.skipped && result.path) {
+      allowedComparePaths.add(normalizeComparePathKey(videoPath));
+      allowedComparePaths.add(normalizeComparePathKey(result.path));
       let warning: string | undefined;
       try {
         importFiles([result.path]);
