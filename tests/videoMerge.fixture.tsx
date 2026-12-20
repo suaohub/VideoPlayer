@@ -55,6 +55,7 @@ let playedPath = '';
 let openedPath = '';
 let marked = -1;
 let retried = -1;
+let cleared = false;
 const render = () => root.render(<main className="library-main" style={{ height: '100%' }}>
   <VideoMergeView key={viewKey} hidden={hideBoard} videos={[...records, records[0]]}
     inspectSources={inspectSources} onMerge={request => { submissions.push(request); }}
@@ -63,7 +64,8 @@ const render = () => root.render(<main className="library-main" style={{ height:
   {tasks && <VideoMergeTaskPanel groups={tasks} progress={.5} busy={tasks.some(task => task.status === 'running')}
     cleanupId={null} onClose={() => { tasks = null; render(); }} onPlay={path => { playedPath = path; }}
     onReveal={path => { openedPath = path; }} onMarkSources={group => { marked = group.id; }}
-    onCancel={() => { stopped = true; }} onRetry={group => { retried = group ?? -1; }} />}
+    onCancel={() => { stopped = true; }} onRetry={group => { retried = group ?? -1; }}
+    onClear={() => { cleared = true; tasks = null; render(); }} />}
 </main>);
 render();
 
@@ -201,6 +203,11 @@ Object.assign(window, {
     tasks = [finished, { ...failure, status: 'running', info: { phase: 'checking', checkedClips: 1, totalClips: 2 } }];
     render(); await pause();
     assert(query('.merge-task-overall').textContent?.includes('检查素材 2 / 2'), 'Panel reports active inspection');
+    const clearButton = [...document.querySelectorAll<HTMLButtonElement>('.merge-task-panel footer button')]
+      .find(item => item.textContent?.includes('清除已结束任务'))!;
+    assert(clearButton.disabled, 'Task records stay available during an active merge');
+    clearButton.click();
+    assert(!cleared, 'Disabled clear action reached its handler');
     await button('停止任务');
     assert(stopped, 'Cancellation reaches task handler');
     tasks = [finished, failure]; render(); await pause();
@@ -212,8 +219,9 @@ Object.assign(window, {
     await button('重试这组'); await button('播放成品'); await button('打开位置'); await button('原片移入回收站');
     assert(retried === 1 && playedPath === finished.outputPath && openedPath === finished.outputPath && marked === 0,
       'Result actions target the actual output and cleanup is explicit');
-    await click('[aria-label="关闭合并任务面板"]');
-    results.push('Task panel preserves result, retry, cancellation and source cleanup actions');
+    await button('清除已结束任务');
+    assert(cleared && !document.querySelector('.merge-task-panel'), 'Finished task cleanup did not reach its handler');
+    results.push('Task panel preserves result, retry, cancellation and source cleanup actions and clears ended tasks');
     return results;
   },
 
@@ -275,10 +283,68 @@ Object.assign(window, {
     assert(query('.merge-task-panel').textContent?.includes('合并成品.mp4'), 'Task panel can open from the normal library');
     pending.shift()!({ success: true, path: 'F:/one/第二个成品.mp4' });
     await wait(() => query('.merge-task-overall').textContent?.includes('2 个成品'), 'Background job results did not update');
-    await click('[aria-label="关闭合并任务面板"]');
+    await button('清除已结束任务');
+    assert(!document.querySelector('.merge-task-panel') && !document.querySelector('.primary-toolbar-row .merge-toolbar-status'),
+      'Clearing finished tasks removes the panel and toolbar result status');
     await click('.merge-toolbar-button');
     assert(laneClips(lane('H.264')) === '1,2,3' && laneClips(lane('HEVC')) === '4,5',
       'Re-entering restores groups without adding completed exports to the draft');
     return 'Production App queues independent groups, reports progress, exits and completes both jobs in the library';
+  },
+
+  runMergeTaskClearTests: async () => {
+    const finished: MergeTaskGroup = { id: 0, status: 'success', progress: 1, outputName: '成品.mp4', videos: records.slice(0, 2) };
+    tasks = [finished, { ...finished, id: 1, status: 'error' }, { ...finished, id: 2, status: 'canceled' }];
+    render(); await pause();
+    await button('清除已结束任务');
+    assert(cleared && !document.querySelector('.merge-task-panel'), 'Terminal task clear action did not close the panel');
+
+    const pending: ((result: MergeResult) => void)[] = [];
+    let started = 0;
+    let sourceCleanupCalls = 0;
+    api.getVideos = async filter => filter.markedForDeletion ? [] : records;
+    api.getFolderTree = async () => [{ id: 1, name: '合并测试目录', path: 'F:/one', parent_id: null, import_root_id: 1, hidden: 0 }];
+    api.inspectMergeSources = inspectSources;
+    api.mergeVideos = async () => { started++; return new Promise(resolve => pending.push(resolve)); };
+    api.markMergedSourcesForDeletion = async () => { sourceCleanupCalls++; return { success: true, count: 0 }; };
+    root.render(<AppFeedbackProvider><App /></AppFeedbackProvider>);
+    await wait(() => document.querySelector('.sidebar-nav-item'), 'App navigation missing');
+    const libraryNav = [...document.querySelectorAll<HTMLButtonElement>('.sidebar-nav-item')]
+      .find(item => item.querySelector('span')?.textContent === '媒体库')!;
+    libraryNav.click();
+    const folder = () => [...document.querySelectorAll<HTMLElement>('.folder-tree-item')].find(item => item.textContent === '合并测试目录');
+    await wait(folder, 'Fixture folder missing');
+    folder()!.click();
+    await wait(() => folder()?.classList.contains('is-selected'), 'Fixture folder not selected');
+    await click('.merge-toolbar-button');
+    await wait(() => document.querySelectorAll('.merge-lane-submit:not(:disabled)').length === 2, 'Merge groups not ready');
+    submit(lane('H.264')).click();
+    await wait(() => started === 1, 'First merge did not start');
+    submit(lane('HEVC')).click();
+    await pause();
+    await click('.merge-view .merge-toolbar-status');
+    pending.shift()!({ success: true, path: 'F:/one/成品.mp4' });
+    await wait(() => started === 2, 'Queued merge did not start');
+    await pause();
+    const clearButton = [...document.querySelectorAll<HTMLButtonElement>('.merge-task-panel footer button')]
+      .find(item => item.textContent?.includes('清除已结束任务'))!;
+    assert(clearButton.disabled, 'Clear action is enabled during a running merge');
+    clearButton.click(); await pause();
+    assert(document.querySelectorAll('.merge-task-group').length === 2, 'Running queue lost its records');
+    pending.shift()!({ success: false, error: '模拟失败' });
+    await wait(() => document.querySelector('.merge-task-group.is-error'), 'Failed task result missing');
+    await button('清除已结束任务');
+    assert(!document.querySelector('.merge-task-panel') && !document.querySelector('.merge-toolbar-status'),
+      'Clearing ended tasks left the panel or toolbar status visible');
+    assert(sourceCleanupCalls === 0, 'Clearing task records invoked source cleanup');
+    submit(lane('H.264')).click();
+    await wait(() => started === 3, 'New merges cannot start after clearing records');
+    await click('.merge-view .merge-toolbar-status');
+    assert(document.querySelectorAll('.merge-task-group').length === 1, 'Cleared records returned with a new task');
+    pending.shift()!({ success: false, canceled: true });
+    await wait(() => document.querySelector('.merge-task-group.is-canceled'), 'Canceled task result missing');
+    await button('清除已结束任务');
+    assert(!document.querySelector('.merge-task-panel'), 'Canceled task cleanup did not close the panel');
+    return ['Task panel clears terminal records', 'Production App protects active jobs, clears success/error/canceled records and toolbar status, and accepts new jobs'];
   },
 });

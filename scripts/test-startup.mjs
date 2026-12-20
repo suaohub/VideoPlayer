@@ -38,7 +38,7 @@ try {
     child.on('exit', exitCode => { clearTimeout(timer); done(exitCode); });
   });
   const result = JSON.parse(await readFile(join(directory, 'results.json'), 'utf8'));
-  if (code !== 0 || !result.success) throw new Error(result.error || diagnostics);
+  if (code !== 0 || !result.success) throw new Error([result.error, diagnostics].filter(Boolean).join('\n'));
   for (const check of result.results) console.log('PASS ' + check);
   if (env.MEDIANEST_STARTUP_SCREENSHOTS) console.log('Screenshots: ' + env.MEDIANEST_STARTUP_SCREENSHOTS);
 } finally {

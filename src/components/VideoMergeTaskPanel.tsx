@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { AlertCircle, CheckCircle2, ChevronDown, FileVideo, FolderOpen, Loader2, Play, RotateCcw, Square, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronDown, FileVideo, FolderOpen, ListX, Loader2, Play, RotateCcw, Square, Trash2, X } from 'lucide-react';
 import type { Video, MergeProgressInfo } from '../types';
 import type { MergeOutputSettings } from '../mergeOutput';
 import { sourceDirectory } from '../mergeNaming';
@@ -37,11 +37,12 @@ function taskStatus(group: MergeTaskGroup): string {
   return phases[info.phase];
 }
 
-export function VideoMergeTaskPanel({ groups, progress, busy, cancelling = false, cleanupId, onClose, onPlay, onReveal, onMarkSources, onCancel, onRetry }: {
+export function VideoMergeTaskPanel({ groups, progress, busy, cancelling = false, cleanupId, onClose, onPlay, onReveal, onMarkSources, onCancel, onRetry, onClear }: {
   groups: MergeTaskGroup[]; progress: number | null; busy: boolean; cleanupId: number | null;
   onClose: () => void; onPlay: (path: string) => void; onReveal: (path: string) => void;
   onMarkSources: (group: MergeTaskGroup) => void;
   cancelling?: boolean; onCancel?: () => void; onRetry?: (groupId?: number) => void;
+  onClear: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -90,7 +91,7 @@ export function VideoMergeTaskPanel({ groups, progress, busy, cancelling = false
         {group.info?.note && <p className="merge-task-note">{group.info.note}</p>}
         {group.error && <p className="merge-task-error">{group.error}</p>}
         {group.warning && <p className="merge-task-note">{group.warning}</p>}
-        {specs && (group.status === 'running' || outputPath) && <p className="merge-task-note">{specs}{group.info?.encoder ? ' · ' + group.info.encoder : ''}</p>}
+        {specs && (group.status === 'running' || outputPath) && <p className="merge-task-note">{specs}{group.info?.encoder ? ' · ' + group.info.encoder : ''}{group.info?.decoder ? ' · ' + group.info.decoder : ''}</p>}
         {!busy && onRetry && (group.status === 'error' || group.status === 'canceled') && <div className="merge-task-result-actions">
           <button type="button" disabled={cleanupId != null} onClick={() => onRetry(group.id)}><RotateCcw size={14} />重试这组</button>
         </div>}
@@ -112,6 +113,7 @@ export function VideoMergeTaskPanel({ groups, progress, busy, cancelling = false
       <span>{pending ? '关闭面板后仍会继续合并。' : completed ? '验片后可把原片移入应用回收站。' : '原片已保留。'}</span>
       {pending && onCancel && <button type="button" disabled={cancelling} onClick={onCancel}><Square size={13} />{cancelling ? '正在停止…' : '停止任务'}</button>}
       {!busy && failed + canceled > 1 && onRetry && <button type="button" disabled={cleanupId != null} onClick={() => onRetry()}><RotateCcw size={14} />重试未完成项</button>}
+      {completed + failed + canceled > 0 && <button type="button" disabled={busy || cleanupId != null} onClick={onClear}><ListX size={14} />清除已结束任务</button>}
     </footer>
   </section>;
 }

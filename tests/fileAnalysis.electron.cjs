@@ -81,6 +81,22 @@ app.whenReady().then(async () => {
     assert.equal(clearPlaybackHistory().deletedCount, 0);
     savePlaybackProgress('D:/new.mp4', 30, 120);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM playback_history').get().n, 1, 'new playback must still be recorded');
+    db.exec('ALTER TABLE videos ADD COLUMN thumbnail_path TEXT; CREATE TABLE tags (id INTEGER PRIMARY KEY); CREATE TABLE video_tags (video_id INTEGER, tag_id INTEGER); CREATE TABLE video_organize_categories (video_id INTEGER, category_id INTEGER);');
+    const logDirectory = join(app.getPath('userData'), 'logs'); mkdirSync(logDirectory, { recursive: true });
+    const logFile = join(logDirectory, 'thumbnail-failures.jsonl');
+    const cleanupRoot = join(directory, 'log-cleanup'); mkdirSync(cleanupRoot);
+    const deletedVideo = join(cleanupRoot, 'deleted.mp4');
+    const folderVideo = join(cleanupRoot, 'folder.mp4');
+    for (const file of [deletedVideo, folderVideo]) writeFileSync(file, 'synthetic video');
+    folder.run(20, cleanupRoot, 'log cleanup', null, 20, 0);
+    db.prepare('INSERT INTO videos (id,path,folder_id,ext) VALUES (1001,?,20,?), (1002,?,20,?)').run(deletedVideo, '.mp4', folderVideo, '.mp4');
+    writeFileSync(logFile, [deletedVideo, folderVideo].map(path => JSON.stringify({ path, time: 1, detail: 'test', reason: 'test' })).join('\n') + '\n');
+    const { deleteVideoRecords } = require(join(directory, 'queries.cjs'));
+    assert.equal(deleteVideoRecords([1001]).deletedCount, 1);
+    assert.ok(!require('node:fs').readFileSync(logFile, 'utf8').includes('deleted.mp4'));
+    assert.ok(require('node:fs').existsSync(deletedVideo), 'record cleanup preserves source files');
+    assert.equal(require(join(directory, 'queries.cjs')).deleteFolderCascade(20).videoCount, 1);
+    assert.equal(require('node:fs').readFileSync(logFile, 'utf8'), '', 'folder deletion clears matching logs');
     // Destructive regression checks only use synthetic directories inside this test workspace.
     const { deleteDirectoryVerified } = require(join(directory, 'deleteDirectory.cjs'));
     const deleteRoot = join(directory, 'delete-fixture'); mkdirSync(deleteRoot);
@@ -96,7 +112,6 @@ app.whenReady().then(async () => {
     await assert.rejects(() => deleteDirectoryVerified(deleteRoot, { rm: async () => { deleteCalls++; }, lstat: async () => ({}) }), /仍存在/);
     assert.equal(deleteCalls, 1, 'Do not retry deleting a recreated directory');
     await assert.rejects(() => deleteDirectoryVerified(deleteRoot, { rm: async () => {}, lstat: async () => { throw Object.assign(new Error('access denied'), { code: 'EACCES' }); } }), /access denied/);
-    db.exec('ALTER TABLE videos ADD COLUMN thumbnail_path TEXT; CREATE TABLE video_tags (video_id INTEGER, tag_id INTEGER); CREATE TABLE video_organize_categories (video_id INTEGER); CREATE TABLE tags (id INTEGER);');
     const literalRoot = join(directory, 'literal_%!'); const siblingRoot = join(directory, 'literal_AB!');
     folder.run(30, literalRoot, 'literal', null, 30, 0); folder.run(31, join(literalRoot, 'child'), 'child', 30, 30, 0);
     folder.run(32, siblingRoot, 'sibling', null, 32, 0); folder.run(33, join(siblingRoot, 'child'), 'child', 32, 32, 0);

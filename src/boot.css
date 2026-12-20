@@ -194,6 +194,7 @@ html[data-theme='day'] .splash-mark {
 }
 
 #boot-splash.has-logo-flight .splash-mark {
+  animation: none;
   opacity: 0;
 }
 

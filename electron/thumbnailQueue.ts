@@ -314,6 +314,8 @@ async function processOne(id: number, signal: AbortSignal): Promise<ThumbnailOut
     return 'completed';
   } catch (error) {
     if (signal.aborted) return 'skipped';
+    const current = db.prepare('SELECT path FROM videos WHERE id = ?').get(id) as { path: string } | undefined;
+    if (!current || current.path !== row.path) return 'skipped';
     blocked.set(id, 'failed');
     console.warn('[thumbnailQueue] failed for id', id, error);
     recordThumbnailFailure(row.path, error instanceof Error ? error.message : String(error));

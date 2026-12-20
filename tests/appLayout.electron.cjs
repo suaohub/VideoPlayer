@@ -26,6 +26,30 @@ app.whenReady().then(async () => {
     if (WINDOW_MIN_WIDTH !== 960 || win.getMinimumSize()[0] !== WINDOW_MIN_WIDTH) throw new Error('Native minimum width was not reduced to 960px');
     await win.loadFile(path.join(directory, 'index.html'));
     await run(fs.readFileSync(path.join(__dirname, 'appLayout.browser.js'), 'utf8'));
+    if (process.env.MEDIANEST_TEST_THUMBNAIL_NAV === '1') {
+      await run(`(async () => {
+        const pause = () => new Promise(resolve => setTimeout(resolve, 50));
+        const wait = async predicate => { for (let i = 0; i < 100; i++) { if (predicate()) return; await pause(); } throw new Error('Thumbnail navigation wait timed out'); };
+        const video = await window.prepareThumbnailFailureTest();
+        await wait(() => document.querySelector('.sidebar-footer-health'));
+        document.querySelector('.sidebar-footer-health').click();
+        await wait(() => document.querySelector('.health-log-toggle'));
+        document.querySelector('.health-log-toggle').click();
+        await wait(() => document.querySelector('.health-failure-path-btn'));
+        document.querySelector('.health-failure-path-btn').click();
+        await wait(() => document.querySelector('.video-list-row'));
+        const search = document.querySelector('[aria-label="搜索媒体名称或路径"]');
+        if (search.value !== video.name) throw new Error('Failure navigation did not search the video name');
+        const rows = [...document.querySelectorAll('.video-list-row')];
+        if (!rows.length || rows.some(row => !row.textContent.includes(video.name))) throw new Error('List contains unrelated results');
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 600, clientY: 300 }));
+        await pause();
+        if (search.value !== video.name) throw new Error('Pointer movement changed the name filter');
+      })()`);
+      fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: true, results: ['Thumbnail failure navigation opens the list with the video name filter and preserves it after pointer movement'] }));
+      app.exit(0);
+      return;
+    }
     if (process.env.MEDIANEST_TEST_AUDIO_CAPTIONS === '1') {
       const captionResults = await run(fs.readFileSync(path.join(__dirname, 'audioCaptionTasks.browser.js'), 'utf8'));
       fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: true, results: captionResults }));

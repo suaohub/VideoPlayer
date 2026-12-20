@@ -11,6 +11,7 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 app.whenReady().then(async () => {
   const results = [];
   const windows = [];
+  let currentName = 'startup';
   const screenshot = async (win, name) => {
     if (!process.env.MEDIANEST_STARTUP_SCREENSHOTS) return;
     fs.mkdirSync(process.env.MEDIANEST_STARTUP_SCREENSHOTS, { recursive: true });
@@ -58,6 +59,7 @@ app.whenReady().then(async () => {
       { theme: 'night', width: 960, resize: true },
     ]) {
       const name = settings.palette ?? (settings.slow ? 'slow' : settings.fullscreen ? 'fullscreen' : settings.reduced ? 'reduced' : settings.fail ? 'failure' : settings.noAnimation ? 'fallback' : settings.paused ? 'paused' : settings.resize ? 'resize' : settings.theme);
+      currentName = name;
       const win = new BrowserWindow({ show: false, frame: false, width: settings.width, height: settings.fullscreen ? 720 : 640,
         webPreferences: { offscreen: true, backgroundThrottling: false } });
       windows.push(win);
@@ -95,11 +97,10 @@ app.whenReady().then(async () => {
       if (!settings.noAnimation) {
         const entering = await wait(win, value => value.phase === 'entering', 'Startup handoff did not begin');
         assert(entering.rootVisible === 'visible' && entering.inert && entering.entering, 'Handoff did not reveal a protected application behind the splash');
-        const flyingCount = settings.reduced || settings.fullscreen ? 0 : 1;
+        const flyingCount = 0;
         assert(entering.flying === flyingCount, 'Logo flight did not respect the motion setting or hidden titlebar: ' + JSON.stringify(entering));
         assert(entering.effects === (settings.reduced ? 0 : 1), 'Light effects did not respect the motion setting');
         if (settings.reduced) assert(entering.clip === 'none', 'Reduced motion still uses the expanding reveal');
-        if (flyingCount) assert(entering.sourceOpacity === 0, 'Original splash logo is still visible underneath the flying logo');
         if (settings.paused) {
           await win.webContents.executeJavaScript('document.getAnimations().forEach(animation => animation.pause())');
         } else if (settings.resize) {
@@ -122,7 +123,7 @@ app.whenReady().then(async () => {
       assert(completed.logoVisible === 'visible', 'Toolbar logo was not restored');
       await pause(80);
       await screenshot(win, 'ready-' + name);
-      results.push(`${name}, ${settings.width}px: data readiness, ${settings.reduced ? 'reduced motion' : settings.noAnimation ? 'animation fallback' : settings.paused ? 'paused-animation recovery' : settings.resize ? 'resize recovery' : 'logo flight, circular reveal and staged entrance'}, usable main window and cleanup`);
+      results.push(`${name}, ${settings.width}px: handoff while library data is pending, ${settings.reduced ? 'reduced motion' : settings.noAnimation ? 'animation fallback' : settings.paused ? 'paused-animation recovery' : settings.resize ? 'resize recovery' : 'circular reveal and staged entrance'}, usable main window and cleanup`);
       win.destroy();
     }
     if (process.env.MEDIANEST_TEST_BUILT_STARTUP === '1') {
@@ -143,7 +144,7 @@ app.whenReady().then(async () => {
   } catch (error) {
     const current = windows.findLast(win => !win.isDestroyed());
     if (current) await screenshot(current, 'startup-error').catch(() => {});
-    fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: false, error: error.stack }));
+    fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: false, error: `${currentName}: ${error.stack}` }));
     app.exit(1);
   }
 });

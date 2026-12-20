@@ -82,12 +82,13 @@ export interface ThumbnailGenerationOptions {
   timestamp?: number;
   signal?: AbortSignal;
   randomTimestamp?: boolean;
+  onDiagnostic?: (detail: string) => void;
 }
 
 export const THUMBNAIL_TIMEOUT_MS = 30000;
 
 export class ThumbnailTimeoutError extends Error {
-  constructor() { super('缩略图生成超时：单个视频处理超过 30 秒，已终止并移出本轮队列。'); this.name = 'ThumbnailTimeoutError'; }
+  constructor(detail = '') { super('缩略图生成超时：单个视频处理超过 30 秒，已终止并移出本轮队列。' + (detail ? '\n' + detail : '')); this.name = 'ThumbnailTimeoutError'; }
 }
 
 function getThumbPath(videoPath: string): string {
@@ -280,6 +281,7 @@ export async function generateThumbnailAsync(
   const hwaccel = await detectHwAccelAsync();
 
   const attempts: string[] = [];
+  let colorFallbackAttempted = false;
   const publish = () => {
     options.signal?.throwIfAborted();
     fs.renameSync(outputPath, finalPath);
@@ -287,6 +289,7 @@ export async function generateThumbnailAsync(
   };
   async function run(hwArgs: string[], vf: string, seekSeconds = ss, attemptTimeoutMs = 18000): Promise<{ ok: boolean; stderr: string }> {
     options.signal?.throwIfAborted();
+    options.onDiagnostic?.(`FFmpeg: ${ffmpeg}\n截帧: ${seekSeconds}s\n当前尝试: ${hwArgs.join(' ') || 'CPU'}; 滤镜: ${vf}\n${attempts.join('\n')}`);
     const { code, stderr } = await runProcess(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin',
       ...hwArgs, '-y',
@@ -300,7 +303,15 @@ export async function generateThumbnailAsync(
       options.signal.throwIfAborted();
     }
     const success = code === 0 && isValidThumbnailFile(outputPath);
-    if (!success) attempts.push(`${hwArgs.join(' ') || 'CPU'}@${seekSeconds.toFixed(1)}s: exit=${code}; ${stderr || '未输出有效图片'}`);
+    if (!success) {
+      attempts.push(`${hwArgs.join(' ') || 'CPU'}@${seekSeconds.toFixed(1)}s: exit=${code}; ${stderr || '未输出有效图片'}`);
+      // Some playable files have reserved color tags that recent swscale rejects.
+      // Override only the thumbnail's frame metadata before CPU scaling.
+      if (!colorFallbackAttempted && /prim:reserved|trc:reserved|csp:reserved/i.test(stderr)) {
+        colorFallbackAttempted = true;
+        return run([], 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=480:-1', seekSeconds, 8000);
+      }
+    }
     return { ok: success, stderr };
   }
 
@@ -308,7 +319,7 @@ export async function generateThumbnailAsync(
     if (hwaccel === 'cuda') {
       // ① 完整 CUDA 管线：NVDEC → 帧留在 GPU → scale_cuda → hwdownload
       if (_cudaPipelineSupported !== false) {
-        const res = await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12', ss, 10000);
+        const res = await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12', ss, 5000);
         if (res.ok) {
           _cudaPipelineSupported = true;
           _cudaDecodeSupported = true;
@@ -320,7 +331,7 @@ export async function generateThumbnailAsync(
       }
       // ② NVDEC + CPU scale（不支持 scale_cuda 的格式/编解码器）
       if (_cudaDecodeSupported !== false) {
-        const res = await run(['-hwaccel', 'cuda'], 'scale=480:-1', ss, 10000);
+        const res = await run(['-hwaccel', 'cuda'], 'scale=480:-1', ss, 5000);
         if (res.ok) {
           _cudaDecodeSupported = true;
           return publish();
@@ -329,17 +340,17 @@ export async function generateThumbnailAsync(
           _cudaDecodeSupported = false;
         }
       }
-      console.warn('[thumbnail] CUDA failed, trying d3d11va:', path.basename(videoPath));
-      if ((await run(['-hwaccel', 'd3d11va'], 'scale=480:-1', ss, 10000)).ok) return publish();
     } else if (hwaccel) {
-      if ((await run(['-hwaccel', hwaccel], 'scale=480:-1', ss, 10000)).ok) return publish();
+      if ((await run(['-hwaccel', hwaccel], 'scale=480:-1', ss, 5000)).ok) return publish();
       console.warn(`[thumbnail] GPU(${hwaccel}) failed, retrying CPU:`, path.basename(videoPath));
     }
 
     // ③ CPU 兜底（原截帧点）
-    if ((await run([], 'scale=480:-1', ss, 16000)).ok) return publish();
+    // Reserve time for software and first-frame fallback within the shared 30-second budget.
+    if ((await run([], 'scale=480:-1', ss, 8000)).ok) return publish();
     // ④ 关键帧 / 首帧兜底：避免容器时长不准或固定截帧点落在损坏 GOP 时批量失败、手动随机点却成功
-    if (ss > 0.2 && (await run([], 'scale=480:-1', 0, 14000)).ok) return publish();
+    if (ss > 0.2 && (await run([], 'scale=480:-1', 0, 6000)).ok) return publish();
+    if (hwaccel === 'cuda' && (await run(['-hwaccel', 'd3d11va'], 'scale=480:-1', ss, 5000)).ok) return publish();
 
     console.warn('[thumbnail] ffmpeg failed:', videoPath);
     throw new Error(`FFmpeg: ${ffmpeg}\n输出: ${finalPath}\n截帧: ${ss}s\n${attempts.join('\n')}`);
@@ -362,7 +373,8 @@ export async function buildThumbnailAsync(
     if (controller.signal.aborted) rejectAbort();
     else controller.signal.addEventListener('abort', rejectAbort, { once: true });
   });
-  const timer = setTimeout(() => controller.abort(new ThumbnailTimeoutError()), THUMBNAIL_TIMEOUT_MS);
+  let diagnostic = '正在读取视频基本信息';
+  const timer = setTimeout(() => controller.abort(new ThumbnailTimeoutError(diagnostic)), THUMBNAIL_TIMEOUT_MS);
   try {
     return await Promise.race([cancelled, (async () => {
       controller.signal.throwIfAborted();
@@ -379,7 +391,8 @@ export async function buildThumbnailAsync(
       const min = duration > 2 ? duration * .05 : .1;
       const max = duration > 2 ? Math.max(min, duration * .9) : Math.max(min, duration * .5);
       const timestamp = options.randomTimestamp ? min + Math.random() * (max - min) : options.timestamp;
-      const thumbnail_path = await generateThumbnailAsync(videoPath, metadata, { ...options, timestamp, signal: controller.signal });
+      const thumbnail_path = await generateThumbnailAsync(videoPath, metadata, { ...options, timestamp, signal: controller.signal,
+        onDiagnostic: detail => { diagnostic = detail; options.onDiagnostic?.(detail); } });
       controller.signal.throwIfAborted();
       return { ...metadata, thumbnail_path, timestamp };
     })()]);

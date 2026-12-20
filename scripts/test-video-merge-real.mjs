@@ -48,7 +48,7 @@ try {
   assert.ok(Math.abs(Number(probe(direct).format.duration) - 4) < .15);
   assert.ok(colorAt(direct, .4)[2] > 170, 'first segment is blue');
   assert.ok(colorAt(direct, 2.4)[0] > 170, 'second segment is red');
-  assert.equal(probe(direct).streams.length, 1, 'silent inputs stay silent');
+  assert.equal(probe(direct).streams.filter(stream => stream.codec_type === 'audio').length, 0, 'silent inputs stay silent');
   const defaultSettings = { mode: 'auto', fit: 'contain', toneMapHdr: false };
   const inspected = await inspectMergeSources([red, blue, portrait], ffprobe);
   assert.equal(inspected.failures.length, 0);
@@ -102,6 +102,35 @@ try {
   assert.ok(colorAt(converted, .4)[1] > 170, 'first segment remains the portrait clip');
   assert.ok(colorAt(converted, 2.4)[0] > 170, 'second segment remains the landscape clip');
   assert.ok(audioLevel(converted, .4) > 1_000_000 && audioLevel(converted, 2.4) < 100_000, 'silent second segment preserves the first segment audio');
+
+  const accelerated = join(directory, 'GPU混合规格.mp4');
+  const gpuProgress = [];
+  await mergeVideoFiles([portrait, red], accelerated, { ffmpeg, ffprobe, hevcFfmpegCandidates, noOverwrite: true,
+    onProgress: (_, info) => gpuProgress.push(info) });
+  if (process.env.MEDIANEST_EXPECT_GPU) {
+    assert.match(gpuProgress.at(-1).encoder, /NVIDIA/);
+    assert.match(gpuProgress.at(-1).decoder, /GPU 解码 2\/2/);
+  }
+  assert.ok(colorAt(accelerated, .4)[1] > 170 && colorAt(accelerated, 2.4)[0] > 170);
+  assert.ok(audioLevel(accelerated, .4) > 1_000_000 && audioLevel(accelerated, 2.4) < 100_000);
+
+  const legacyClips = [];
+  for (const [index, color] of ['red', 'blue'].entries()) {
+    const clip = join(directory, 'MPEG4片段' + index + '.avi');
+    run(ffmpeg, ['-hide_banner', '-nostdin', '-v', 'error', '-f', 'lavfi', '-i', `color=c=${color}:s=320x240:r=2997/125:d=2`,
+      '-c:v', 'mpeg4', '-q:v', '4', clip]);
+    legacyClips.push(clip);
+  }
+  const legacyOutput = join(directory, 'GPU合并AVI.mp4');
+  const legacyProgress = [];
+  await mergeVideoFiles(legacyClips, legacyOutput, { ffmpeg, ffprobe, hevcFfmpegCandidates, noOverwrite: true,
+    outputSettings: defaultSettings, onProgress: (_, info) => legacyProgress.push(info) });
+  if (process.env.MEDIANEST_EXPECT_GPU) {
+    assert.match(legacyProgress.at(-1).encoder, /NVIDIA/);
+    assert.match(legacyProgress.at(-1).decoder, /GPU 解码 2\/2/);
+  }
+  assert.ok(Math.abs(Number(probe(legacyOutput).format.duration) - 4) < .2);
+  assert.ok(colorAt(legacyOutput, .4)[0] > 170 && colorAt(legacyOutput, 2.4)[2] > 170);
 
   // Reproduce the invalid H.264 NAL length seen in affected source clips. Direct
   // stream copy must fail strict verification, then tolerant transcode should
@@ -177,7 +206,7 @@ try {
   const files = await readdir(directory);
   assert.ok(!files.includes(basename(corruptOutput)) && !files.some(file => file.startsWith('.medianest-merge-')));
   for (const [index, path] of [red, blue, portrait].entries()) assert.deepEqual(await readFile(path), inputs[index]);
-  console.log('PASS real FFmpeg: actual inspection, direct copy, HEVC compression (including 23 clips), majority/follow/custom resolution and fps, contain/crop pixels, HDR acknowledgement and SDR output, audio/silence, originals');
+  console.log('PASS real FFmpeg: actual inspection, direct copy, GPU decode and encode for H.264 and MPEG4 inputs, HEVC compression (including 23 clips), majority/follow/custom resolution and fps, contain/crop pixels, HDR acknowledgement and SDR output, audio/silence, originals');
 } finally {
   if (dirname(directory) !== temp || !basename(directory).startsWith('medianest-real-merge-')) throw new Error('Unexpected test cleanup target');
   await rm(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });

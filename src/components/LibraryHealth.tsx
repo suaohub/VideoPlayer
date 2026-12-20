@@ -414,7 +414,7 @@ export function LibraryHealth({
                     </div>
                     {hasFail && (
                       <div className="health-task-warning" role="status">
-                        <span>{isFinished ? '本轮部分生成失败' : '本轮已有生成失败'}：{thumbnailProgress.failed} 个，可点击下方日志路径直接跳转卡片手动重试。</span>
+                        <span>{isFinished ? '本轮部分生成失败' : '本轮已有生成失败'}：{thumbnailProgress.failed} 个，可点击下方日志路径，在列表中按名称筛选后重试。</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -509,7 +509,7 @@ export function LibraryHealth({
             <div className="health-log-header">
               <div>
                 <h2>缩略图失败日志</h2>
-                <span className="health-section-note">单条重试成功后会自动移出日志；点击路径可直接跳转到对应视频卡片手动重试</span>
+                <span className="health-section-note">重试成功或删除视频后自动移出日志；点击路径进入列表并按名称筛选</span>
               </div>
               <div className="health-log-actions">
                 {showFailures && failures.length > 0 && (
@@ -546,7 +546,7 @@ export function LibraryHealth({
                           <button
                             type="button"
                             className="health-failure-path-btn"
-                            title={`点击跳转到卡片并聚焦：${failure.path}`}
+                            title={`在列表中按名称搜索：${failure.path}`}
                             onClick={(event) => {
                               event.preventDefault();
                               event.stopPropagation();

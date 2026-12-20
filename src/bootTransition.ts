@@ -14,26 +14,24 @@ export function setBootStage(stage: BootStage, message = BOOT_MESSAGES[stage]) {
   if (status) status.textContent = message;
 }
 
-/** Reveal only after the first React render has committed its loaded data. */
-export function revealApplication() {
+/** Reveal the application and resolve after its entrance transition is cleaned up. */
+export function revealApplication(): Promise<void> {
   const root = document.getElementById('root');
-  if (!root) return;
+  if (!root) return Promise.resolve();
   const splash = document.getElementById('boot-splash');
   if (!splash) {
     root.classList.add('app-ready');
     root.removeAttribute('aria-hidden');
     root.removeAttribute('inert');
-    return;
+    return Promise.resolve();
   }
-  if (splash.classList.contains('is-exiting')) return;
+  if (splash.classList.contains('is-exiting')) return Promise.resolve();
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = reducedMotion ? 160 : 680;
   const source = splash.querySelector<HTMLImageElement>('.splash-mark img');
-  const target = root.querySelector<HTMLImageElement>('.brand-mark img');
   // 先读几何信息再批量写 DOM class，避免 Write -> Read 强制同步回流
   const sourceRect = source?.getBoundingClientRect();
-  const targetRect = target?.getBoundingClientRect();
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
 
@@ -42,16 +40,18 @@ export function revealApplication() {
   root.style.setProperty('--boot-handoff-duration', `${duration}ms`);
 
   const animations: Animation[] = [];
-  let flyingMark: HTMLImageElement | null = null;
   let effects: HTMLDivElement | null = null;
   let cleaned = false;
+  let resolveTransition!: () => void;
+  const transitionFinished = new Promise<void>((resolve) => {
+    resolveTransition = resolve;
+  });
 
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
     window.clearTimeout(fallback);
     window.removeEventListener('resize', cleanup);
-    flyingMark?.remove();
     effects?.remove();
     splash.remove();
     root.classList.remove('app-entering', 'has-boot-logo-flight');
@@ -59,6 +59,7 @@ export function revealApplication() {
     root.removeAttribute('inert');
     document.documentElement.dataset.bootState = 'complete';
     animations.forEach(animation => animation.cancel());
+    resolveTransition();
   };
 
   const fallback = window.setTimeout(cleanup, duration + 200);
@@ -90,47 +91,6 @@ export function revealApplication() {
       }));
     }
 
-    if (!reducedMotion && source && sourceRect && targetRect && sourceRect.width > 0 && targetRect.width > 0) {
-      flyingMark = source.cloneNode(false) as HTMLImageElement;
-      flyingMark.removeAttribute('id');
-      flyingMark.className = 'boot-flying-mark';
-      flyingMark.alt = '';
-      flyingMark.setAttribute('aria-hidden', 'true');
-      Object.assign(flyingMark.style, {
-        left: `${sourceRect.left}px`,
-        top: `${sourceRect.top}px`,
-        width: `${sourceRect.width}px`,
-        height: `${sourceRect.height}px`,
-      });
-      document.body.appendChild(flyingMark);
-      splash.classList.add('has-logo-flight');
-      root.classList.add('has-boot-logo-flight');
-
-      const endX = targetRect.left + targetRect.width / 2;
-      const endY = targetRect.top + targetRect.height / 2;
-      const dx = endX - originX;
-      const dy = endY - originY;
-      const scaleX = targetRect.width / sourceRect.width;
-      const scaleY = targetRect.height / sourceRect.height;
-
-      animations.push(flyingMark.animate([
-        { transform: 'translate3d(0px, 0px, 0) scale(1, 1)', opacity: 1 },
-        {
-          offset: 0.85,
-          transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX * 1.05}, ${scaleY * 1.05})`,
-          opacity: 1,
-        },
-        {
-          transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`,
-          opacity: 1,
-        },
-      ], {
-        duration: Math.round(duration * 0.86),
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        fill: 'both',
-      }));
-    }
-
     animations.push(splash.animate(
       reducedMotion
         ? [{ opacity: 1 }, { opacity: 0 }]
@@ -150,4 +110,6 @@ export function revealApplication() {
   } catch {
     cleanup();
   }
+
+  return transitionFinished;
 }

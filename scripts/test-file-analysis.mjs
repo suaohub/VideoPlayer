@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const temporaryRoot = resolve(tmpdir());
 const directory = await mkdtemp(join(temporaryRoot, 'medianest-analysis-'));
 try {
-  await build({ absWorkingDir: root, entryPoints: ['electron/queries.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: join(directory, 'queries.cjs'), plugins: [{
+  await build({ absWorkingDir: root, entryPoints: ['electron/queries.ts'], bundle: true, platform: 'node', format: 'cjs', external: ['electron'], outfile: join(directory, 'queries.cjs'), plugins: [{
     name: 'isolated-analysis-db', setup(builder) {
       builder.onResolve({ filter: /^\.\/db$/ }, () => ({ path: 'db', namespace: 'analysis' }));
       builder.onResolve({ filter: /^\.\/thumbnail$/ }, () => ({ path: 'thumbnail', namespace: 'analysis' }));

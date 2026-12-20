@@ -8,6 +8,7 @@ export interface MergeProgressInfo {
   currentClip?: string;
   attempt?: number;
   encoder?: string;
+  decoder?: string;
   encoderDetails?: string[];
   outputPath?: string;
   phase: 'checking' | 'copying' | 'encoding' | 'verifying' | 'publishing' | 'complete';

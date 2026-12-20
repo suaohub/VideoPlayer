@@ -19,6 +19,12 @@ app.whenReady().then(async () => {
   try {
     await window.loadFile(path.join(directory, 'index.html'));
     await pause(120);
+    if (process.env.MEDIANEST_MERGE_TASK_TESTS === '1') {
+      const results = await window.webContents.executeJavaScript('window.runMergeTaskClearTests()');
+      fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: true, results }));
+      app.exit(0);
+      return;
+    }
     const results = await window.webContents.executeJavaScript('window.runMergeTests()');
     await window.webContents.executeJavaScript('window.resetMergeBoard()');
     await pause(220);

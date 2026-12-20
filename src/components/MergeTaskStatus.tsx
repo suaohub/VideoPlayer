@@ -11,13 +11,13 @@ export interface MergeTaskStatusProps {
 }
 
 export function MergeTaskStatus({ state, count, progress, onOpen, onDismiss }: MergeTaskStatusProps) {
+  if (state === 'idle') return null;
   const running = state === 'running';
   const percent = Math.round(Math.max(0, Math.min(1, progress ?? 0)) * 100);
-  const terminal = !running && state !== 'idle';
   return <span className={'merge-toolbar-status-wrap is-' + state}>
     <button type="button" className={'merge-toolbar-status is-' + state}
       title={running ? '查看合并任务 · 当前进度 ' + percent + '%' : '查看合并任务详情'}
-      disabled={!onOpen || state === 'idle'} onClick={onOpen}>
+      disabled={!onOpen} onClick={onOpen}>
       {state === 'success' ? <CheckCircle2 size={14} aria-hidden="true" />
         : state === 'error' || state === 'partial' || state === 'canceled' ? <AlertCircle size={14} aria-hidden="true" />
         : <span className="merge-status-light" aria-hidden="true" />}
@@ -28,7 +28,7 @@ export function MergeTaskStatus({ state, count, progress, onOpen, onDismiss }: M
       {state === 'error' && <span>失败</span>}
       {state === 'canceled' && <span>已取消</span>}
     </button>
-    {terminal && onDismiss && <button type="button" className="merge-toolbar-status-dismiss"
+    {!running && onDismiss && <button type="button" className="merge-toolbar-status-dismiss"
       aria-label="隐藏合并状态" title="隐藏状态提示，保留任务结果" onClick={onDismiss}><X size={13} /></button>}
   </span>;
 }

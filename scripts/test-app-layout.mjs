@@ -21,6 +21,12 @@ try {
       window.emitTestMetadata = data => { for (const cb of metadata) cb(data); };
       window.emitTestThumbnails = data => { for (const cb of thumbnails) cb(data); };
       const ended = new Set();
+      window.prepareThumbnailFailureTest = async () => {
+        const video = (await api.getVideos({ mediaType: 'video', markedForDeletion: false }))[0];
+        api.getThumbnailFailures = async () => [{ path: video.path, time: Date.now(), reason: '测试截图失败', detail: 'test' }];
+        api.findVideoByPath = async () => video;
+        return video;
+      };
       api.onEnded = cb => { ended.add(cb); return () => ended.delete(cb); };
       window.emitTestAudioEnded = () => { for (const cb of [...ended]) cb(); };` + captionTaskFixture, resolveDir: root, loader: 'tsx' }, bundle: true,
     platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file' },

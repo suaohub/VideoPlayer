@@ -2,6 +2,7 @@ import { getDb } from './db';
 import * as path from 'path';
 import { normalizeThumbnailUrl } from './thumbnail';
 import { extsForType, MediaType } from './media';
+import { clearThumbnailFailures } from './thumbnailFailures';
 
 // 所有被标记隐藏的目录，以及它们的后代目录。
 const HIDDEN_FOLDERS_CTE = `
@@ -362,8 +363,8 @@ export function deleteFolderCascade(folderId: number, clearPlaybackHistory = fal
 
   // 删除前先收集缩略图 URL
   const rows = db.prepare(
-    `SELECT thumbnail_path FROM videos WHERE ${subtreeFilter}`
-  ).all(folder.path, like) as { thumbnail_path: string | null }[];
+    `SELECT path, thumbnail_path FROM videos WHERE ${subtreeFilter}`
+  ).all(folder.path, like) as { path: string; thumbnail_path: string | null }[];
   const thumbnailUrls = rows.map((r) => r.thumbnail_path).filter(Boolean) as string[];
 
   const tx = db.transaction(() => {
@@ -382,6 +383,8 @@ export function deleteFolderCascade(folderId: number, clearPlaybackHistory = fal
     db.prepare(`DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM video_tags)`).run();
   });
   tx();
+
+  clearThumbnailFailures(rows.map(row => row.path));
 
   return { thumbnailUrls, videoCount: rows.length };
 }
@@ -1134,6 +1137,7 @@ export function deleteVideoRecords(videoIds: number[]): { thumbnailUrls: string[
   if (videoIds.length === 0) return { thumbnailUrls: [], deletedCount: 0 };
   const db = getDb();
   const thumbnailUrls: string[] = [];
+  const deletedPaths: string[] = [];
   let deletedCount = 0;
 
   const tx = db.transaction(() => {
@@ -1141,8 +1145,9 @@ export function deleteVideoRecords(videoIds: number[]): { thumbnailUrls: string[
       const batch = videoIds.slice(offset, offset + 500);
       const placeholders = batch.map(() => '?').join(',');
       const rows = db.prepare(
-        `SELECT thumbnail_path FROM videos WHERE id IN (${placeholders})`
-      ).all(...batch) as { thumbnail_path: string | null }[];
+        `SELECT path, thumbnail_path FROM videos WHERE id IN (${placeholders})`
+      ).all(...batch) as { path: string; thumbnail_path: string | null }[];
+      deletedPaths.push(...rows.map(row => row.path));
       thumbnailUrls.push(...rows.map((row) => row.thumbnail_path).filter(Boolean) as string[]);
 
       db.prepare(`DELETE FROM video_tags WHERE video_id IN (${placeholders})`).run(...batch);
@@ -1155,6 +1160,7 @@ export function deleteVideoRecords(videoIds: number[]): { thumbnailUrls: string[
   });
   tx();
 
+  clearThumbnailFailures(deletedPaths);
   return { thumbnailUrls, deletedCount };
 }
 

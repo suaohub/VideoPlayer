@@ -30,6 +30,9 @@ globalThis.__mergeSpawn = (binary, args) => {
       } else if (args.includes('-version')) {
         child.stdout.write(`ffmpeg version ${binary === 'requires-new-driver' ? '9.0.2' : '8.0.1'} test build\n`);
       } else if (args.includes('null')) {
+        if (args.includes('-hwaccel') && mode === 'decode-probe-fails') {
+          child.stderr.write('simulated unsupported hardware decoder'); child.emit('close', 1); return;
+        }
         if (args.includes('lavfi') && (mode === 'hevc-probe-fails' || binary === 'requires-new-driver' || binary === 'broken-compatible')) {
           if (args.includes('hevc_nvenc')) child.stderr.write(binary === 'broken-compatible'
             ? '[hevc_nvenc @ 0001] No capable devices found'
@@ -72,7 +75,9 @@ globalThis.__mergeSpawn = (binary, args) => {
           return;
         }
         if (mode === 'encoder-fails' || (mode === 'copy-fails' && args.includes('copy')) || (mode === 'hardware-fails' && args.includes('h264_nvenc'))
-          || ((mode === 'hevc-encode-fails' || binary === 'fails-on-real-input') && args.includes('hevc_nvenc'))) {
+          || ((mode === 'hevc-encode-fails' || binary === 'fails-on-real-input') && args.includes('hevc_nvenc'))
+          || (binary === 'fails-on-h264-input' && args.includes('h264_nvenc'))
+          || (mode === 'hardware-decode-fails' && args.includes('-hwaccel'))) {
           child.stderr.write('simulated encoder failure');
           child.emit('close', 1);
           return;
@@ -169,7 +174,7 @@ try {
   await mergeVideoFiles([first, second], output, { ...options, onProgress: (value) => updates.push(value) });
   assert.equal(JSON.parse(await readFile(output, 'utf8')).format.duration, '3');
   assert.equal(updates.at(-1), 1);
-  const filter = commands.find((command) => command.binary === 'encode').args;
+  const filter = commands.find((command) => command.args.includes('[outv]')).args;
   assert.match(filter[filter.indexOf('-filter_complex') + 1], /anullsrc=r=48000:cl=stereo/);
   assert.match(filter[filter.indexOf('-filter_complex') + 1], /apad,atrim=duration=1/);
   assert.notEqual(filter.at(-1), output, 'encoder only writes temporary output');
@@ -307,7 +312,50 @@ try {
   assert.ok(commands.some((command) => command.args.includes('-filter_complex') && command.args.includes('h264_nvenc')));
   assert.ok(commands.some((command) => command.args.includes('-filter_complex') && command.args.includes('libx264')));
   assert.ok(hardwareReports.some((info) => info?.note?.includes('CPU')));
-  assert.equal((await selectMergeEncoder('encode-new-adapter', false)).name, 'libx264');
+  assert.equal((await selectMergeEncoder('encode-new-adapter', false)).name, 'h264_nvenc',
+    'a failed real encode allows the next job to probe hardware again');
+
+  mode = 'success'; commands = [];
+  const h264Reports = [];
+  await mergeVideoFiles([first, second], join(directory, 'h264-compatible-build.mp4'), {
+    ...options, ffmpeg: 'requires-new-driver', hevcFfmpegCandidates: ['broken-compatible', 'compatible'],
+    onProgress: (_, info) => h264Reports.push(info),
+  });
+  assert.equal(commands.find(({ args }) => args.includes('[outv]')).binary, 'compatible');
+  assert.match(h264Reports.at(-1).encoder, /NVIDIA/);
+  assert.ok(h264Reports.at(-1).encoderDetails.some(detail => detail.includes('compatible：h264_nvenc')));
+
+  commands = [];
+  await mergeVideoFiles([first, second], join(directory, 'h264-retry-build.mp4'), {
+    ...options, hevcFfmpegCandidates: ['fails-on-h264-input', 'compatible'],
+  });
+  assert.deepEqual(commands.filter(({ args }) => args.includes('[outv]')).map(({ binary }) => binary),
+    ['fails-on-h264-input', 'compatible'], 'H.264 retries the next compatibility build before CPU encoding');
+
+  const decodeFirst = join(directory, '硬件解码1.avi');
+  const decodeSecond = join(directory, '硬件解码2.avi');
+  for (const [path, duration] of [[decodeFirst, 1], [decodeSecond, 2]]) {
+    const info = media(duration);
+    Object.assign(info.streams[0], { codec_name: 'mpeg4', pix_fmt: 'yuv420p' });
+    await writeFile(path, JSON.stringify(info));
+  }
+  for (const scenario of ['success', 'decode-probe-fails', 'hardware-decode-fails']) {
+    mode = scenario; commands = [];
+    const decodeReports = [];
+    await mergeVideoFiles([decodeFirst, decodeSecond], join(directory, scenario + '-decode.mp4'), {
+      ...options, ffmpeg: 'decoder-' + scenario, onProgress: (_, info) => decodeReports.push(info),
+    });
+    const encodes = commands.filter(({ args }) => args.includes('[outv]'));
+    assert.ok(encodes.every(({ args }) => args.includes('h264_nvenc')), 'decode fallback preserves GPU encoding');
+    assert.equal(encodes[0].args.filter(arg => arg === '-hwaccel').length, scenario === 'decode-probe-fails' ? 0 : 2,
+      'hardware decode is enabled independently for each supported input');
+    assert.equal(encodes.length, scenario === 'hardware-decode-fails' ? 2 : 1);
+    if (scenario === 'hardware-decode-fails') {
+      assert.ok(!encodes[1].args.includes('-hwaccel'));
+      assert.match(decodeReports.at(-1).note, /已改用 CPU 解码/);
+    }
+    assert.match(decodeReports.at(-1).decoder, scenario === 'success' ? /GPU 解码 2\/2/ : /CPU 解码/);
+  }
 
   mode = 'stall'; commands = [];
   const timedOut = join(directory, 'timeout.mp4');

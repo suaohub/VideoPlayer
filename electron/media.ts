@@ -55,6 +55,7 @@ export function isComicExt(ext: string | null | undefined): boolean {
 }
 
 export function isSupportedMediaFile(filePath: string): boolean {
+  if (path.basename(filePath).startsWith('.medianest-merge-')) return false;
   return isVideoFile(filePath) || isAudioFile(filePath) || isTextFile(filePath);
 }
 

@@ -37,7 +37,7 @@ function clock() {
 function setup(rows, cpuCount = 1) {
   const time = clock(), files = new Map(rows.map(row => [row.path, 100]));
   const calls = [], failures = [], progress = [], ready = [];
-  const config = { slow: false, basicDelay: 2, fullDelay: 2 };
+  const config = { slow: false, basicDelay: 2, fullDelay: 2, reservedColor: false, stalledHardware: false };
   const fs = {
     mkdirSync() {}, existsSync: file => files.has(file),
     statSync: file => { if (!files.has(file)) throw new Error('ENOENT'); return { size: files.get(file), isFile: () => files.get(file) !== -1 }; },
@@ -55,12 +55,15 @@ function setup(rows, cpuCount = 1) {
     child.kill = () => { call.killed = true; call.killedAt = time.now(); time.clearTimeout(timer); time.setTimeout(() => child.emit('close', null), 0); return true; };
     const hardware = args.includes('-hwaccels'), probe = bin === 'ffprobe';
     const full = probe && args.join(' ').includes('codec_name');
-    const delay = hardware ? 1 : probe ? (full ? config.fullDelay : config.basicDelay) : config.slow ? 10000 : 2;
+    const stalledHardware = config.stalledHardware && args.includes('-hwaccel');
+    const badColor = config.reservedColor && !args.join(' ').includes('setparams=');
+    const delay = hardware ? 1 : probe ? (full ? config.fullDelay : config.basicDelay) : config.slow || stalledHardware ? 10000 : 2;
     timer = time.setTimeout(() => {
       if (hardware) child.stdout.emit('data', 'cuda');
       else if (probe) child.stdout.emit('data', JSON.stringify({ format: { duration: '12' }, streams: [{ codec_type: 'video', width: 640, height: 360, ...(full ? { codec_name: 'h264', pix_fmt: 'yuv420p' } : {}) }] }));
-      else if (!config.slow) files.set(args.at(-1), 100);
-      child.emit('close', !hardware && !probe && config.slow ? 1 : 0);
+      else if (badColor) child.stderr.emit('data', 'Unsupported input: fmt:nv12 csp:bt709 prim:reserved trc:reserved');
+      else if (!config.slow && !stalledHardware) files.set(args.at(-1), 100);
+      child.emit('close', !hardware && !probe && (config.slow || stalledHardware || badColor) ? 1 : 0);
     }, delay);
     return child;
   };
@@ -152,7 +155,10 @@ const row = (id, overrides = {}) => ({ id, path: `C:/media/${id}.mp4`, ext: '.mp
   assert.equal(state.failures.length, 1); assert.match(state.failures[0][1], /超过 30 秒/);
   assert.equal(state.failures[0][0], rows[0].path, 'failure log identifies the source video');
   assert.ok(state.calls.some(call => call.killed), 'timed-out child is terminated');
-  assert.equal(state.calls.find(call => call.killed).killedAt, 30000, 'fallback attempts share one deadline');
+  assert.ok(state.calls.some(call => call.killedAt === 30000), 'fallback attempts share one deadline');
+  assert.ok(state.calls.some(call => call.bin === 'ffmpeg' && !call.args.includes('-hwaccel') && !call.args.includes('-hwaccels')),
+    'CPU fallback is attempted before the total deadline');
+  assert.match(state.failures[0][1], /当前尝试|正在读取/);
   assert.equal(state.ready.some(item => item.id === 1), false, 'timed-out result is not published');
   assert.equal([...state.files.keys()].some(file => file.endsWith('.tmp.jpg')), false);
   const previousCalls = state.calls.length;
@@ -160,6 +166,28 @@ const row = (id, overrides = {}) => ({ id, path: `C:/media/${id}.mp4`, ext: '.mp
   assert.equal(state.queue.getThumbnailProgress().failed, 1, 'completed batch summary is retained');
   console.log('PASS 30-second total deadline, termination, log, next file, and retained failure summary');
 }
+// Reserved color tags and stalled GPU attempts still allow a valid CPU thumbnail.
+for (const scenario of ['reservedColor', 'stalledHardware']) {
+  const state = setup([row(1, { duration: 12, width: 640, height: 360 })]);
+  state.config[scenario] = true;
+  state.queue.enqueueThumbnails([1]); await state.time.advance(20000);
+  assert.equal(state.queue.getThumbnailProgress().completed, 1);
+  assert.equal(state.failures.length, 0);
+  if (scenario === 'reservedColor') {
+    assert.ok(state.calls.some(call => call.args.join(' ').includes('setparams=color_primaries=bt709')));
+  }
+}
+console.log('PASS reserved color fallback and GPU timeouts leave time for CPU thumbnails');
+
+// A deleted video cannot recreate its failure log when an in-flight task ends.
+{
+  const rows = [row(1)], state = setup(rows);
+  state.config.slow = true;
+  state.queue.enqueueThumbnails([1]); await state.time.advance(10);
+  rows.length = 0; await state.time.advance(40000);
+  assert.equal(state.failures.length, 0);
+}
+
 // A stalled initial probe also expires, and manual retry starts a fresh batch.
 {
   const rows = [row(1)], state = setup(rows);
@@ -247,6 +275,21 @@ const row = (id, overrides = {}) => ({ id, path: `C:/media/${id}.mp4`, ext: '.mp
     const restored = loadLogger().getThumbnailFailures();
     assert.equal(restored.length, 1); assert.equal(restored[0].path, source);
     assert.match(restored[0].reason, /超过 30 秒/); assert.match(restored[0].detail, /移出本轮队列/);
+    const logger = loadLogger();
+    assert.equal(logger.explainThumbnailFailure('timeout; prim:reserved trc:reserved'), '视频色彩参数含保留值，FFmpeg 截图转换失败。');
+    const present = path.join(directory, 'existing.mp4');
+    const deleted = path.join(directory, 'deleted.mp4');
+    const removedRecord = path.join(directory, 'removed.mp4');
+    realFs.writeFileSync(present, 'video'); realFs.writeFileSync(removedRecord, 'video');
+    for (const file of [present, deleted, removedRecord, path.join(directory, '.medianest-merge-test.mp4')]) {
+      logger.recordThumbnailFailure(file, 'test failure');
+    }
+    const pruned = logger.getThumbnailFailures(file => file !== removedRecord);
+    assert.ok(pruned.some(item => item.path === present));
+    assert.ok(!pruned.some(item => item.path === deleted || item.path === removedRecord || item.path.includes('.medianest-merge-')));
+    assert.ok(pruned.some(item => item.path === source), 'offline drive diagnostics remain');
+    logger.clearThumbnailFailures([present, source]);
+    assert.equal(logger.getThumbnailFailures().length, 0, 'batch deletion removes persistent records');
     console.log('PASS persistent failure log includes source path and timeout reason');
   } finally {
     assert.ok(directory.startsWith(path.join(tmpdir(), 'medianest-thumbnail-log-test-')));

@@ -42,7 +42,8 @@
 .merge-task-error, .merge-task-note { margin: 0; padding: 8px 10px; overflow-wrap: anywhere; font-size: 11px; line-height: 1.6; }
 .merge-task-error { max-height: 100px; overflow: auto; }
 .merge-task-note { color: var(--text-secondary); }
-.merge-task-panel footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line-subtle); padding: 10px 16px; color: var(--text-secondary); font-size: 11px; }
+.merge-task-panel footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line-subtle); padding: 10px 16px; color: var(--text-secondary); font-size: 11px; }
+.merge-task-panel footer > span { flex: 1 1 180px; }
 .merge-task-panel footer button { flex-shrink: 0; }
 .merge-task-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 640px) { .merge-task-panel { top: 72px; right: 10px; max-height: calc(100dvh - 92px); width: calc(100vw - 20px); } }

@@ -684,11 +684,19 @@ ipcMain.handle('merge-videos', async ({ sender }, videoPaths: string[], _totalDu
     if (protectedPaths !== undefined && (!Array.isArray(protectedPaths) || protectedPaths.some(path => typeof path !== 'string' || !path.trim()))) throw new Error('视频路径无效');
     const nextOutput = () => chooseMergeOutput(paths, outputName, outputDirectory);
     // A preview can use its own encoder even when the current profile cannot see the per-user tools.
-    const toolRoots = [app.isPackaged ? process.resourcesPath : app.getAppPath(), app.getPath('userData'), defaultUserData];
+    const appDataUserData = process.env.APPDATA ? join(process.env.APPDATA, 'videoplayer') : '';
+    const toolRoots = [
+      app.isPackaged ? process.resourcesPath : app.getAppPath(),
+      app.getPath('userData'),
+      defaultUserData,
+      appDataUserData,
+    ];
     const hevcFfmpegCandidates = process.platform === 'win32' ? [...new Set(toolRoots)]
       .map(directory => join(directory, 'media-tools', 'hevc', 'ffmpeg.exe')).filter(path => existsSync(path)) : [];
+    const mergeFfmpeg = hevcFfmpegCandidates[0] ?? resolveBinary('ffmpeg');
+    console.info('[merge] FFmpeg candidates:', [mergeFfmpeg, ...hevcFfmpegCandidates.slice(1), resolveBinary('ffmpeg')]);
     const output = await mergeVideoFiles(paths, await nextOutput(), {
-      ffmpeg: resolveBinary('ffmpeg'), ffprobe: resolveBinary('ffprobe'),
+      ffmpeg: mergeFfmpeg, ffprobe: resolveBinary('ffprobe'),
       hevcFfmpegCandidates,
       protectedPaths: protectedPaths ?? paths,
       noOverwrite: true,
@@ -1292,7 +1300,10 @@ ipcMain.handle('generate-metadata-full-speed', (event) => {
   return { total: batch.total };
 });
 
-ipcMain.handle('get-thumbnail-failures', () => getThumbnailFailures());
+ipcMain.handle('get-thumbnail-failures', () => {
+  const find = getDb().prepare('SELECT 1 FROM videos WHERE path = ? COLLATE NOCASE');
+  return getThumbnailFailures(filePath => Boolean(find.get(filePath)));
+});
 ipcMain.handle('clear-thumbnail-failures', () => {
   clearAllThumbnailFailures();
   return { success: true };
@@ -1369,7 +1380,8 @@ ipcMain.handle('regenerate-thumbnail', async (event, videoId: number) => {
     return { success: true, timestamp, thumbnail_path: refreshedThumbnailPath };
   } catch (error) {
     console.error('[regenerate-thumbnail] failed:', error);
-    recordThumbnailFailure(row.path, error instanceof Error ? error.message : String(error));
+    const current = db.prepare('SELECT path FROM videos WHERE id = ?').get(videoId) as { path: string } | undefined;
+    if (current?.path === row.path) recordThumbnailFailure(row.path, error instanceof Error ? error.message : String(error));
     return { success: false, error: String(error) };
   }
 });

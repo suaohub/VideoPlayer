@@ -219,6 +219,7 @@ function App() {
   const [settingsBackdropBlur, setSettingsBackdropBlur] = useState(14);
   const [transparencyAreas, setTransparencyAreas] = useState<TransparencyAreas>(DEFAULT_TRANSPARENCY_AREAS);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const [bootContentReady, setBootContentReady] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isViewportFullscreen, setIsViewportFullscreen] = useState(false);
@@ -294,7 +295,6 @@ function App() {
   const thumbnailSpeedChangingRef = useRef(false);
   const [generatingHealthMetadata, setGeneratingHealthMetadata] = useState(false);
   const [metadataProgress, setMetadataProgress] = useState<MetadataGenerationProgress | null>(null);
-  const [pendingFocusVideoId, setPendingFocusVideoId] = useState<number | null>(null);
   const metadataGenerationRef = useRef(false);
   const overviewRequestId = useRef(0);
   const videosRequestId = useRef(0);
@@ -477,7 +477,7 @@ function App() {
     } finally {
       setOrganizePreviewLoading(false);
     }
-  }, [organizeCategories, organizeOutputPath]);
+  }, []);
 
   const loadLibraryHealth = useCallback(async () => {
     setHealthLoading(true);
@@ -679,7 +679,10 @@ function App() {
         // 等待 React 提交首屏数据后再显示根节点，避免闪过“无数据”状态。
         window.requestAnimationFrame(() => {
           window.requestAnimationFrame(() => {
-            revealApplication();
+            void revealApplication().then(() => {
+              setPreferencesLoaded(true);
+              setBootContentReady(true);
+            });
           });
         });
       }, remaining);
@@ -796,21 +799,33 @@ function App() {
       if (savedOrganizeOutputPath) {
         setOrganizeOutputPath(savedOrganizeOutputPath);
       }
+      // Start the first-screen requests while the splash is still covering the app.
+      // The reveal waits for these requests, so the user never sees an empty shell.
       setPreferencesLoaded(true);
+      setBootContentReady(true);
       setBootStage('library');
-      // 首屏所需请求全部完成后再退出开屏；单个模块失败也不能提前露出空壳界面。
       await Promise.allSettled([
         refreshOrganizeCategories(),
         refreshAll(),
         loadVideos(),
         loadOrganizePreview(),
+        loadOverview(),
       ]);
       finishSplash();
     })().catch((error) => {
       console.error('[startup] initialization failed', error);
       finishSplash(true);
     });
-  }, [refreshAll, loadVideos, loadOverview, refreshOrganizeCategories, loadOrganizePreview]);
+  }, []);
+
+  useEffect(() => {
+    if (!bootContentReady) return;
+    void Promise.allSettled([
+      refreshOrganizeCategories(),
+      refreshAll(),
+      loadOrganizePreview(),
+    ]);
+  }, [bootContentReady, loadOrganizePreview, refreshAll, refreshOrganizeCategories]);
 
   useEffect(() => {
     if (!sidebarResizing) return;
@@ -836,27 +851,27 @@ function App() {
   }, [sidebarResizing]);
 
   useEffect(() => {
-    if (preferencesLoaded && activePage === 'overview') {
+    if (preferencesLoaded && bootContentReady && activePage === 'overview') {
       void loadOverview();
     }
-  }, [activePage, loadOverview, preferencesLoaded, unmountedDrives]);
+  }, [activePage, bootContentReady, loadOverview, preferencesLoaded, unmountedDrives]);
 
   useEffect(() => {
     if (preferencesLoaded) void api.setSetting('categoryTooltipEnabled', categoryTooltipEnabled ? '1' : '0');
   }, [categoryTooltipEnabled, preferencesLoaded]);
 
   useEffect(() => {
-    if (preferencesLoaded && activePage === 'health') {
+    if (preferencesLoaded && bootContentReady && activePage === 'health') {
       void loadLibraryHealth();
     }
-  }, [activePage, loadLibraryHealth, preferencesLoaded]);
+  }, [activePage, bootContentReady, loadLibraryHealth, preferencesLoaded]);
 
   const mediaTypeRef = useRef<MediaType>(mediaType);
   useEffect(() => {
-    if (!preferencesLoaded || mediaTypeRef.current === mediaType) return;
+    if (!preferencesLoaded || !bootContentReady || mediaTypeRef.current === mediaType) return;
     mediaTypeRef.current = mediaType;
     void refreshAll();
-  }, [mediaType, preferencesLoaded, refreshAll]);
+  }, [bootContentReady, mediaType, preferencesLoaded, refreshAll]);
 
   // mpv 退出后刷新概览与媒体列表，让断点、播放器内收藏和标删状态立刻同步。
   useEffect(() => {
@@ -994,8 +1009,9 @@ function App() {
 
   // 过滤条件变化时重新加载
   useEffect(() => {
+    if (!bootContentReady) return;
     loadVideos();
-  }, [loadVideos]);
+  }, [bootContentReady, loadVideos]);
 
   // 导入视频文件或文件夹
   const handleImport = async () => {
@@ -2074,6 +2090,17 @@ function App() {
     void runMergeTasks();
   };
 
+  const clearFinishedMergeTasks = () => {
+    if (mergeRunRef.current || mergeCleanupRef.current) return;
+    updateMergeTasks(groups => groups.filter(group => group.status === 'waiting' || group.status === 'running'));
+    if (mergeTasksRef.current.length === 0) {
+      setMergeTaskState('idle');
+      setMergeProgress(null);
+      setMergeTaskStatusDismissed(false);
+      setMergeTaskOpen(false);
+    }
+  };
+
   const runMergeTasks = async () => {
     if (mergeRunRef.current || mergeCleanupRef.current || !mergeTasksRef.current.some(group => group.status === 'waiting')) return;
     mergeRunRef.current = true;
@@ -2526,11 +2553,13 @@ function App() {
                   setMediaType('video');
                   setShowFavorited(false);
                   setShowFavoritedInList(true);
-                  setSearch('');
+                  setViewMode('list');
+                  setSearch(matched.name);
                   setSidebarFolderTab('source');
                   setMergeSelectionMode(false);
+                  setBatchSelectionMode(false);
+                  setStampMode(false);
                   setSelectedFolderIds(matched.folder_id != null ? [matched.folder_id] : []);
-                  setPendingFocusVideoId(matched.id);
                 }}
               />
             ) : activePage === 'trash' ? (
@@ -2662,8 +2691,6 @@ function App() {
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
                   viewMode={viewMode}
-                  focusTargetVideoId={pendingFocusVideoId}
-                  onFocusTargetHandled={() => setPendingFocusVideoId(null)}
                 />
               </>
             )}
@@ -2701,7 +2728,7 @@ function App() {
 
 
       {mergeTaskOpen && <VideoMergeTaskPanel groups={mergeTaskGroups} progress={mergeProgress} busy={mergeBusy} onClose={closeMergeTask}
-        cancelling={mergeCancelling} onCancel={cancelMergeTask} onRetry={retryMergeTask}
+        cancelling={mergeCancelling} onCancel={cancelMergeTask} onRetry={retryMergeTask} onClear={clearFinishedMergeTasks}
         cleanupId={mergeCleanupId} onMarkSources={group => { void markMergeSources(group); }}
         onReveal={path => { void window.electronAPI?.openVideoDirectory(path); }}
         onPlay={path => { void api.playVideo(path, { alertOnError: false, playlistPaths: [path] }).then(result => {
