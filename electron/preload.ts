@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { MergeOutputSettings } from '../src/mergeOutput';
-import type { VideoFilter, MergeProgressInfo, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from '../src/types';
+import type { VideoFilter, MergeProgressInfo, CompressProgressInfo, CompressSettings, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from '../src/types';
 import type { AudioCaptionTask, AudioCaptionTaskRequest } from '../src/types';
 import type { ShortcutMap } from '../src/shortcuts';
 
@@ -117,6 +117,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = (_event: Electron.IpcRendererEvent, progress: number, info?: MergeProgressInfo) => callback(progress, info);
     ipcRenderer.on('merge-progress', listener);
     return () => ipcRenderer.removeListener('merge-progress', listener);
+  },
+  compressVideo: (videoId: number, videoPath: string, settings: CompressSettings) => ipcRenderer.invoke('compress-video', videoId, videoPath, settings),
+  cancelCompress: () => ipcRenderer.invoke('cancel-compress'),
+  onCompressProgress: (callback: (progress: number, info?: CompressProgressInfo) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: number, info?: CompressProgressInfo) => callback(progress, info);
+    ipcRenderer.on('compress-progress', listener);
+    return () => ipcRenderer.removeListener('compress-progress', listener);
   },
   importFolders: (paths: string[]) => ipcRenderer.invoke('import-folders', paths),
   importVideoFiles: (paths: string[]) => ipcRenderer.invoke('import-video-files', paths),

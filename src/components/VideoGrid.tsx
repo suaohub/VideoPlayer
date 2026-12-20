@@ -1,7 +1,7 @@
 import { memo, useRef, useState, useEffect, useCallback, useLayoutEffect, useMemo } from 'react';
 import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus, Stamp, Eraser } from 'lucide-react';
+import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus, Stamp, Eraser, Minimize2 } from 'lucide-react';
 import { OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
 import { formatBytes } from '../formatBytes';
@@ -42,6 +42,8 @@ interface VideoGridProps {
   viewMode?: LibraryViewMode;
   focusTargetVideoId?: number | null;
   onFocusTargetHandled?: () => void;
+  onCompressVideo?: (video: Video) => void;
+  onCompressVideos?: (videos: Video[]) => void;
 }
 
 const GAP = 12;
@@ -523,7 +525,7 @@ const VideoListRow = memo(function VideoListRow({
   );
 });
 
-export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled }: VideoGridProps) {
+export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 用 Map 存 ref，key=video.id，虚拟化后 index 不再稳定
   const cardEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -1641,13 +1643,24 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
             );
           })()}
           {contextMenu && (() => {
+            const canCompress = Boolean(onCompressVideo && isVideoFile(contextMenu.video.ext));
             return createPortal(
               <div
                 role="menu"
                 className="app-context-menu"
                 onClick={(event) => event.stopPropagation()}
-                style={{ left: Math.min(contextMenu.x, window.innerWidth - 238), top: Math.min(contextMenu.y, window.innerHeight - 70) }}
+                style={{ left: Math.min(contextMenu.x, window.innerWidth - 238), top: Math.min(contextMenu.y, window.innerHeight - (canCompress ? 112 : 70)) }}
               >
+                {canCompress && (
+                  <button
+                    role="menuitem"
+                    className="app-context-menu-item"
+                    onClick={() => { onCompressVideo?.(contextMenu.video); setContextMenu(null); }}
+                  >
+                    <Minimize2 size={15} />
+                    高画质压缩…
+                  </button>
+                )}
                 <button
                   role="menuitem"
                   className="app-context-menu-item"
@@ -1743,6 +1756,23 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 </form>
               )}
             </>
+          )}
+          {onCompressVideos && hasSelectedVideo && (
+            <button
+              className="batch-action-bar-secondary"
+              onClick={() => {
+                const targets = videos.filter((video) => selectedIds.has(video.id) && isVideoFile(video.ext));
+                if (targets.length === 0) return;
+                updateSelectionMode(false);
+                updateSelectedIds(new Set());
+                setMoreCategoriesOpen(false);
+                onCompressVideos(targets);
+              }}
+              disabled={selectedIds.size === 0 || batchActionBusy}
+              title="将所选视频加入高画质压缩队列"
+            >
+              压缩所选视频
+            </button>
           )}
           {showFavorited && (
             <button

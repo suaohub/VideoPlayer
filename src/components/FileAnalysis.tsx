@@ -10,6 +10,7 @@ import {
   Images,
   LayoutGrid,
   ListOrdered,
+  Minimize2,
   Music2,
   Play,
   RefreshCw,
@@ -43,6 +44,7 @@ interface Props {
   onOpenLibrary: (folder: Folder, kind: MediaType) => void;
   onOpenFolder: (folder: Folder) => void;
   onPlayFile?: (file: StorageFile) => void;
+  onCompressFile?: (file: StorageFile) => void;
   onToggleMarkForDeletion?: (fileId: number) => Promise<void> | void;
   onImport: () => void;
 }
@@ -112,6 +114,7 @@ export function FileAnalysis({
   onOpenLibrary,
   onOpenFolder,
   onPlayFile,
+  onCompressFile,
   onToggleMarkForDeletion,
   onImport,
 }: Props) {
@@ -583,6 +586,12 @@ export function FileAnalysis({
                       <span>打开</span>
                     </button>
                   )}
+                  {detail.file && onCompressFile && analysisKind(detail.file.ext) === 'video' && !detail.file.marked && (
+                    <button type="button" title="高画质压缩该视频" onClick={() => onCompressFile(detail.file!)}>
+                      <Minimize2 size={14} />
+                      <span>压缩</span>
+                    </button>
+                  )}
                   {detail.file && onToggleMarkForDeletion && (
                     <button
                       type="button"
@@ -648,6 +657,12 @@ export function FileAnalysis({
                       <button type="button" className="is-primary" onClick={() => onPlayFile(file)} title="播放 / 打开">
                         <Play size={13} fill="currentColor" />
                         <span>打开</span>
+                      </button>
+                    )}
+                    {onCompressFile && fileKind === 'video' && !file.marked && (
+                      <button type="button" onClick={() => onCompressFile(file)} title="高画质压缩该视频">
+                        <Minimize2 size={13} />
+                        <span>压缩</span>
                       </button>
                     )}
                     {onToggleMarkForDeletion && (

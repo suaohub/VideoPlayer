@@ -27,6 +27,8 @@ import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME }
 import { createReadStream } from 'fs';
 import { Readable } from 'stream';
 import { mergeVideoFiles, validateMergePaths, chooseMergeOutput, inspectMergeSources } from './merge';
+import { compressVideoFile } from './compress';
+import type { CompressSettings } from '../src/types';
 import type { MergeOutputSettings } from '../src/mergeOutput';
 import { clearPlaybackHistory, getFileAnalysis, markMergedSourcesForDeletion } from './queries';
 import { measureFileStorage } from './fileStorage';
@@ -722,6 +724,67 @@ ipcMain.handle('merge-videos', async ({ sender }, videoPaths: string[], _totalDu
   } finally {
     sender.removeListener('destroyed', abort);
     activeMerge = null;
+  }
+});
+
+let activeCompress: AbortController | null = null;
+ipcMain.handle('cancel-compress', async () => { activeCompress?.abort(); });
+ipcMain.handle('compress-video', async (event, videoId: number, videoPath: string, settings: CompressSettings) => {
+  if (activeCompress) return { success: false, error: '当前已有压缩任务正在进行，请等待完成或先取消' };
+  const controller = new AbortController();
+  activeCompress = controller;
+  const sender = event.sender;
+  const abort = () => controller.abort();
+  sender.once('destroyed', abort);
+  try {
+    const appDataUserData = process.env.APPDATA ? join(process.env.APPDATA, 'videoplayer') : '';
+    const toolRoots = [
+      app.isPackaged ? process.resourcesPath : app.getAppPath(),
+      app.getPath('userData'),
+      defaultUserData,
+      appDataUserData,
+    ];
+    const hevcFfmpegCandidates = process.platform === 'win32'
+      ? [...new Set(toolRoots)]
+          .map(directory => join(directory, 'media-tools', 'hevc', 'ffmpeg.exe'))
+          .filter(path => existsSync(path))
+      : [];
+    const systemFfmpeg = resolveBinary('ffmpeg');
+    const result = await compressVideoFile(videoPath, {
+      ffmpeg: systemFfmpeg,
+      ffprobe: resolveBinary('ffprobe'),
+      hevcFfmpegCandidates,
+      settings,
+      signal: controller.signal,
+      onProgress: (ratio, info) => {
+        if (!sender.isDestroyed()) sender.send('compress-progress', ratio, info);
+      },
+    });
+    if (result.success && !result.skipped && result.path) {
+      let warning: string | undefined;
+      try {
+        importFiles([result.path]);
+        if (!sender.isDestroyed()) sender.send('import-done');
+      } catch (error) {
+        warning = '压缩文件已保存，但导入媒体库失败：' + String(error);
+      }
+      if (settings.originalAction === 'mark_delete' && Number.isFinite(videoId)) {
+        try {
+          markMergedSourcesForDeletion([{ id: videoId, path: videoPath }], result.path);
+        } catch (error) {
+          warning = [warning, '原视频移入回收站失败：' + String(error)].filter(Boolean).join('；');
+        }
+      }
+      return { ...result, warning };
+    }
+    return result;
+  } catch (error) {
+    if (controller.signal.aborted) return { success: false, canceled: true };
+    console.error('[compress] failed', error);
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    sender.removeListener('destroyed', abort);
+    activeCompress = null;
   }
 });
 

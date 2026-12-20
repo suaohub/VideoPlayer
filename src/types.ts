@@ -22,6 +22,48 @@ export interface MergeProgressInfo {
 
 export interface MergeResult { success: boolean; path?: string; error?: string; warning?: string; canceled?: boolean }
 
+export type CompressPreset = 'quality' | 'balanced' | 'smaller';
+export type CompressMaxResolution = 'original' | '1080p' | '720p';
+export type CompressEncoderPreference = 'auto' | 'cpu';
+export type CompressAudioMode = 'copy' | 'aac';
+export type CompressOriginalAction = 'keep' | 'mark_delete';
+
+export interface CompressSettings {
+  preset: CompressPreset;
+  encoder: CompressEncoderPreference;
+  maxResolution: CompressMaxResolution;
+  audioMode: CompressAudioMode;
+  skipAlreadyCompressed: boolean;
+  discardIfLarger: boolean;
+  originalAction: CompressOriginalAction;
+  outputDirectory?: string;
+}
+
+export interface CompressProgressInfo {
+  phase: 'checking' | 'encoding' | 'verifying' | 'publishing' | 'complete' | 'skipped';
+  encoder?: string;
+  decoder?: string;
+  originalSize?: number;
+  outputSize?: number;
+  outputPath?: string;
+  note?: string;
+  encoderDetails?: string[];
+}
+
+export interface CompressResult {
+  success: boolean;
+  path?: string;
+  skipped?: boolean;
+  skipReason?: string;
+  originalSize?: number;
+  outputSize?: number;
+  encoder?: string;
+  note?: string;
+  warning?: string;
+  error?: string;
+  canceled?: boolean;
+}
+
 // 视频记录
 export interface Video {
   id: number;
@@ -288,6 +330,9 @@ export interface ElectronAPI {
   mergeVideos: (videoPaths: string[], totalDuration?: number, protectedPaths?: string[], outputName?: string, outputDirectory?: string, outputSettings?: MergeOutputSettings) => Promise<MergeResult>;
   cancelMerge: () => Promise<void>;
   onMergeProgress: (cb: (progress: number, info?: MergeProgressInfo) => void) => (() => void) | void;
+  compressVideo: (videoId: number, videoPath: string, settings: CompressSettings) => Promise<CompressResult>;
+  cancelCompress: () => Promise<void>;
+  onCompressProgress: (cb: (progress: number, info?: CompressProgressInfo) => void) => (() => void) | void;
   importFolders: (paths: string[]) => Promise<any[]>;
   importVideoFiles: (paths: string[]) => Promise<any[]>;
   refreshImportedFolders: () => Promise<RefreshResult>;

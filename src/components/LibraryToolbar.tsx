@@ -21,6 +21,7 @@ import {
   MonitorPlay,
   RefreshCw,
   Combine,
+  Minimize2,
   Stamp,
 } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -81,6 +82,8 @@ interface LibraryToolbarProps {
   mergeActionAvailable?: boolean;
   mergeSelectionMode?: boolean;
   onEnterMergeSelection?: () => void;
+  compressActionAvailable?: boolean;
+  onEnterCompress?: () => void;
 }
 
 export function LibraryToolbar({
@@ -118,6 +121,8 @@ export function LibraryToolbar({
   mergeActionAvailable = false,
   mergeSelectionMode = false,
   onEnterMergeSelection,
+  compressActionAvailable = false,
+  onEnterCompress,
 }: LibraryToolbarProps) {
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -247,6 +252,11 @@ export function LibraryToolbar({
         {mergeActionAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && onEnterMergeSelection && (
           <button className="library-batch-button merge-toolbar-button" onClick={onEnterMergeSelection} title="选择视频合并">
             <Combine size={15} strokeWidth={1.9} /><span>视频合并</span>
+          </button>
+        )}
+        {compressActionAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && onEnterCompress && (
+          <button className="library-batch-button compress-toolbar-button" onClick={onEnterCompress} title="对当前列表视频进行 HEVC 高画质压缩">
+            <Minimize2 size={15} strokeWidth={1.9} /><span>视频压缩</span>
           </button>
         )}
       </div>

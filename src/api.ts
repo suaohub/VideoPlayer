@@ -707,6 +707,21 @@ export const api = {
     if (USE_MOCK) return { success: false, error: 'mock' };
     return window.electronAPI.exportMarkedForDeletionList();
   },
+  async compressVideo(
+    videoId: number,
+    videoPath: string,
+    settings: import('./types').CompressSettings,
+  ): Promise<import('./types').CompressResult> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览不支持本地视频压缩' };
+    return window.electronAPI.compressVideo(videoId, videoPath, settings);
+  },
+  async cancelCompress(): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI.cancelCompress();
+  },
+  onCompressProgress(cb: (progress: number, info?: import('./types').CompressProgressInfo) => void) {
+    if (!USE_MOCK && window.electronAPI?.onCompressProgress) return window.electronAPI.onCompressProgress(cb);
+    return undefined;
+  },
   async setTitlebarOverlay(opts: { color: string; symbolColor: string }): Promise<void> {
     if (window.electronAPI?.setTitlebarOverlay) await window.electronAPI.setTitlebarOverlay(opts);
   },

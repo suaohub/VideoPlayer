@@ -24,6 +24,7 @@ import { Overview } from './components/Overview';
 import { FileAnalysis } from './components/FileAnalysis';
 import { formatBytes } from './formatBytes';
 import { VideoMergeView } from './components/VideoMergeView';
+import { VideoCompressView } from './components/VideoCompressView';
 import type { MergeTaskState } from './components/MergeTaskStatus';
 import { isMergeVideo, mergeVolume, selectedMergeVolume, type MergeRequest } from './mergeGroups';
 import { normalizeMergeName } from './mergeNaming';
@@ -249,6 +250,7 @@ function App() {
   const [stampCategoryId, setStampCategoryId] = useState<number | null>(null);
   const [mergeSelectionMode, setMergeSelectionMode] = useState(false);
   const [mergeDraftScope, setMergeDraftScope] = useState<string | null>(null);
+  const [compressWorkbench, setCompressWorkbench] = useState<{ videos: Video[]; selectedIds?: number[] } | null>(null);
 
 
 
@@ -1880,6 +1882,7 @@ function App() {
         : '浏览本地媒体库中的所有内容';
 
   const openOverview = () => {
+    setCompressWorkbench(null);
     setActivePage('overview');
     startTransition(() => {
       setMediaType('video');
@@ -1894,6 +1897,7 @@ function App() {
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
   const openHealth = () => {
+    setCompressWorkbench(null);
     setActivePage('health');
     startTransition(() => {
       setMediaType('all');
@@ -1904,6 +1908,7 @@ function App() {
     });
   };
   const openLibrary = () => {
+    setCompressWorkbench(null);
     setActivePage('library');
     startTransition(() => {
       setMediaType('video');
@@ -1913,6 +1918,7 @@ function App() {
     });
   };
   const openFavorites = () => {
+    setCompressWorkbench(null);
     setActivePage('library');
     startTransition(() => {
       setMediaType('video');
@@ -1922,6 +1928,7 @@ function App() {
     });
   };
   const openRecycleBin = () => {
+    setCompressWorkbench(null);
     setActivePage('trash');
     startTransition(() => {
       setMediaType('video');
@@ -1976,6 +1983,7 @@ function App() {
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
     setMergeSelectionMode(false);
+    setCompressWorkbench(null);
   }, [activePage, mediaType, search, showFavorited, selectedFolderIds, sidebarFolderTab]);
 
   const enterBatchSelection = () => {
@@ -2035,6 +2043,23 @@ function App() {
   const liveMergeTasks = useMemo(() => mergeTaskGroups.filter(group => group.status === 'waiting' || group.status === 'running'), [mergeTaskGroups]);
   const queuedMergePaths = useMemo(() => new Set(liveMergeTasks.flatMap(group => group.videos.map(video => mergePathKey(video.path)))), [liveMergeTasks]);
   const activeMergeProgress = liveMergeTasks.find(group => group.status === 'running')?.progress ?? 0;
+  const openCompressWorkbench = useCallback((targetVideos: Video[], initialSelectedIds?: number[]) => {
+    const candidates = targetVideos.filter((video) => isVideoFile(video.ext));
+    if (candidates.length === 0) {
+      notify('当前列表没有可压缩的视频。', 'info');
+      return;
+    }
+    setBatchSelectionMode(false);
+    setStampMode(false);
+    setBatchSelectedIds(new Set());
+    batchSelectionAnchorIdRef.current = null;
+    setMergeSelectionMode(false);
+    setCompressWorkbench({
+      videos: candidates,
+      selectedIds: initialSelectedIds,
+    });
+  }, [notify]);
+
   const enterMergeSelection = () => {
     if (!mergeAvailable) {
       notify(!selectedFolderIds.length ? '请先在左侧选一个视频目录，再打开视频合并。'
@@ -2046,6 +2071,7 @@ function App() {
     setStampMode(false);
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
+    setCompressWorkbench(null);
     setMergeTaskOpen(false);
     setMergeDraftScope(mergeScopeKey);
     setMergeSelectionMode(true);
@@ -2300,7 +2326,7 @@ function App() {
                 <button className={`sidebar-nav-item${activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={openFavorites}>
                   <Heart size={17} fill={showFavorited ? 'currentColor' : 'none'} /><span>收藏</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewFavoriteCount : favoritedCount).toLocaleString()}</span>
                 </button>
-                <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => setActivePage('analysis')}>
+                <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setActivePage('analysis'); }}>
                   <HardDrive size={17} /><span>文件分析</span>
                 </button>
               </nav>
@@ -2463,11 +2489,19 @@ function App() {
 
           <main className="library-main" style={{ minWidth: CONTENT_MIN_WIDTH }}>
             {mergeEntryVisible && mergeDraftScope === mergeScopeKey && <VideoMergeView
-              key={mergeScopeKey} hidden={!showMergeWorkbench} videos={mergeCandidates} onPlay={handlePlay} onMerge={handleMerge}
+              key={mergeScopeKey} hidden={!showMergeWorkbench || Boolean(compressWorkbench)} videos={mergeCandidates} onPlay={handlePlay} onMerge={handleMerge}
               task={{ state: mergeTaskStatusDismissed ? 'idle' : mergeTaskState, count: liveMergeTasks.length, progress: activeMergeProgress, onOpen: () => setMergeTaskOpen(true), onDismiss: () => setMergeTaskStatusDismissed(true) }}
               queuedPaths={queuedMergePaths} cancelling={mergeCancelling || mergeCleanupId != null}
               onCancel={() => setMergeSelectionMode(false)} onChooseOutput={IS_MOCK ? undefined : api.selectMergeOutputFolder} />}
-            {showMergeWorkbench ? null : activePage === 'overview' ? (
+            {compressWorkbench ? (
+              <VideoCompressView
+                videos={compressWorkbench.videos}
+                initialSelectedIds={compressWorkbench.selectedIds}
+                onClose={() => setCompressWorkbench(null)}
+                onCompleted={() => { void refreshWorkspace(); }}
+                onNotify={notify}
+              />
+            ) : showMergeWorkbench ? null : activePage === 'overview' ? (
               <Overview
                 themePalette={themePalette}
                 recentAdded={overviewRecentAdded}
@@ -2509,6 +2543,27 @@ function App() {
                     marked_for_deletion: file.marked ? 1 : 0,
                   };
                   void handlePlay(target, [target]);
+                }}
+                onCompressFile={(file) => {
+                  const matched = videos.find((item) => item.id === file.id);
+                  const target: Video = matched ?? {
+                    id: file.id,
+                    folder_id: file.folderId ?? 0,
+                    path: file.path,
+                    name: file.name,
+                    ext: file.ext,
+                    size: file.bytes,
+                    mtime: 0,
+                    duration: null,
+                    width: null,
+                    height: null,
+                    aspect_ratio: null,
+                    thumbnail_path: null,
+                    added_at: 0,
+                    favorited: 0,
+                    marked_for_deletion: file.marked ? 1 : 0,
+                  };
+                  openCompressWorkbench([target], [target.id]);
                 }}
                 onToggleMarkForDeletion={async (fileId) => {
                   await handleMarkForDeletion(fileId);
@@ -2602,6 +2657,8 @@ function App() {
                   mergeActionAvailable={mergeEntryVisible}
                   mergeSelectionMode={mergeSelectionMode}
                   onEnterMergeSelection={enterMergeSelection}
+                  compressActionAvailable={mergeEntryVisible && visibleVideos.some((video) => isVideoFile(video.ext))}
+                  onEnterCompress={() => openCompressWorkbench(visibleVideos.filter((video) => isVideoFile(video.ext)))}
                   />
                   <div className="content-heading">
                   <div className="content-heading-copy">
@@ -2691,6 +2748,8 @@ function App() {
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
                   viewMode={viewMode}
+                  onCompressVideo={(video) => openCompressWorkbench([video], [video.id])}
+                  onCompressVideos={(targets) => openCompressWorkbench(targets, targets.map((video) => video.id))}
                 />
               </>
             )}

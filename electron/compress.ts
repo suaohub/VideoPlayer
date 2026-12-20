@@ -1,0 +1,503 @@
+import { spawn } from 'child_process';
+import { randomUUID } from 'crypto';
+import { access, copyFile, link, lstat, rename, stat, unlink } from 'fs/promises';
+import { constants } from 'fs';
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'path';
+import type { CompressProgressInfo, CompressResult, CompressSettings } from '../src/types';
+
+export const COMPRESS_PRESET_QUALITY = {
+  quality: 20,
+  balanced: 22,
+  smaller: 24,
+} as const;
+
+interface ProbeStream {
+  codec_type?: string;
+  codec_name?: string;
+  width?: number;
+  height?: number;
+  duration?: string;
+  pix_fmt?: string;
+  disposition?: { attached_pic?: number };
+}
+
+interface ProbePayload {
+  streams?: ProbeStream[];
+  format?: { duration?: string };
+}
+
+interface EncoderCandidate {
+  name: string;
+  label: string;
+  args: string[];
+  isHardware: boolean;
+}
+
+export interface CompressOptions {
+  ffmpeg: string;
+  ffprobe: string;
+  hevcFfmpegCandidates?: string[];
+  settings: CompressSettings;
+  signal?: AbortSignal;
+  idleTimeoutMs?: number;
+  onProgress?: (ratio: number, info: CompressProgressInfo) => void;
+}
+
+const MP4_COPYABLE_AUDIO = new Set(['aac', 'mp3', 'ac3', 'eac3', 'alac']);
+const diskFullPattern = /no space left on device|disk quota exceeded|(?:not enough space on|the disk is full)/i;
+const encoderProbeCache = new Map<string, EncoderCandidate>();
+
+const canceledError = () => new Error('压缩已取消，原视频已保留');
+
+function isDiskFull(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === 'ENOSPC' || code === 'EDQUOT';
+}
+
+function checkCanceled(signal?: AbortSignal) {
+  if (signal?.aborted) throw canceledError();
+}
+
+function createProgressParser(duration: number, onProgress: (ratio: number) => void) {
+  let pending = '';
+  let last = 0;
+  let lastTime = -1;
+  return (chunk: string) => {
+    pending += chunk;
+    const lines = pending.split(/\r?\n/);
+    pending = lines.pop() ?? '';
+    let advanced = false;
+    for (const line of lines) {
+      const match = /^out_time_(?:us|ms)=(\d+)$/.exec(line);
+      if (!match || duration <= 0) continue;
+      const timestamp = Number(match[1]);
+      if (!Number.isFinite(timestamp) || timestamp <= lastTime) continue;
+      lastTime = timestamp;
+      advanced = true;
+      const value = Math.min(0.98, timestamp / 1_000_000 / duration);
+      if (Number.isFinite(value) && value > last) {
+        last = value;
+        onProgress(value);
+      }
+    }
+    return advanced;
+  };
+}
+
+interface RunPolicy {
+  signal?: AbortSignal;
+  timeoutMs: number;
+  stage: string;
+  onProgressData?: (chunk: string) => boolean;
+}
+
+function run(binary: string, args: string[], { signal, timeoutMs, stage, onProgressData }: RunPolicy): Promise<string> {
+  checkCanceled(signal);
+  return new Promise((done, reject) => {
+    const child = spawn(binary, args, { windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    let stopped: Error | undefined;
+    const stop = (reason: Error) => {
+      if (stopped) return;
+      stopped = reason;
+      child.kill();
+    };
+    const abort = () => stop(canceledError());
+    const timer = setTimeout(
+      () => stop(new Error(`${stage}${onProgressData ? '长时间没有进度' : '超时'}`)),
+      timeoutMs,
+    );
+    signal?.addEventListener('abort', abort, { once: true });
+    const clear = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      if (stopped) return;
+      if (onProgressData) {
+        if (onProgressData(chunk) && !stopped) timer.refresh();
+      } else {
+        stdout = (stdout + chunk).slice(-2_000_000);
+      }
+    });
+    child.stderr.on('data', (chunk: string) => {
+      stderr = (stderr + chunk).slice(-8000);
+    });
+    child.once('error', (error) => {
+      clear();
+      reject(stopped ?? new Error(`无法启动 ${binary}：${error.message}`));
+    });
+    child.on('close', (code) => {
+      clear();
+      if (stopped) {
+        reject(stopped);
+      } else if (code !== 0) {
+        const error = new Error(`${stage}失败：${stderr.trim().slice(-1400) || `FFmpeg 退出（${code}）`}`);
+        reject(onProgressData && diskFullPattern.test(stderr) ? Object.assign(error, { code: 'ENOSPC' }) : error);
+      } else {
+        done(stdout);
+      }
+    });
+  });
+}
+
+async function probeVideo(filePath: string, ffprobe: string, signal?: AbortSignal) {
+  const raw = await run(
+    ffprobe,
+    ['-v', 'error', '-protocol_whitelist', 'file', '-show_streams', '-show_format', '-of', 'json', filePath],
+    { signal, timeoutMs: 30_000, stage: '读取视频信息' },
+  );
+  const info = JSON.parse(raw) as ProbePayload;
+  const video = info.streams?.find((stream) => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
+  if (!video || !(video.width && video.width > 0) || !(video.height && video.height > 0)) {
+    throw new Error('没有可用的视频轨道');
+  }
+  const durations = [Number(video.duration), Number(info.format?.duration)].filter((v) => Number.isFinite(v) && v > 0);
+  const duration = durations.length ? Math.max(...durations) : 0;
+  if (!duration) throw new Error('无法确定视频时长');
+  const audio = info.streams?.find((stream) => stream.codec_type === 'audio');
+  return { video, audio, duration };
+}
+
+function testHardwareEncoder(binary: string, encoder: EncoderCandidate, signal?: AbortSignal) {
+  return run(
+    binary,
+    [
+      '-hide_banner', '-nostdin', '-v', 'error',
+      '-f', 'lavfi', '-i', 'color=c=black:s=256x256:r=30',
+      '-frames:v', '4',
+      ...encoder.args,
+      '-f', 'null', '-',
+    ],
+    { signal, timeoutMs: 8000, stage: '检测显卡编码' },
+  );
+}
+
+async function selectHevcEncoder(
+  binaries: string[],
+  tenBit: boolean,
+  quality: number,
+  preferCpu: boolean,
+  signal?: AbortSignal,
+): Promise<{ binary: string; encoder: EncoderCandidate; failures: string[] }> {
+  const cpuFallback: EncoderCandidate = {
+    name: 'libx265',
+    label: 'CPU HEVC 编码',
+    args: ['-c:v', 'libx265', '-pix_fmt', tenBit ? 'yuv420p10le' : 'yuv420p', '-preset', 'medium', '-crf', String(quality)],
+    isHardware: false,
+  };
+  if (preferCpu) {
+    return { binary: binaries[0], encoder: cpuFallback, failures: [] };
+  }
+
+  const level = String(quality);
+  const pixelFormats = tenBit ? ['p010le', 'nv12'] : ['nv12'];
+  const failures: string[] = [];
+
+  for (const binary of binaries) {
+    for (const pixelFormat of pixelFormats) {
+      const cacheKey = `${binary}::${pixelFormat}::${level}`;
+      const cached = encoderProbeCache.get(cacheKey);
+      if (cached) {
+        return { binary, encoder: cached, failures };
+      }
+      const candidates: EncoderCandidate[] = [
+        {
+          name: 'hevc_nvenc',
+          label: 'NVIDIA NVENC · HEVC',
+          args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', level, '-b:v', '0', '-spatial-aq', '1'],
+          isHardware: true,
+        },
+        {
+          name: 'hevc_nvenc',
+          label: 'NVIDIA NVENC · HEVC',
+          args: ['-c:v', 'hevc_nvenc', '-pix_fmt', pixelFormat, '-preset', 'p4', '-rc', 'vbr', '-cq', level, '-b:v', '0'],
+          isHardware: true,
+        },
+        {
+          name: 'hevc_qsv',
+          label: 'Intel Quick Sync · HEVC',
+          args: ['-c:v', 'hevc_qsv', '-pix_fmt', pixelFormat, '-preset', 'medium', '-global_quality', level],
+          isHardware: true,
+        },
+        {
+          name: 'hevc_amf',
+          label: 'AMD AMF · HEVC',
+          args: ['-c:v', 'hevc_amf', '-pix_fmt', pixelFormat, '-quality', 'quality', '-rc', 'cqp', '-qp_i', level, '-qp_p', level],
+          isHardware: true,
+        },
+      ];
+
+      for (const candidate of candidates) {
+        try {
+          await testHardwareEncoder(binary, candidate, signal);
+          encoderProbeCache.set(cacheKey, candidate);
+          return { binary, encoder: candidate, failures };
+        } catch (error) {
+          checkCanceled(signal);
+          const message = error instanceof Error ? error.message : String(error);
+          failures.push(`${candidate.name} (${pixelFormat})：${message.slice(0, 160)}`);
+        }
+      }
+    }
+  }
+
+  return { binary: binaries[0], encoder: cpuFallback, failures };
+}
+
+async function chooseCompressOutputPath(sourcePath: string, outputDirectory?: string): Promise<string> {
+  const dir = outputDirectory && outputDirectory.trim() ? resolve(outputDirectory.trim()) : dirname(sourcePath);
+  if (!isAbsolute(dir) || !(await stat(dir).catch(() => null))?.isDirectory()) {
+    throw new Error('输出目录不存在或当前不可用，请重新选择');
+  }
+  const ext = extname(sourcePath);
+  const stem = basename(sourcePath, ext) || 'video';
+  for (let suffix = 0; suffix < 10000; suffix++) {
+    const fileName = suffix === 0 ? `${stem}_HEVC.mp4` : `${stem}_HEVC (${suffix}).mp4`;
+    const candidate = join(dir, fileName);
+    const occupied = await lstat(candidate).then(() => true).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    });
+    if (!occupied) return candidate;
+  }
+  throw new Error('同名输出文件过多，请更换输出目录');
+}
+
+async function publishOutput(temporary: string, output: string): Promise<void> {
+  try {
+    await link(temporary, output);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (!['EISDIR', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EINVAL', 'EXDEV', 'EACCES'].includes(code ?? '')) {
+      throw error;
+    }
+    await copyFile(temporary, output, constants.COPYFILE_EXCL);
+  }
+}
+
+function buildScaleFilter(width: number, height: number, maxResolution: CompressSettings['maxResolution']): string | null {
+  if (maxResolution === 'original') return null;
+  const maxLongEdge = maxResolution === '1080p' ? 1920 : 1280;
+  const maxShortEdge = maxResolution === '1080p' ? 1080 : 720;
+  const longEdge = Math.max(width, height);
+  const shortEdge = Math.min(width, height);
+  if (longEdge <= maxLongEdge && shortEdge <= maxShortEdge) return null;
+  if (width >= height) {
+    return `scale=w='min(iw,${maxLongEdge})':h='min(ih,${maxShortEdge})':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+  }
+  return `scale=w='min(iw,${maxShortEdge})':h='min(ih,${maxLongEdge})':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+}
+
+export async function compressVideoFile(sourcePath: string, options: CompressOptions): Promise<CompressResult> {
+  const { signal, settings } = options;
+  const inputPath = resolve(sourcePath);
+  checkCanceled(signal);
+
+  const info = await stat(inputPath).catch(() => null);
+  if (!info || !info.isFile()) {
+    throw new Error('源视频不存在或无法读取');
+  }
+  await access(inputPath, constants.R_OK).catch(() => {
+    throw new Error('源视频不可读，请检查文件权限');
+  });
+  const originalSize = info.size;
+
+  const report = (ratio: number, payload: Partial<CompressProgressInfo> & { phase: CompressProgressInfo['phase'] }) => {
+    options.onProgress?.(ratio, {
+      originalSize,
+      ...payload,
+    });
+  };
+
+  report(0, { phase: 'checking' });
+  const probed = await probeVideo(inputPath, options.ffprobe, signal);
+  const codecName = (probed.video.codec_name ?? '').toLowerCase();
+  const scaleFilter = buildScaleFilter(probed.video.width!, probed.video.height!, settings.maxResolution);
+
+  // 若开启“跳过已压缩编码”且无需降分辨率，则直接跳过已是 HEVC/AV1 的视频
+  if (settings.skipAlreadyCompressed && !scaleFilter && (codecName === 'hevc' || codecName === 'h265' || codecName === 'av1')) {
+    report(1, { phase: 'skipped', note: `原片已是 ${codecName.toUpperCase()} 编码，已自动跳过` });
+    return {
+      success: true,
+      skipped: true,
+      skipReason: `原片已是 ${codecName.toUpperCase()} 编码`,
+      originalSize,
+      outputSize: originalSize,
+    };
+  }
+
+  const outputPath = await chooseCompressOutputPath(inputPath, settings.outputDirectory);
+  const temporary = join(dirname(outputPath), `.medianest-compress-${randomUUID()}.mp4`);
+  const cleanupTemp = async () => {
+    await unlink(temporary).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') console.warn('[compress] cleanup failed:', temporary, error.message);
+    });
+  };
+
+  const quality = COMPRESS_PRESET_QUALITY[settings.preset] ?? 22;
+  const tenBit = /(?:10|12|16)(?:le|be)?$/.test(probed.video.pix_fmt ?? '');
+  const candidateBinaries = [...new Set([...(options.hevcFfmpegCandidates ?? []), options.ffmpeg])];
+  const selected = await selectHevcEncoder(
+    candidateBinaries,
+    tenBit,
+    quality,
+    settings.encoder === 'cpu',
+    signal,
+  );
+
+  let activeBinary = selected.binary;
+  let activeEncoder = selected.encoder;
+  const failures = [...selected.failures];
+  let note: string | undefined;
+  if (settings.encoder === 'auto' && !activeEncoder.isHardware) {
+    note = '未检测到可用 HEVC 显卡编码器，已自动使用 CPU 编码。';
+  }
+
+  const audioCodec = (probed.audio?.codec_name ?? '').toLowerCase();
+  const canCopyAudio = Boolean(probed.audio) && settings.audioMode === 'copy' && MP4_COPYABLE_AUDIO.has(audioCodec);
+  const audioArgs = !probed.audio
+    ? ['-an']
+    : canCopyAudio
+      ? ['-c:a', 'copy']
+      : ['-c:a', 'aac', '-b:a', '192k'];
+
+  const hwDecodeMethod = activeEncoder.name.endsWith('_nvenc')
+    ? 'cuda'
+    : process.platform === 'win32' && /_(qsv|amf)$/.test(activeEncoder.name)
+      ? 'd3d11va'
+      : null;
+
+  let allowHwDecode = Boolean(hwDecodeMethod);
+
+  const runEncodeAttempt = async () => {
+    const decoderLabel = allowHwDecode && hwDecodeMethod ? `GPU 解码 (${hwDecodeMethod})` : 'CPU 解码';
+    report(0.01, {
+      phase: 'encoding',
+      encoder: activeEncoder.label,
+      decoder: decoderLabel,
+      outputPath,
+      note,
+      encoderDetails: [...failures, `${activeBinary}：${activeEncoder.name}`],
+    });
+
+    const args = [
+      '-hide_banner', '-nostdin', '-y', '-v', 'warning',
+      '-progress', 'pipe:1', '-nostats',
+      ...(allowHwDecode && hwDecodeMethod ? ['-hwaccel', hwDecodeMethod] : []),
+      '-fflags', '+discardcorrupt', '-err_detect', 'ignore_err',
+      '-protocol_whitelist', 'file',
+      '-i', inputPath,
+      '-map', '0:V:0',
+      ...(probed.audio ? ['-map', '0:a:0'] : []),
+      '-map_metadata', '0',
+      '-map_chapters', '0',
+      ...(scaleFilter ? ['-vf', scaleFilter] : []),
+      ...activeEncoder.args,
+      '-tag:v', 'hvc1',
+      ...audioArgs,
+      '-movflags', '+faststart',
+      temporary,
+    ];
+
+    await run(activeBinary, args, {
+      signal,
+      timeoutMs: options.idleTimeoutMs ?? 180_000,
+      stage: '视频压缩',
+      onProgressData: createProgressParser(probed.duration, (ratio) => {
+        report(ratio * 0.95, {
+          phase: 'encoding',
+          encoder: activeEncoder.label,
+          decoder: decoderLabel,
+          outputPath,
+          note,
+        });
+      }),
+    });
+  };
+
+  try {
+    for (;;) {
+      try {
+        await runEncodeAttempt();
+        break;
+      } catch (error) {
+        checkCanceled(signal);
+        if (isDiskFull(error)) {
+          throw new Error('输出目录所在磁盘空间不足，请清理空间或更换目录后重试。原视频已保留。');
+        }
+        await cleanupTemp();
+        const detail = error instanceof Error ? error.message : String(error);
+        if (allowHwDecode) {
+          allowHwDecode = false;
+          failures.push(`GPU 解码失败，已切回 CPU 解码：${detail.slice(0, 160)}`);
+          continue;
+        }
+        if (activeEncoder.isHardware) {
+          failures.push(`${activeEncoder.name} 编码失败，已回退 CPU：${detail.slice(0, 160)}`);
+          activeBinary = options.ffmpeg;
+          activeEncoder = {
+            name: 'libx265',
+            label: 'CPU HEVC 编码',
+            args: ['-c:v', 'libx265', '-pix_fmt', tenBit ? 'yuv420p10le' : 'yuv420p', '-preset', 'medium', '-crf', String(quality)],
+            isHardware: false,
+          };
+          note = '显卡编码未通过，已自动回退 CPU 编码。';
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    report(0.96, { phase: 'verifying', encoder: activeEncoder.label, outputPath, note });
+    const resultInfo = await stat(temporary);
+    if (resultInfo.size <= 0) {
+      throw new Error('压缩产物为空，已取消保存');
+    }
+    const verified = await probeVideo(temporary, options.ffprobe, signal);
+    const tolerance = Math.max(0.5, Math.min(3, probed.duration * 0.01));
+    if (Math.abs(verified.duration - probed.duration) > tolerance) {
+      throw new Error('压缩产物时长异常，已自动舍弃并保留原片');
+    }
+
+    // 防越压越大保护：未明显节省空间（节省不足 5%）则舍弃临时成品
+    if (settings.discardIfLarger && !scaleFilter && resultInfo.size >= originalSize * 0.95) {
+      await cleanupTemp();
+      const reason = resultInfo.size >= originalSize
+        ? '压缩后体积未减小，已自动保留原片'
+        : '节省空间不足 5%，已自动保留原片';
+      report(1, { phase: 'skipped', encoder: activeEncoder.label, outputSize: resultInfo.size, note: reason });
+      return {
+        success: true,
+        skipped: true,
+        skipReason: reason,
+        originalSize,
+        outputSize: resultInfo.size,
+        encoder: activeEncoder.label,
+      };
+    }
+
+    report(0.99, { phase: 'publishing', encoder: activeEncoder.label, outputSize: resultInfo.size, outputPath, note });
+    if (dirname(outputPath) === dirname(temporary)) {
+      await rename(temporary, outputPath);
+    } else {
+      await publishOutput(temporary, outputPath);
+      await cleanupTemp();
+    }
+
+    report(1, { phase: 'complete', encoder: activeEncoder.label, outputSize: resultInfo.size, outputPath, note });
+    return {
+      success: true,
+      path: outputPath,
+      originalSize,
+      outputSize: resultInfo.size,
+      encoder: activeEncoder.label,
+      note,
+    };
+  } finally {
+    await cleanupTemp();
+  }
+}
