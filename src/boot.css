@@ -1,15 +1,16 @@
-/* ============ MediaNest Cinema Aperture & Editorial Boot Splash ============ */
+/* ============ MediaNest Enterprise Monolith Studio Boot Splash ============ */
 #boot-splash {
-  --splash-bg: #0a0d16;
-  --splash-ink: #f4f6fc;
-  --splash-muted: rgba(244, 246, 252, 0.62);
-  --splash-subtle: rgba(244, 246, 252, 0.4);
-  --splash-line: rgba(255, 255, 255, 0.12);
-  --splash-grid-dot: rgba(255, 255, 255, 0.08);
-  --splash-surface: rgba(255, 255, 255, 0.045);
-  --splash-accent: #ff7c94;
-  --splash-accent-2: #7b8cff;
-  --splash-track: rgba(255, 255, 255, 0.09);
+  --splash-bg: #080b12;
+  --splash-panel: rgba(255, 255, 255, 0.028);
+  --splash-ink: #f5f7fc;
+  --splash-muted: rgba(245, 247, 252, 0.64);
+  --splash-subtle: rgba(245, 247, 252, 0.36);
+  --splash-line: rgba(255, 255, 255, 0.09);
+  --splash-line-strong: rgba(255, 255, 255, 0.16);
+  --splash-accent: #5b8cff;
+  --splash-accent-2: #6ee2ff;
+  --splash-track: rgba(255, 255, 255, 0.08);
+  --splash-mark-bg: #0d121d;
 
   position: fixed;
   inset: 0;
@@ -26,20 +27,21 @@
 
 html[data-theme='day'] #boot-splash {
   --splash-bg: #f5f7fb;
+  --splash-panel: rgba(255, 255, 255, 0.72);
   --splash-ink: #0f172a;
-  --splash-muted: rgba(15, 23, 42, 0.6);
-  --splash-subtle: rgba(15, 23, 42, 0.42);
-  --splash-line: rgba(15, 23, 42, 0.11);
-  --splash-grid-dot: rgba(15, 23, 42, 0.08);
-  --splash-surface: rgba(15, 23, 42, 0.04);
-  --splash-accent: #e0537c;
-  --splash-accent-2: #4f6ef7;
-  --splash-track: rgba(15, 23, 42, 0.09);
+  --splash-muted: rgba(15, 23, 42, 0.62);
+  --splash-subtle: rgba(15, 23, 42, 0.4);
+  --splash-line: rgba(15, 23, 42, 0.08);
+  --splash-line-strong: rgba(15, 23, 42, 0.14);
+  --splash-accent: #2563eb;
+  --splash-accent-2: #38bdf8;
+  --splash-track: rgba(15, 23, 42, 0.08);
+  --splash-mark-bg: #ffffff;
 }
 
-/* Palette-synced canvas & optical accents */
+/* ============ Palette-Synced Optical Canvas (8 Palettes × Day/Night) ============ */
 html[data-palette='sakura'] #boot-splash {
-  --splash-bg: #160d16;
+  --splash-bg: #130b14;
   --splash-accent: #e85b8e;
   --splash-accent-2: #ffacc8;
 }
@@ -50,7 +52,7 @@ html[data-theme='day'][data-palette='sakura'] #boot-splash {
 }
 
 html[data-palette='snow'] #boot-splash {
-  --splash-bg: #0b131f;
+  --splash-bg: #09111c;
   --splash-accent: #4c9be0;
   --splash-accent-2: #9ad8ff;
 }
@@ -61,7 +63,7 @@ html[data-theme='day'][data-palette='snow'] #boot-splash {
 }
 
 html[data-palette='maple'] #boot-splash {
-  --splash-bg: #170e0c;
+  --splash-bg: #150c0a;
   --splash-accent: #e0613e;
   --splash-accent-2: #ffc17a;
 }
@@ -72,7 +74,7 @@ html[data-theme='day'][data-palette='maple'] #boot-splash {
 }
 
 html[data-palette='rain'] #boot-splash {
-  --splash-bg: #0c1719;
+  --splash-bg: #091416;
   --splash-accent: #359d99;
   --splash-accent-2: #8ce0da;
 }
@@ -83,7 +85,7 @@ html[data-theme='day'][data-palette='rain'] #boot-splash {
 }
 
 html[data-palette='firefly'] #boot-splash {
-  --splash-bg: #0c1220;
+  --splash-bg: #0a0f1c;
   --splash-accent: #e3a72b;
   --splash-accent-2: #fff0a8;
 }
@@ -94,7 +96,7 @@ html[data-theme='day'][data-palette='firefly'] #boot-splash {
 }
 
 html[data-palette='aurora'] #boot-splash {
-  --splash-bg: #09121e;
+  --splash-bg: #07101b;
   --splash-accent: #36e2c8;
   --splash-accent-2: #b894ff;
 }
@@ -105,7 +107,7 @@ html[data-theme='day'][data-palette='aurora'] #boot-splash {
 }
 
 html[data-palette='arina'] #boot-splash {
-  --splash-bg: #160d18;
+  --splash-bg: #140b16;
   --splash-accent: #e56a98;
   --splash-accent-2: #ffe0b5;
 }
@@ -115,7 +117,7 @@ html[data-theme='day'][data-palette='arina'] #boot-splash {
   --splash-accent-2: #e8b074;
 }
 
-/* ============ Atmosphere: Dot Matrix, Volumetric Glow & Anamorphic Flare ============ */
+/* ============ Architectural Lighting, Keylight & Precision Axes ============ */
 .splash-atmosphere {
   position: absolute;
   inset: 0;
@@ -124,134 +126,196 @@ html[data-theme='day'][data-palette='arina'] #boot-splash {
   contain: strict;
 }
 
-.splash-grid {
+/* Studio overhead architectural key light */
+.splash-keylight {
   position: absolute;
-  inset: 0;
-  background-image: radial-gradient(var(--splash-grid-dot) 1px, transparent 1px);
-  background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(ellipse 68% 64% at 50% 48%, #000 18%, transparent 78%);
-  mask-image: radial-gradient(ellipse 68% 64% at 50% 48%, #000 18%, transparent 78%);
+  top: -28%;
+  left: 50%;
+  width: min(1280px, 130vw);
+  height: 78vh;
+  transform: translate3d(-50%, 0, 0) scale(0.92);
+  background: radial-gradient(
+    ellipse 58% 68% at 50% 24%,
+    color-mix(in srgb, var(--splash-accent) 22%, transparent) 0%,
+    color-mix(in srgb, var(--splash-accent-2) 10%, transparent) 38%,
+    transparent 74%
+  );
   opacity: 0;
-  animation: splash-fade-in 700ms cubic-bezier(0.22, 1, 0.36, 1) 80ms forwards;
+  will-change: transform, opacity;
+  animation: splash-keylight-in 900ms cubic-bezier(0.16, 1, 0.3, 1) 40ms forwards;
 }
 
+html[data-theme='day'] .splash-keylight {
+  background: radial-gradient(
+    ellipse 58% 68% at 50% 24%,
+    color-mix(in srgb, var(--splash-accent) 13%, transparent) 0%,
+    color-mix(in srgb, var(--splash-accent-2) 7%, transparent) 40%,
+    transparent 74%
+  );
+}
+
+@keyframes splash-keylight-in {
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+/* Dual ambient light volumes (pure radial gradients — 0 blur cost) */
 .splash-orb {
   position: absolute;
-  top: 46%;
+  top: 50%;
   left: 50%;
   border-radius: 50%;
-  opacity: 0.24;
+  opacity: 0.22;
   will-change: transform;
   transform: translate3d(-50%, -50%, 0);
 }
 
 html[data-theme='day'] .splash-orb {
-  opacity: 0.16;
+  opacity: 0.14;
 }
 
 .splash-orb-primary {
-  width: 720px;
-  height: 720px;
+  width: 780px;
+  height: 780px;
   background: radial-gradient(
     circle,
     var(--splash-accent) 0%,
-    color-mix(in srgb, var(--splash-accent) 36%, transparent) 34%,
-    color-mix(in srgb, var(--splash-accent) 10%, transparent) 58%,
-    transparent 74%
+    color-mix(in srgb, var(--splash-accent) 32%, transparent) 30%,
+    color-mix(in srgb, var(--splash-accent) 8%, transparent) 54%,
+    transparent 72%
   );
-  animation: splash-orb-drift-a 6.5s ease-in-out infinite alternate;
+  animation: splash-orb-drift-a 7.5s ease-in-out infinite alternate;
 }
 
 .splash-orb-secondary {
-  width: 640px;
-  height: 640px;
+  width: 680px;
+  height: 680px;
   background: radial-gradient(
     circle,
     var(--splash-accent-2) 0%,
-    color-mix(in srgb, var(--splash-accent-2) 32%, transparent) 34%,
-    color-mix(in srgb, var(--splash-accent-2) 8%, transparent) 58%,
-    transparent 74%
+    color-mix(in srgb, var(--splash-accent-2) 28%, transparent) 30%,
+    color-mix(in srgb, var(--splash-accent-2) 7%, transparent) 54%,
+    transparent 72%
   );
-  animation: splash-orb-drift-b 7.8s ease-in-out infinite alternate;
+  animation: splash-orb-drift-b 8.8s ease-in-out infinite alternate;
 }
 
 @keyframes splash-orb-drift-a {
-  from { transform: translate3d(-58%, -54%, 0) scale(0.95); }
-  to { transform: translate3d(-44%, -46%, 0) scale(1.06); }
+  from { transform: translate3d(-70%, -52%, 0) scale(0.96); }
+  to { transform: translate3d(-56%, -44%, 0) scale(1.06); }
 }
 
 @keyframes splash-orb-drift-b {
-  from { transform: translate3d(-42%, -44%, 0) scale(0.96); }
-  to { transform: translate3d(-56%, -56%, 0) scale(1.05); }
+  from { transform: translate3d(-24%, -42%, 0) scale(0.95); }
+  to { transform: translate3d(-38%, -56%, 0) scale(1.05); }
 }
 
-/* Razor-thin anamorphic cinema lens flare */
-.splash-flare {
+/* Architectural laser-thin coordinate axes */
+.splash-axis {
   position: absolute;
-  top: 42%;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.splash-axis-h {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 4%,
+    var(--splash-line) 24%,
+    color-mix(in srgb, var(--splash-accent-2) 28%, var(--splash-line)) 50%,
+    var(--splash-line) 76%,
+    transparent 96%
+  );
+  transform: scaleX(0);
+  animation: splash-axis-x 780ms cubic-bezier(0.16, 1, 0.3, 1) 80ms forwards;
+}
+
+.splash-axis-v {
+  top: 0;
+  bottom: 0;
   left: 50%;
-  width: min(760px, 86vw);
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    transparent 6%,
+    var(--splash-line) 28%,
+    color-mix(in srgb, var(--splash-accent) 22%, var(--splash-line)) 50%,
+    var(--splash-line) 72%,
+    transparent 94%
+  );
+  transform: scaleY(0);
+  animation: splash-axis-y 780ms cubic-bezier(0.16, 1, 0.3, 1) 140ms forwards;
+}
+
+@keyframes splash-axis-x {
+  0% { opacity: 0; transform: scaleX(0); }
+  35% { opacity: 1; }
+  100% { opacity: 0.72; transform: scaleX(1); }
+}
+
+@keyframes splash-axis-y {
+  0% { opacity: 0; transform: scaleY(0); }
+  35% { opacity: 0.9; }
+  100% { opacity: 0.5; transform: scaleY(1); }
+}
+
+/* Subtle cinema horizon gleam */
+.splash-horizon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(860px, 88vw);
   height: 2px;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--splash-accent) 38%, transparent) 24%,
-    color-mix(in srgb, var(--splash-accent-2) 92%, white) 50%,
-    color-mix(in srgb, var(--splash-accent) 38%, transparent) 76%,
+    color-mix(in srgb, var(--splash-accent) 42%, transparent) 22%,
+    color-mix(in srgb, var(--splash-accent-2) 94%, white) 50%,
+    color-mix(in srgb, var(--splash-accent) 42%, transparent) 78%,
     transparent 100%
   );
   opacity: 0;
-  transform: translate3d(-50%, -50%, 0) scaleX(0.15);
+  transform: translate3d(-50%, -50%, 0) scaleX(0.08);
   will-change: transform, opacity;
-  animation: splash-flare-sweep 950ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
+  animation: splash-horizon-sweep 1050ms cubic-bezier(0.16, 1, 0.3, 1) 100ms forwards;
 }
 
-@keyframes splash-flare-sweep {
-  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleX(0.12); }
-  38% { opacity: 0.72; }
-  100% { opacity: 0.28; transform: translate3d(-50%, -50%, 0) scaleX(1); }
+@keyframes splash-horizon-sweep {
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scaleX(0.08); }
+  32% { opacity: 0.85; }
+  100% { opacity: 0.22; transform: translate3d(-50%, -50%, 0) scaleX(1); }
 }
 
-@keyframes splash-fade-in {
-  to { opacity: 1; }
-}
-
-/* ============ Architectural Viewfinder Frame & Telemetry ============ */
+/* ============ Enterprise Top & Bottom Telemetry Bars ============ */
 .splash-frame {
   position: fixed;
-  inset: 26px;
-  z-index: 1;
+  inset: 24px 32px;
+  z-index: 2;
   pointer-events: none;
   opacity: 0;
-  transform: scale(0.985);
+  transform: translate3d(0, 4px, 0);
   will-change: transform, opacity;
-  animation: splash-frame-in 560ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+  animation: splash-frame-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards;
 }
 
 @keyframes splash-frame-in {
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
-.splash-corner {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border-color: color-mix(in srgb, var(--splash-ink) 26%, transparent);
-  border-style: solid;
-  border-width: 0;
-}
-.splash-corner.is-tl { top: 0; left: 0; border-top-width: 1.5px; border-left-width: 1.5px; border-top-left-radius: 4px; }
-.splash-corner.is-tr { top: 0; right: 0; border-top-width: 1.5px; border-right-width: 1.5px; border-top-right-radius: 4px; }
-.splash-corner.is-bl { bottom: 0; left: 0; border-bottom-width: 1.5px; border-left-width: 1.5px; border-bottom-left-radius: 4px; }
-.splash-corner.is-br { bottom: 0; right: 0; border-bottom-width: 1.5px; border-right-width: 1.5px; border-bottom-right-radius: 4px; }
-
 .splash-meta {
   position: absolute;
-  left: 28px;
-  right: 28px;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -261,15 +325,33 @@ html[data-theme='day'] .splash-orb {
   color: var(--splash-subtle);
   text-transform: uppercase;
 }
-.splash-meta.is-top { top: 2px; }
-.splash-meta.is-bottom { bottom: 2px; }
 
-.splash-meta-live {
+.splash-meta.is-top { top: 0; }
+.splash-meta.is-bottom { bottom: 0; }
+
+.splash-meta-brand,
+.splash-meta-code {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
+  gap: 9px;
+}
+
+.splash-meta-brand {
   color: var(--splash-muted);
+}
+
+.splash-meta-code {
+  font-variant-numeric: tabular-nums;
+}
+
+.splash-meta-label {
+  color: var(--splash-subtle);
+}
+
+.splash-stage-code {
+  font-weight: 700;
+  color: var(--splash-ink);
+  letter-spacing: 0.14em;
 }
 
 .splash-live-dot {
@@ -278,7 +360,7 @@ html[data-theme='day'] .splash-orb {
   border-radius: 50%;
   background: var(--splash-accent);
   box-shadow: 0 0 10px var(--splash-accent);
-  animation: splash-dot-pulse 1.6s ease-in-out infinite;
+  animation: splash-dot-pulse 1.8s ease-in-out infinite;
 }
 
 #boot-splash[data-stage='ready'] .splash-live-dot {
@@ -287,111 +369,154 @@ html[data-theme='day'] .splash-orb {
 }
 
 @keyframes splash-dot-pulse {
-  0%, 100% { opacity: 0.45; transform: scale(0.86); }
-  50% { opacity: 1; transform: scale(1.14); }
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.18); }
 }
 
-/* ============ Centerpiece Stage & Optical Aperture Emblem ============ */
+/* ============ Flagship Split Monolith Stage ============ */
 .splash-stage {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 22px;
-  padding: 24px;
+  align-items: stretch;
+  gap: 36px;
+  width: min(680px, calc(100vw - 64px));
+  padding: 36px 40px 30px;
+  border-radius: 24px;
+  border: 1px solid var(--splash-line);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--splash-panel) 140%, transparent) 0%,
+    var(--splash-panel) 100%
+  );
+  box-shadow:
+    0 32px 80px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 color-mix(in srgb, var(--splash-ink) 8%, transparent);
+  opacity: 0;
+  transform: translate3d(0, 14px, 0) scale(0.98);
+  will-change: transform, opacity;
+  animation: splash-stage-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 40ms forwards;
 }
 
+html[data-theme='day'] .splash-stage {
+  box-shadow:
+    0 24px 64px rgba(15, 23, 42, 0.08),
+    0 2px 10px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+@keyframes splash-stage-in {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.splash-monolith {
+  display: flex;
+  align-items: center;
+  gap: 36px;
+}
+
+/* Left: Sculpted Metallic Optical Prism Emblem */
 .splash-visual {
   position: relative;
   display: grid;
   place-items: center;
-  width: 172px;
-  height: 172px;
+  width: 136px;
+  height: 136px;
+  flex-shrink: 0;
 }
 
-.splash-emblem-glow {
+.splash-emblem-halo {
   position: absolute;
-  inset: 14px;
+  inset: -18px;
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    color-mix(in srgb, var(--splash-accent) 44%, transparent) 0%,
-    color-mix(in srgb, var(--splash-accent-2) 22%, transparent) 44%,
-    transparent 72%
+    color-mix(in srgb, var(--splash-accent) 38%, transparent) 0%,
+    color-mix(in srgb, var(--splash-accent-2) 18%, transparent) 46%,
+    transparent 74%
   );
-  opacity: 0;
+  opacity: 0.65;
   will-change: transform, opacity;
-  animation: splash-glow-breathe 3.4s ease-in-out 100ms infinite alternate;
+  animation: splash-halo-breathe 3.6s ease-in-out infinite alternate;
 }
 
-html[data-theme='day'] .splash-emblem-glow {
-  opacity: 0.3;
+html[data-theme='day'] .splash-emblem-halo {
+  opacity: 0.32;
 }
 
-@keyframes splash-glow-breathe {
-  0% { opacity: 0.42; transform: scale(0.92); }
-  100% { opacity: 0.78; transform: scale(1.08); }
+@keyframes splash-halo-breathe {
+  from { opacity: 0.44; transform: scale(0.94); }
+  to { opacity: 0.78; transform: scale(1.06); }
 }
 
-.splash-aperture-outer {
+/* Precision metallic bezel with rotating light seam */
+.splash-emblem-bezel {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  color: var(--splash-ink);
+  border-radius: 34px;
+  padding: 1.5px;
+  background: var(--splash-line-strong);
+  overflow: hidden;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
   opacity: 0;
-  will-change: transform, opacity;
-  animation:
-    splash-dial-in 620ms cubic-bezier(0.22, 1, 0.36, 1) 60ms forwards,
-    splash-spin-cw 26s linear 60ms infinite;
+  animation: splash-fade-in 520ms ease 120ms forwards;
 }
 
-.splash-aperture-inner {
+.splash-emblem-sweep {
   position: absolute;
-  inset: 14px;
-  width: calc(100% - 28px);
-  height: calc(100% - 28px);
-  opacity: 0;
-  will-change: transform, opacity;
-  animation:
-    splash-dial-in 580ms cubic-bezier(0.22, 1, 0.36, 1) 120ms forwards,
-    splash-spin-ccw 9.5s linear 120ms infinite;
+  top: 50%;
+  left: 50%;
+  width: 220px;
+  height: 220px;
+  margin-top: -110px;
+  margin-left: -110px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 230deg,
+    var(--splash-accent) 295deg,
+    var(--splash-accent-2) 340deg,
+    transparent 360deg
+  );
+  will-change: transform;
+  animation: splash-bezel-spin 4.2s linear infinite;
 }
 
-@keyframes splash-dial-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes splash-spin-cw {
+@keyframes splash-bezel-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
-@keyframes splash-spin-ccw {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(-360deg); }
+@keyframes splash-fade-in {
+  to { opacity: 1; }
 }
 
 .splash-mark {
   position: relative;
-  width: 92px;
-  height: 92px;
-  border-radius: 25px;
+  width: 112px;
+  height: 112px;
+  border-radius: 28px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--splash-bg) 70%, white 6%);
+  background: var(--splash-mark-bg);
   box-shadow:
-    0 22px 48px rgba(0, 0, 0, 0.42),
-    0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    0 24px 48px rgba(0, 0, 0, 0.44),
+    0 0 0 1px color-mix(in srgb, var(--splash-ink) 12%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
   will-change: transform, opacity;
-  animation: splash-mark-in 560ms cubic-bezier(0.22, 1.16, 0.36, 1) both;
+  animation: splash-mark-in 620ms cubic-bezier(0.16, 1.12, 0.3, 1) 60ms both;
 }
 
 html[data-theme='day'] .splash-mark {
   box-shadow:
-    0 20px 42px rgba(15, 23, 42, 0.18),
+    0 20px 42px rgba(15, 23, 42, 0.16),
     0 0 0 1px rgba(15, 23, 42, 0.08);
 }
 
@@ -404,28 +529,28 @@ html[data-theme='day'] .splash-mark {
 
 .splash-mark-sheen {
   position: absolute;
-  inset: -42%;
+  inset: -45%;
   background: linear-gradient(
-    115deg,
-    transparent 38%,
-    rgba(255, 255, 255, 0.36) 50%,
-    transparent 62%
+    118deg,
+    transparent 36%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 64%
   );
-  transform: translate3d(-115%, 0, 0);
+  transform: translate3d(-120%, 0, 0);
   will-change: transform;
-  animation: splash-sheen 2.4s cubic-bezier(0.4, 0, 0.2, 1) 420ms infinite;
+  animation: splash-sheen 2.8s cubic-bezier(0.4, 0, 0.2, 1) 420ms infinite;
   pointer-events: none;
 }
 
 @keyframes splash-sheen {
-  0% { transform: translate3d(-115%, 0, 0); }
-  46%, 100% { transform: translate3d(115%, 0, 0); }
+  0% { transform: translate3d(-120%, 0, 0); }
+  42%, 100% { transform: translate3d(120%, 0, 0); }
 }
 
 @keyframes splash-mark-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.8);
+    transform: translate3d(0, 14px, 0) scale(0.84);
   }
   to {
     opacity: 1;
@@ -438,55 +563,72 @@ html[data-theme='day'] .splash-mark {
   opacity: 0;
 }
 
-/* ============ Editorial Typography & Staggered Reveal ============ */
+/* Right: Flagship Architectural Wordmark & Capabilities */
 .splash-copy {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: flex-start;
+  text-align: left;
 }
 
 .splash-eyebrow {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-  font-size: 9.5px;
-  font-weight: 650;
-  letter-spacing: 0.28em;
-  color: var(--splash-subtle);
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
   opacity: 0;
   animation: splash-fade-in 420ms ease 140ms forwards;
 }
 
-.splash-eyebrow i {
-  display: block;
-  width: 22px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--splash-line), transparent);
-  transform: scaleX(0);
-  animation: splash-hairline-in 460ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
+.splash-eyebrow-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--splash-accent) 34%, var(--splash-line));
+  background: color-mix(in srgb, var(--splash-accent) 12%, transparent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--splash-accent-2);
+  white-space: nowrap;
 }
 
-@keyframes splash-hairline-in {
+html[data-theme='day'] .splash-eyebrow-badge {
+  color: var(--splash-accent);
+}
+
+.splash-eyebrow-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--splash-line-strong), transparent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: splash-rule-in 520ms cubic-bezier(0.16, 1, 0.3, 1) 200ms forwards;
+}
+
+@keyframes splash-rule-in {
   to { transform: scaleX(1); }
 }
 
 .splash-title-mask {
   overflow: hidden;
-  padding: 2px 6px;
+  padding: 2px 0;
 }
 
 .splash-title {
   margin: 0;
-  font-size: 34px;
-  font-weight: 750;
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  font-size: 50px;
+  font-weight: 760;
+  letter-spacing: -0.038em;
+  line-height: 1.06;
   color: var(--splash-ink);
   transform: translate3d(0, 112%, 0);
   will-change: transform;
-  animation: splash-title-rise 540ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
+  animation: splash-title-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
 }
 
 @keyframes splash-title-rise {
@@ -494,67 +636,124 @@ html[data-theme='day'] .splash-mark {
 }
 
 .splash-title span {
-  background: linear-gradient(125deg, var(--splash-accent), var(--splash-accent-2));
+  background: linear-gradient(120deg, var(--splash-accent) 10%, var(--splash-accent-2) 95%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 
-.splash-pillars {
-  margin-top: 12px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.splash-pillar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--splash-line);
-  background: var(--splash-surface);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
+.splash-tagline {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  font-weight: 450;
+  letter-spacing: 0.04em;
   color: var(--splash-muted);
   opacity: 0;
   transform: translate3d(0, 8px, 0);
-  animation: splash-pillar-in 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: splash-rise-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 220ms forwards;
 }
 
-.splash-pillar:nth-child(1) { animation-delay: 220ms; }
-.splash-pillar:nth-child(2) { animation-delay: 290ms; }
-.splash-pillar:nth-child(3) { animation-delay: 360ms; }
-.splash-pillar:nth-child(4) { animation-delay: 430ms; }
+.splash-pillars {
+  margin-top: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
 
-@keyframes splash-pillar-in {
+.splash-pillar {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--splash-subtle);
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  animation: splash-rise-in 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-pillar:nth-of-type(1) { animation-delay: 260ms; }
+.splash-pillar:nth-of-type(2) { animation-delay: 320ms; }
+.splash-pillar:nth-of-type(3) { animation-delay: 380ms; }
+.splash-pillar:nth-of-type(4) { animation-delay: 440ms; }
+
+.splash-pillar-sep {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--splash-line-strong);
+  opacity: 0;
+  animation: splash-fade-in 300ms ease 320ms forwards;
+}
+
+@keyframes splash-rise-in {
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
   }
 }
 
-/* ============ Precision 3-Stage Cinema Timeline Loader ============ */
+/* ============ Full-Width Precision Progress Timeline ============ */
 .splash-loading {
-  margin-top: 26px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  width: 248px;
+  gap: 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--splash-line);
   opacity: 0;
   transform: translate3d(0, 8px, 0);
-  animation: splash-pillar-in 420ms cubic-bezier(0.22, 1, 0.36, 1) 280ms forwards;
+  animation: splash-rise-in 440ms cubic-bezier(0.22, 1, 0.36, 1) 260ms forwards;
 }
 
-.splash-steps {
+.splash-progress {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--splash-track);
+}
+
+.splash-progress-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--splash-accent), var(--splash-accent-2));
+  transform-origin: left center;
+  transform: scaleX(0.28);
+  will-change: transform;
+  transition: transform 460ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#boot-splash[data-stage='library'] .splash-progress-fill {
+  transform: scaleX(0.68);
+}
+
+#boot-splash[data-stage='ready'] .splash-progress-fill {
+  transform: scaleX(1);
+}
+
+.splash-loading-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 100%;
-  font-size: 10.5px;
+  gap: 16px;
+}
+
+.splash-status {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--splash-muted);
+  min-height: 18px;
+  letter-spacing: 0.02em;
+}
+
+.splash-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.06em;
   color: var(--splash-subtle);
@@ -563,7 +762,7 @@ html[data-theme='day'] .splash-mark {
 .splash-step {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   transition: color 260ms ease;
 }
 
@@ -572,7 +771,7 @@ html[data-theme='day'] .splash-mark {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--splash-line);
+  background: var(--splash-line-strong);
   transition: background-color 260ms ease, box-shadow 260ms ease, transform 260ms ease;
 }
 
@@ -588,7 +787,7 @@ html[data-theme='day'] .splash-mark {
 #boot-splash[data-stage='ready'] .splash-step[data-step='ready'] i {
   background: var(--splash-accent);
   box-shadow: 0 0 8px var(--splash-accent);
-  transform: scale(1.2);
+  transform: scale(1.25);
 }
 
 #boot-splash[data-stage='library'] .splash-step[data-step='preferences'] i,
@@ -597,53 +796,15 @@ html[data-theme='day'] .splash-mark {
   background: var(--splash-accent-2);
 }
 
-.splash-progress {
-  position: relative;
-  width: 100%;
-  height: 2.5px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--splash-track);
-}
-
-.splash-progress-fill {
-  position: relative;
-  display: block;
-  height: 100%;
-  width: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--splash-accent), var(--splash-accent-2));
-  transform-origin: left center;
-  transform: scaleX(0.3);
-  will-change: transform;
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-#boot-splash[data-stage='library'] .splash-progress-fill {
-  transform: scaleX(0.68);
-}
-
-#boot-splash[data-stage='ready'] .splash-progress-fill {
-  transform: scaleX(1);
-}
-
-.splash-status {
-  font-size: 11.5px;
-  color: var(--splash-muted);
-  min-height: 16px;
-  letter-spacing: 0.03em;
-}
-
-/* ============ Cinema Iris Exit & Performance Guardrails ============ */
+/* ============ Cinema Iris Exit & 60fps Performance Guardrails ============ */
 #boot-splash.is-exiting {
   will-change: transform, opacity;
   contain: layout paint style;
 }
 
 #boot-splash.is-exiting .splash-orb,
-#boot-splash.is-exiting .splash-emblem-glow,
-#boot-splash.is-exiting .splash-aperture-outer,
-#boot-splash.is-exiting .splash-aperture-inner,
+#boot-splash.is-exiting .splash-emblem-halo,
+#boot-splash.is-exiting .splash-emblem-sweep,
 #boot-splash.is-exiting .splash-mark-sheen,
 #boot-splash.is-exiting .splash-live-dot {
   animation-play-state: paused !important;
@@ -672,8 +833,16 @@ html[data-theme='day'] .splash-mark {
 .boot-iris-ring {
   position: fixed;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--splash-accent-2, #7b8cff) 76%, white);
-  box-shadow: 0 0 28px color-mix(in srgb, var(--splash-accent, #ff7c94) 55%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--splash-accent-2, #6ee2ff) 78%, white);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--splash-accent, #5b8cff) 52%, transparent);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.boot-iris-ring-outer {
+  position: fixed;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--splash-accent, #5b8cff) 42%, transparent);
   pointer-events: none;
   will-change: transform, opacity;
 }
@@ -681,7 +850,7 @@ html[data-theme='day'] .splash-mark {
 .boot-flying-mark {
   position: fixed;
   z-index: 10001;
-  border-radius: 24px;
+  border-radius: 28px;
   pointer-events: none;
   transform-origin: center center;
   will-change: transform, opacity;
@@ -691,21 +860,55 @@ html[data-theme='day'] .splash-mark {
   visibility: hidden;
 }
 
+@media (max-width: 720px) {
+  .splash-stage {
+    gap: 24px;
+    padding: 26px 24px 22px;
+  }
+
+  .splash-monolith {
+    flex-direction: column;
+    text-align: center;
+    gap: 20px;
+  }
+
+  .splash-copy {
+    align-items: center;
+    text-align: center;
+  }
+
+  .splash-eyebrow {
+    justify-content: center;
+  }
+
+  .splash-eyebrow-rule {
+    display: none;
+  }
+
+  .splash-title {
+    font-size: 38px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .splash-grid,
+  .splash-keylight,
   .splash-orb,
-  .splash-flare,
+  .splash-axis,
+  .splash-horizon,
   .splash-frame,
   .splash-live-dot,
-  .splash-emblem-glow,
-  .splash-aperture-outer,
-  .splash-aperture-inner,
+  .splash-stage,
+  .splash-emblem-halo,
+  .splash-emblem-bezel,
+  .splash-emblem-sweep,
   .splash-mark,
   .splash-mark-sheen,
   .splash-eyebrow,
-  .splash-eyebrow i,
+  .splash-eyebrow-rule,
   .splash-title,
+  .splash-tagline,
   .splash-pillar,
+  .splash-pillar-sep,
   .splash-loading {
     animation: none !important;
     opacity: 1 !important;

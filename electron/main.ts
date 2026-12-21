@@ -100,7 +100,7 @@ function createWindow() {
     title: 'MediaNest — Local Media Library',
     autoHideMenuBar: true,
     hasShadow: true,
-    backgroundColor: bootTheme === 'day' ? '#f4f6fa' : '#0d111a',
+    backgroundColor: bootTheme === 'day' ? '#f5f7fb' : '#080b12',
     icon: join(app.getAppPath(), 'assets', 'icon.ico'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),

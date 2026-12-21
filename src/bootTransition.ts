@@ -38,6 +38,7 @@ export function revealApplication(): Promise<void> {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = reducedMotion ? 160 : 720;
   const source = splash.querySelector<HTMLImageElement>('.splash-mark img');
+  const stage = splash.querySelector<HTMLElement>('.splash-stage');
   const frame = splash.querySelector<HTMLElement>('.splash-frame');
   // 先读几何信息与样式变量，再批量写 DOM class，避免 Write -> Read 强制同步回流
   const sourceRect = source?.getBoundingClientRect();
@@ -92,45 +93,75 @@ export function revealApplication(): Promise<void> {
       effects.className = 'boot-handoff-effects';
       effects.setAttribute('aria-hidden', 'true');
 
-      // 与主界面光圈展开同步的微光扩张环
+      // 双层差速光学波纹：主光环与主界面光圈同步展开，外环轻微领跑增强空间景深
+      const baseSize = 128;
       const irisRing = document.createElement('div');
       irisRing.className = 'boot-iris-ring';
       if (accent) irisRing.style.setProperty('--splash-accent', accent);
       if (accent2) irisRing.style.setProperty('--splash-accent-2', accent2);
-      const baseSize = 120;
       irisRing.style.left = `${originX - baseSize / 2}px`;
       irisRing.style.top = `${originY - baseSize / 2}px`;
       irisRing.style.width = `${baseSize}px`;
       irisRing.style.height = `${baseSize}px`;
       effects.appendChild(irisRing);
+
+      const outerRing = document.createElement('div');
+      outerRing.className = 'boot-iris-ring-outer';
+      if (accent) outerRing.style.setProperty('--splash-accent', accent);
+      outerRing.style.left = `${originX - baseSize / 2}px`;
+      outerRing.style.top = `${originY - baseSize / 2}px`;
+      outerRing.style.width = `${baseSize}px`;
+      outerRing.style.height = `${baseSize}px`;
+      effects.appendChild(outerRing);
       document.body.appendChild(effects);
 
       const ringScale = (radius * 2) / baseSize;
       animations.push(irisRing.animate([
-        { transform: 'translate3d(0, 0, 0) scale(0.75)', opacity: 0.85 },
-        { offset: 0.45, opacity: 0.5 },
+        { transform: 'translate3d(0, 0, 0) scale(0.78)', opacity: 0.88 },
+        { offset: 0.45, opacity: 0.48 },
         { transform: `translate3d(0, 0, 0) scale(${ringScale.toFixed(3)})`, opacity: 0 },
       ], {
         duration,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        fill: 'both',
+      }));
+
+      animations.push(outerRing.animate([
+        { transform: 'translate3d(0, 0, 0) scale(0.95)', opacity: 0.55 },
+        { offset: 0.38, opacity: 0.28 },
+        { transform: `translate3d(0, 0, 0) scale(${(ringScale * 1.18).toFixed(3)})`, opacity: 0 },
+      ], {
+        duration: Math.round(duration * 0.88),
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
         fill: 'both',
       }));
 
       animations.push(root.animate([
-        { clipPath: `circle(0px at ${originX}px ${originY}px)`, transform: 'translate3d(0, 0, 0) scale(0.986)', opacity: 0.84 },
+        { clipPath: `circle(0px at ${originX}px ${originY}px)`, transform: 'translate3d(0, 0, 0) scale(0.986)', opacity: 0.86 },
         { clipPath: `circle(${radius}px at ${originX}px ${originY}px)`, transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
       ], {
         duration,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
         fill: 'both',
       }));
 
+      if (stage) {
+        animations.push(stage.animate([
+          { transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
+          { transform: 'translate3d(0, -10px, 0) scale(1.022)', opacity: 0 },
+        ], {
+          duration: Math.round(duration * 0.58),
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'both',
+        }));
+      }
+
       if (frame) {
         animations.push(frame.animate([
-          { transform: 'scale(1)', opacity: 1 },
-          { transform: 'scale(1.035)', opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+          { transform: 'translate3d(0, -4px, 0)', opacity: 0 },
         ], {
-          duration: Math.round(duration * 0.62),
+          duration: Math.round(duration * 0.45),
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'both',
         }));
