@@ -57,6 +57,8 @@ export interface SettingsModalProps {
   organizing: boolean;
   categoryTooltipEnabled: boolean;
   onCategoryTooltipEnabledChange: (enabled: boolean) => void;
+  hoverPreviewEnabled: boolean;
+  onHoverPreviewEnabledChange: (enabled: boolean) => void;
 }
 
 const ICON = { size: 15, strokeWidth: 1.8 } as const;

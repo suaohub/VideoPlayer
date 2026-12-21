@@ -1,6 +1,7 @@
-import { spawn } from 'child_process';
+import { spawn, type ChildProcess } from 'child_process';
 import { createHash, randomUUID } from 'crypto';
 import * as fs from 'fs';
+import { mkdir, rename, stat, unlink } from 'fs/promises';
 import * as path from 'path';
 import { setPriority, constants as osConstants } from 'os';
 import { getDb } from './db';
@@ -17,24 +18,26 @@ export interface HoverPreviewResult {
 }
 
 const FRAME_COUNT = 8;
-const TILE_WIDTH = 240;
-const TILE_HEIGHT = 136;
 const SPRITE_TIMEOUT_MS = 16000;
-const MAX_CONCURRENT_JOBS = 2;
+const MAX_CONCURRENT_JOBS = 1;
 
 const inFlight = new Map<string, Promise<HoverPreviewResult>>();
+const activeChildren = new Set<ChildProcess>();
 let activeJobs = 0;
-const waitQueue: Array<() => void> = [];
+const waitQueue: Array<{ run: () => void; cancel: () => void }> = [];
 
-function acquireSlot(): Promise<void> {
+function acquireSlot(): Promise<boolean> {
   if (activeJobs < MAX_CONCURRENT_JOBS) {
     activeJobs += 1;
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
   return new Promise((resolve) => {
-    waitQueue.push(() => {
-      activeJobs += 1;
-      resolve();
+    waitQueue.push({
+      run: () => {
+        activeJobs += 1;
+        resolve(true);
+      },
+      cancel: () => resolve(false),
     });
   });
 }
@@ -42,14 +45,46 @@ function acquireSlot(): Promise<void> {
 function releaseSlot(): void {
   activeJobs = Math.max(0, activeJobs - 1);
   const next = waitQueue.shift();
-  if (next) next();
+  if (next) next.run();
 }
 
-function getSpritePath(videoPath: string): string {
+/** 点击播放视频时立刻中止所有排队与运行中的悬停预览任务，把磁盘 I/O 与解码资源全部让给播放器。 */
+export function cancelAllHoverPreviews(): void {
+  while (waitQueue.length > 0) {
+    waitQueue.shift()?.cancel();
+  }
+  for (const child of activeChildren) {
+    try { child.kill(); } catch { /* ignore */ }
+  }
+  activeChildren.clear();
+}
+
+function even(n: number): number {
+  return Math.max(2, Math.round(n / 2) * 2);
+}
+
+/** 按视频真实宽高比计算单帧尺寸，竖屏不再强行塞进 16:9 横屏格子导致变形与黑边。 */
+function computeTileSize(width: number | null, height: number | null, aspectRatio: number | null): { tileWidth: number; tileHeight: number } {
+  let ratio = aspectRatio && Number.isFinite(aspectRatio) && aspectRatio > 0.1 && aspectRatio < 10
+    ? aspectRatio
+    : (width && height && width > 0 && height > 0 ? width / height : 16 / 9);
+  ratio = Math.max(0.42, Math.min(2.4, ratio));
+  if (ratio < 1) {
+    const tileHeight = 256;
+    const tileWidth = even(Math.max(112, Math.min(220, tileHeight * ratio)));
+    return { tileWidth, tileHeight };
+  }
+  const tileWidth = 240;
+  const tileHeight = even(Math.max(112, Math.min(240, tileWidth / ratio)));
+  return { tileWidth, tileHeight };
+}
+
+async function getSpritePath(videoPath: string): Promise<string> {
   const dir = getThumbnailDir();
-  fs.mkdirSync(dir, { recursive: true });
+  await mkdir(dir, { recursive: true });
   const hash = createHash('sha1').update(videoPath).digest('hex');
-  return path.join(dir, `${hash}_sprite.jpg`);
+  // v2 按真实宽高比裁切生成，自动绕过旧版固定 16:9 变形缓存
+  return path.join(dir, `${hash}_sprite_v2.jpg`);
 }
 
 function toSpriteUrl(filePath: string, version: number): string {
@@ -62,6 +97,7 @@ function runFfmpeg(args: string[], timeoutMs = SPRITE_TIMEOUT_MS): Promise<{ cod
     let stderr = '';
     let settled = false;
     const child = spawn(ffmpeg, args, { windowsHide: true });
+    activeChildren.add(child);
     if (child.pid != null) {
       try {
         setPriority(child.pid, osConstants.priority.PRIORITY_BELOW_NORMAL);
@@ -72,12 +108,13 @@ function runFfmpeg(args: string[], timeoutMs = SPRITE_TIMEOUT_MS): Promise<{ cod
     const done = (code: number | null) => {
       if (settled) return;
       settled = true;
+      activeChildren.delete(child);
       clearTimeout(timer);
       resolve({ code, stderr });
     };
     const timer = setTimeout(() => {
       stderr += `\nTimeout after ${timeoutMs}ms`;
-      child.kill();
+      try { child.kill(); } catch { /* ignore */ }
       done(null);
     }, timeoutMs);
     child.stderr?.on('data', (chunk) => {
@@ -98,7 +135,13 @@ function buildSampleTimestamps(duration: number, count: number): number[] {
   return Array.from({ length: count }, (_, idx) => Number((start + idx * step).toFixed(2)));
 }
 
-async function generateSpriteFile(videoPath: string, duration: number, finalPath: string): Promise<boolean> {
+async function generateSpriteFile(
+  videoPath: string,
+  duration: number,
+  tileWidth: number,
+  tileHeight: number,
+  finalPath: string,
+): Promise<boolean> {
   const tmpPath = `${finalPath}.${randomUUID()}.tmp.jpg`;
   const timestamps = buildSampleTimestamps(duration, FRAME_COUNT);
 
@@ -109,7 +152,7 @@ async function generateSpriteFile(videoPath: string, duration: number, finalPath
     }
     const prefix = colorFix ? 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,' : '';
     const scaleParts = timestamps.map(
-      (_, i) => `[${i}:v:0]${prefix}scale=${TILE_WIDTH}:${TILE_HEIGHT}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=${TILE_WIDTH}:${TILE_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=0x080a0e,setsar=1[v${i}]`,
+      (_, i) => `[${i}:v:0]${prefix}scale=${tileWidth}:${tileHeight}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=${tileWidth}:${tileHeight},setsar=1[v${i}]`,
     );
     const stackInputs = timestamps.map((_, i) => `[v${i}]`).join('');
     const filterComplex = `${scaleParts.join(';')};${stackInputs}hstack=inputs=${FRAME_COUNT},format=yuvj420p[out]`;
@@ -135,18 +178,25 @@ async function generateSpriteFile(videoPath: string, duration: number, finalPath
     if (res.code !== 0 || !isValidThumbnailFile(tmpPath)) {
       return false;
     }
-    fs.renameSync(tmpPath, finalPath);
+    await rename(tmpPath, finalPath);
     return true;
   } finally {
-    try { fs.unlinkSync(tmpPath); } catch { /* already moved or absent */ }
+    await unlink(tmpPath).catch(() => { /* already moved or absent */ });
   }
 }
 
 export async function getHoverPreviewSprite(videoId: number): Promise<HoverPreviewResult> {
   if (!Number.isInteger(videoId)) return { ok: false, error: '无效的视频 ID' };
   const row = getDb()
-    .prepare('SELECT path, ext, duration FROM videos WHERE id = ?')
-    .get(videoId) as { path: string; ext: string; duration: number | null } | undefined;
+    .prepare('SELECT path, ext, duration, width, height, aspect_ratio FROM videos WHERE id = ?')
+    .get(videoId) as {
+      path: string;
+      ext: string;
+      duration: number | null;
+      width: number | null;
+      height: number | null;
+      aspect_ratio: number | null;
+    } | undefined;
 
   if (!row || !row.path || !isVideoFile(row.path)) {
     return { ok: false, error: '仅支持视频文件预览' };
@@ -154,32 +204,40 @@ export async function getHoverPreviewSprite(videoId: number): Promise<HoverPrevi
 
   let fileStat: fs.Stats;
   try {
-    fileStat = fs.statSync(row.path);
+    fileStat = await stat(row.path);
     if (!fileStat.isFile()) return { ok: false, error: '文件不存在' };
   } catch {
     return { ok: false, error: '文件当前不可访问' };
   }
 
   let duration = row.duration ?? 0;
-  if (!Number.isFinite(duration) || duration <= 0) {
+  let width = row.width;
+  let height = row.height;
+  let aspectRatio = row.aspect_ratio;
+  if (!Number.isFinite(duration) || duration <= 0 || !width || !height) {
     try {
       const probed = await probeVideoAsync(row.path);
-      duration = probed.duration ?? 0;
+      if ((!Number.isFinite(duration) || duration <= 0) && probed.duration && probed.duration > 0) {
+        duration = probed.duration;
+      }
+      if (!width && probed.width) width = probed.width;
+      if (!height && probed.height) height = probed.height;
+      if (!aspectRatio && probed.aspect_ratio) aspectRatio = probed.aspect_ratio;
       if (duration > 0) {
         getDb().prepare('UPDATE videos SET duration = COALESCE(duration, ?) WHERE id = ?').run(duration, videoId);
       }
     } catch {
-      duration = 0;
+      /* best effort */
     }
   }
   if (duration <= 2) {
     return { ok: false, error: '视频时长过短，无需多帧预览' };
   }
 
-  const spritePath = getSpritePath(row.path);
+  const spritePath = await getSpritePath(row.path);
   try {
     if (isValidThumbnailFile(spritePath)) {
-      const spriteStat = fs.statSync(spritePath);
+      const spriteStat = await stat(spritePath);
       if (spriteStat.mtimeMs >= fileStat.mtimeMs) {
         return {
           ok: true,
@@ -197,17 +255,20 @@ export async function getHoverPreviewSprite(videoId: number): Promise<HoverPrevi
   const existing = inFlight.get(key);
   if (existing) return existing;
 
+  const { tileWidth, tileHeight } = computeTileSize(width, height, aspectRatio);
+
   const task = (async (): Promise<HoverPreviewResult> => {
-    await acquireSlot();
+    const acquired = await acquireSlot();
+    if (!acquired) return { ok: false, error: '已取消悬停预览' };
     try {
-      const ok = await generateSpriteFile(row.path, duration, spritePath);
+      const ok = await generateSpriteFile(row.path, duration, tileWidth, tileHeight, spritePath);
       if (!ok || !isValidThumbnailFile(spritePath)) {
         return { ok: false, error: '生成悬停预览帧失败' };
       }
-      const stat = fs.statSync(spritePath);
+      const spriteStat = await stat(spritePath);
       return {
         ok: true,
-        url: toSpriteUrl(spritePath, Math.round(stat.mtimeMs)),
+        url: toSpriteUrl(spritePath, Math.round(spriteStat.mtimeMs)),
         frameCount: FRAME_COUNT,
         duration,
       };

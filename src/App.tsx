@@ -171,6 +171,7 @@ function App() {
   const [showFavorited, setShowFavorited] = useState(false);
   const [showFavoritedInList, setShowFavoritedInList] = useState(true);
   const [categoryTooltipEnabled, setCategoryTooltipEnabled] = useState(true);
+  const [hoverPreviewEnabled, setHoverPreviewEnabled] = useState(true);
   const [favoritedCount, setFavoritedCount] = useState(0);
   const [markedForDeletionCount, setMarkedForDeletionCount] = useState(0);
   // 固定布局模式下，标记删除只隐藏卡片，不从布局数据中移除。
@@ -758,6 +759,7 @@ function App() {
         savedSize,
         savedSidebarWidth,
         savedCategoryTooltip,
+        savedHoverPreview,
         savedSortBy,
         savedSortDir,
         savedViewMode,
@@ -777,6 +779,7 @@ function App() {
         api.getSetting('cardSize'),
         api.getSetting('sidebarWidth'),
         api.getSetting('categoryTooltipEnabled'),
+        api.getSetting('hoverPreviewEnabled'),
         api.getSetting('sortBy'),
         api.getSetting('sortDir'),
         api.getSetting('libraryViewMode'),
@@ -824,6 +827,9 @@ function App() {
       }
       if (savedCategoryTooltip === '0' || savedCategoryTooltip === 'false') {
         setCategoryTooltipEnabled(false);
+      }
+      if (savedHoverPreview === '0' || savedHoverPreview === 'false') {
+        setHoverPreviewEnabled(false);
       }
       if (savedSortBy) setSortBy(savedSortBy as SortBy);
       if (savedSortDir === 'asc' || savedSortDir === 'desc') setSortDir(savedSortDir);
@@ -933,6 +939,10 @@ function App() {
   useEffect(() => {
     if (preferencesLoaded) void api.setSetting('categoryTooltipEnabled', categoryTooltipEnabled ? '1' : '0');
   }, [categoryTooltipEnabled, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) void api.setSetting('hoverPreviewEnabled', hoverPreviewEnabled ? '1' : '0');
+  }, [hoverPreviewEnabled, preferencesLoaded]);
 
   useEffect(() => {
     if (preferencesLoaded && bootContentReady && activePage === 'health') {
@@ -2907,6 +2917,7 @@ function App() {
                   onStampModeChange={setStampMode}
                   hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
                   categoryTooltipEnabled={categoryTooltipEnabled}
+                  hoverPreviewEnabled={hoverPreviewEnabled}
                   viewMode={viewMode}
                   onCompressVideo={(video) => openCompressWorkbench([video], [video.id])}
                   onCompressVideos={(targets) => openCompressWorkbench(targets, targets.map((video) => video.id))}
@@ -3020,6 +3031,8 @@ function App() {
           organizing={organizing}
           categoryTooltipEnabled={categoryTooltipEnabled}
           onCategoryTooltipEnabledChange={setCategoryTooltipEnabled}
+          hoverPreviewEnabled={hoverPreviewEnabled}
+          onHoverPreviewEnabledChange={setHoverPreviewEnabled}
         />
       )}
     </div>

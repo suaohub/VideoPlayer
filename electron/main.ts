@@ -28,7 +28,7 @@ import { createReadStream } from 'fs';
 import { Readable } from 'stream';
 import { mergeVideoFiles, validateMergePaths, chooseMergeOutput, inspectMergeSources } from './merge';
 import { compressVideoFile } from './compress';
-import { getHoverPreviewSprite } from './hoverPreview';
+import { cancelAllHoverPreviews, getHoverPreviewSprite } from './hoverPreview';
 import { scanDuplicateVideos } from './duplicates';
 import { scanIntroOutroGroups, executeIntroOutroTrimBatch } from './introOutroTrim';
 import type { CompressSettings, TrimBatchRequest, TrimScanOptions } from '../src/types';
@@ -338,6 +338,7 @@ ipcMain.handle('save-player-shortcuts', (_event, bindings: unknown) => {
 // ---------- mpv 播放控制 IPC handlers（实现见 ./mpv.ts） ----------
 
 ipcMain.handle('play-video', async (event, videoPath: string, playlistPaths?: string[]) => {
+  cancelAllHoverPreviews();
   return playVideo(videoPath, playlistPaths);
 });
 

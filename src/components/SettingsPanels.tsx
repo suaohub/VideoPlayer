@@ -22,10 +22,10 @@ function PanelHeading({ icon, title, description, action }: {
 
 export function LibrarySettingsPanel({
   onImport, importing, importProgress, onClearCache, onClearPlaybackHistory, onRefreshLibrary, refreshing,
-  categoryTooltipEnabled, onCategoryTooltipEnabledChange, folders, foldersLoading, foldersError, onOpenFolder,
+  categoryTooltipEnabled, onCategoryTooltipEnabledChange, hoverPreviewEnabled, onHoverPreviewEnabledChange, folders, foldersLoading, foldersError, onOpenFolder,
 }: Pick<SettingsModalProps,
   'onImport' | 'importing' | 'importProgress' | 'onClearCache' | 'onClearPlaybackHistory' | 'onRefreshLibrary' | 'refreshing'
-  | 'categoryTooltipEnabled' | 'onCategoryTooltipEnabledChange'> & {
+  | 'categoryTooltipEnabled' | 'onCategoryTooltipEnabledChange' | 'hoverPreviewEnabled' | 'onHoverPreviewEnabledChange'> & {
     folders: Folder[]; foldersLoading: boolean; foldersError: string | null; onOpenFolder: (folder: Folder) => void;
   }) {
   const [clearingHistory, setClearingHistory] = useState(false);
@@ -75,6 +75,10 @@ export function LibrarySettingsPanel({
       <div className="preferences-action-row">
         <div className="preferences-copy"><h4>悬浮快捷分类 <span className="preferences-badge is-green">推荐</span></h4><p>鼠标悬停媒体卡片时，显示快捷分类浮层。</p></div>
         <button className={`preferences-switch${categoryTooltipEnabled ? ' is-on' : ''}`} role="switch" aria-checked={categoryTooltipEnabled} aria-label="悬浮快捷分类" onClick={() => onCategoryTooltipEnabledChange(!categoryTooltipEnabled)}><span /></button>
+      </div>
+      <div className="preferences-action-row">
+        <div className="preferences-copy"><h4>悬浮视频预览</h4><p>鼠标悬停视频卡片时生成并滑动预览多帧画面；关闭可彻底避免后台截帧开销。</p></div>
+        <button className={`preferences-switch${hoverPreviewEnabled ? ' is-on' : ''}`} role="switch" aria-checked={hoverPreviewEnabled} aria-label="悬浮视频预览" onClick={() => onHoverPreviewEnabledChange(!hoverPreviewEnabled)}><span /></button>
       </div>
     </div>
     <p className="preferences-footnote"><Info size={13} />视频编码信息可在健康中心手动生成；缩略图进度与失败记录也可在那里查看。</p>

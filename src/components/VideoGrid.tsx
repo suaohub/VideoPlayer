@@ -39,6 +39,7 @@ interface VideoGridProps {
   onBatchSetOrganizeCategory?: (videoIds: number[], categoryId: number | null) => boolean | Promise<boolean>;
   onCreateOrganizeCategory?: (name: string) => void | Promise<unknown>;
   categoryTooltipEnabled?: boolean;
+  hoverPreviewEnabled?: boolean;
   viewMode?: LibraryViewMode;
   focusTargetVideoId?: number | null;
   onFocusTargetHandled?: () => void;
@@ -217,6 +218,7 @@ interface VideoCardProps {
   organizeCategories: OrganizeCategory[];
   onCategoryTooltipEnter?: (video: Video, element: HTMLDivElement) => void;
   onCategoryTooltipLeave?: () => void;
+  hoverPreviewEnabled?: boolean;
   onContextMenu?: (video: Video, event: MouseEvent<HTMLDivElement>) => void;
   lastPointerPosRef: React.MutableRefObject<{ x: number; y: number } | null>;
   /** 播放退出后短暂屏蔽过期的鼠标移动事件，避免它覆盖恢复中的键盘焦点。 */
@@ -228,12 +230,21 @@ const hoverPreviewCache = new Map<number, HoverSpriteEntry>();
 const hoverPreviewFailedAt = new Map<number, number>();
 const HOVER_RETRY_COOLDOWN_MS = 15000;
 
-const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, selectionDisabled, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
+const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, selectionDisabled, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, hoverPreviewEnabled = true, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
   const [hover, setHover] = useState(false);
-  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
+  const [scrubEngaged, setScrubEngaged] = useState(false);
   const [sprite, setSprite] = useState<HoverSpriteEntry | null>(() => hoverPreviewCache.get(video.id) ?? null);
   const [spriteLoading, setSpriteLoading] = useState(false);
   const scrubTimerRef = useRef<number | null>(null);
+  const scrubRafRef = useRef<number | null>(null);
+  const scrubRatioRef = useRef<number>(0);
+  const thumbBoxRef = useRef<HTMLDivElement | null>(null);
+  const thumbRectRef = useRef<{ left: number; width: number } | null>(null);
+  const spriteLayerRef = useRef<HTMLDivElement | null>(null);
+  const scrubBarFillRef = useRef<HTMLSpanElement | null>(null);
+  const scrubTimeRef = useRef<HTMLSpanElement | null>(null);
+  const spriteRef = useRef<HoverSpriteEntry | null>(sprite);
+  spriteRef.current = sprite;
   const mountedRef = useRef(true);
   const setCardRef = useCallback((el: HTMLDivElement | null) => cardRef(video.id, el), [cardRef, video.id]);
   const durLabel = formatDuration(video.duration);
@@ -241,12 +252,47 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
   const mediaSpecs = formatMediaSpecs(video);
   const thumbHeight = height - CARD_INFO_HEIGHT;
   const stampMatched = stampMode && stampCategoryId != null && video.organize_category_id === stampCategoryId;
-  const canScrub = isVideoFile(video.ext) && (video.duration ?? 0) > 2 && !selectionMode && !stampMode;
+  const canScrub = hoverPreviewEnabled && isVideoFile(video.ext) && (video.duration ?? 0) > 2 && !selectionMode && !stampMode;
+
+  const paintScrubFrame = useCallback((ratio: number) => {
+    const activeSprite = spriteRef.current;
+    if (!activeSprite || activeSprite.frameCount <= 0) return;
+    const clamped = Math.max(0, Math.min(0.9999, ratio));
+    const frameIndex = Math.min(activeSprite.frameCount - 1, Math.max(0, Math.floor(clamped * activeSprite.frameCount)));
+    const posX = activeSprite.frameCount > 1 ? (frameIndex / (activeSprite.frameCount - 1)) * 100 : 0;
+    if (spriteLayerRef.current) {
+      spriteLayerRef.current.style.backgroundPosition = `${posX}% 50%`;
+    }
+    if (scrubBarFillRef.current) {
+      scrubBarFillRef.current.style.width = `${Math.round(clamped * 1000) / 10}%`;
+    }
+    if (scrubTimeRef.current) {
+      const sec = Math.max(0, Math.round(clamped * (activeSprite.duration || video.duration || 0)));
+      const label = formatDuration(sec) || '0:00';
+      scrubTimeRef.current.textContent = width >= 210 && durLabel ? `${label} / ${durLabel}` : label;
+    }
+  }, [durLabel, video.duration, width]);
+
+  const stopScrubbing = useCallback(() => {
+    if (scrubTimerRef.current != null) {
+      window.clearTimeout(scrubTimerRef.current);
+      scrubTimerRef.current = null;
+    }
+    if (scrubRafRef.current != null) {
+      window.cancelAnimationFrame(scrubRafRef.current);
+      scrubRafRef.current = null;
+    }
+    thumbRectRef.current = null;
+    setScrubEngaged(false);
+    setSpriteLoading(false);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
-    setSprite(hoverPreviewCache.get(video.id) ?? null);
-    setScrubRatio(null);
+    const cached = hoverPreviewCache.get(video.id) ?? null;
+    setSprite(cached);
+    spriteRef.current = cached;
+    setScrubEngaged(false);
     setSpriteLoading(false);
     return () => {
       mountedRef.current = false;
@@ -254,33 +300,38 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
         window.clearTimeout(scrubTimerRef.current);
         scrubTimerRef.current = null;
       }
+      if (scrubRafRef.current != null) {
+        window.cancelAnimationFrame(scrubRafRef.current);
+        scrubRafRef.current = null;
+      }
     };
   }, [video.id]);
 
   useEffect(() => {
     if (!canScrub) {
-      if (scrubTimerRef.current != null) {
-        window.clearTimeout(scrubTimerRef.current);
-        scrubTimerRef.current = null;
-      }
-      setScrubRatio(null);
-      setSpriteLoading(false);
+      stopScrubbing();
     }
-  }, [canScrub]);
+  }, [canScrub, stopScrubbing]);
 
-  const updateScrubRatio = useCallback((event: MouseEvent<HTMLDivElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const raw = (event.clientX - rect.left) / rect.width;
-    setScrubRatio(Math.max(0, Math.min(0.9999, raw)));
-  }, []);
+  // 雪碧图刚加载完且鼠标仍在卡片上时，立刻同步当前鼠标位置对应的帧
+  useEffect(() => {
+    if (scrubEngaged && sprite) {
+      paintScrubFrame(scrubRatioRef.current);
+    }
+  }, [scrubEngaged, sprite, paintScrubFrame]);
 
   const handleThumbEnter = useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (!canScrub) return;
-    updateScrubRatio(event);
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width > 0) {
+      thumbRectRef.current = { left: rect.left, width: rect.width };
+      scrubRatioRef.current = Math.max(0, Math.min(0.9999, (event.clientX - rect.left) / rect.width));
+    }
     const cached = hoverPreviewCache.get(video.id);
     if (cached) {
       setSprite(cached);
+      spriteRef.current = cached;
+      setScrubEngaged(true);
       return;
     }
     const lastFail = hoverPreviewFailedAt.get(video.id);
@@ -288,9 +339,11 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
       return;
     }
     if (scrubTimerRef.current != null) window.clearTimeout(scrubTimerRef.current);
+    // 停留 360ms 再启动预览抓取，避免快速划过或直接点击播放时触发 FFmpeg 抢占 I/O
     scrubTimerRef.current = window.setTimeout(() => {
       scrubTimerRef.current = null;
       if (!mountedRef.current) return;
+      setScrubEngaged(true);
       setSpriteLoading(true);
       void api.getHoverPreview(video.id)
         .then((res) => {
@@ -303,6 +356,7 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
             };
             hoverPreviewCache.set(video.id, entry);
             hoverPreviewFailedAt.delete(video.id);
+            spriteRef.current = entry;
             setSprite(entry);
           } else {
             hoverPreviewFailedAt.set(video.id, Date.now());
@@ -314,38 +368,30 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
         .finally(() => {
           if (mountedRef.current) setSpriteLoading(false);
         });
-    }, 180);
-  }, [canScrub, updateScrubRatio, video.id, video.duration]);
+    }, 360);
+  }, [canScrub, video.id, video.duration]);
 
   const handleThumbMove = useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (!canScrub) return;
-    updateScrubRatio(event);
-  }, [canScrub, updateScrubRatio]);
+    const rect = thumbRectRef.current;
+    if (!rect || rect.width <= 0) return;
+    scrubRatioRef.current = Math.max(0, Math.min(0.9999, (event.clientX - rect.left) / rect.width));
+    // 仅在雪碧图就绪后按帧直接操作 DOM，彻底消除每像素 React 重渲染
+    if (!spriteRef.current || scrubRafRef.current != null) return;
+    scrubRafRef.current = window.requestAnimationFrame(() => {
+      scrubRafRef.current = null;
+      paintScrubFrame(scrubRatioRef.current);
+    });
+  }, [canScrub, paintScrubFrame]);
 
   const handleThumbLeave = useCallback(() => {
-    if (scrubTimerRef.current != null) {
-      window.clearTimeout(scrubTimerRef.current);
-      scrubTimerRef.current = null;
-    }
-    setScrubRatio(null);
-    setSpriteLoading(false);
-  }, []);
+    stopScrubbing();
+  }, [stopScrubbing]);
 
-  const scrubbingActive = canScrub && scrubRatio !== null && sprite !== null && sprite.frameCount > 0;
-  const scrubFrameIndex = scrubbingActive
-    ? Math.min(sprite.frameCount - 1, Math.max(0, Math.floor(scrubRatio * sprite.frameCount)))
-    : 0;
-  const scrubBgPosX = scrubbingActive && sprite.frameCount > 1
-    ? (scrubFrameIndex / (sprite.frameCount - 1)) * 100
-    : 0;
-  const scrubTimeSec = scrubbingActive
-    ? Math.max(0, Math.round(scrubRatio * (sprite.duration || video.duration || 0)))
-    : 0;
-  const scrubTimeLabel = scrubbingActive
-    ? (formatDuration(scrubTimeSec) || '0:00')
-    : '';
+  const scrubbingActive = canScrub && scrubEngaged && sprite !== null && sprite.frameCount > 0;
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
+    stopScrubbing();
     onFocus(video.id);
     event.currentTarget.focus({ preventScroll: true });
     if (selectionMode) {
@@ -421,37 +467,40 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
     >
       <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div
+        ref={thumbBoxRef}
         style={{ position: 'relative' }}
         onMouseEnter={handleThumbEnter}
         onMouseMove={handleThumbMove}
         onMouseLeave={handleThumbLeave}
+        onPointerDown={stopScrubbing}
       >
         <Thumb video={video} height={thumbHeight} />
         {scrubbingActive && (
           <>
             <div
+              ref={spriteLayerRef}
               className="video-card-scrub-sprite"
               style={{
                 backgroundImage: `url("${sprite.url}")`,
                 backgroundSize: `${sprite.frameCount * 100}% 100%`,
-                backgroundPosition: `${scrubBgPosX}% 50%`,
+                backgroundPosition: '0% 50%',
               }}
               aria-hidden="true"
             />
             <div className="video-card-scrub-bar" aria-hidden="true">
-              <span style={{ width: `${Math.round(scrubRatio * 1000) / 10}%` }} />
+              <span ref={scrubBarFillRef} style={{ width: '0%' }} />
             </div>
           </>
         )}
-        {canScrub && scrubRatio !== null && spriteLoading && !sprite && (
+        {canScrub && scrubEngaged && spriteLoading && !sprite && (
           <div className="video-card-scrub-loading" aria-hidden="true" />
         )}
         {!selectionMode && !stampMode && video.has_captions && isAudioFile(video.path) && (
           <span className="video-card-caption-badge" title="已有本地歌词 / 字幕">字幕</span>
         )}
         {scrubbingActive ? (
-          <span className="video-card-scrub-time">
-            {width >= 210 && durLabel ? `${scrubTimeLabel} / ${durLabel}` : scrubTimeLabel}
+          <span ref={scrubTimeRef} className="video-card-scrub-time">
+            {durLabel || '0:00'}
           </span>
         ) : durLabel ? (
           <span style={{
@@ -668,7 +717,7 @@ const VideoListRow = memo(function VideoListRow({
   );
 });
 
-export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos }: VideoGridProps) {
+export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, hoverPreviewEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 用 Map 存 ref，key=video.id，虚拟化后 index 不再稳定
   const cardEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -1658,6 +1707,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 organizeCategories={organizeCategories}
                 onCategoryTooltipEnter={!selectionMode && !stampMode && categoryTooltipEnabled ? showCategoryTooltip : undefined}
                 onCategoryTooltipLeave={!selectionMode && !stampMode && categoryTooltipEnabled ? scheduleCategoryTooltipHide : undefined}
+                hoverPreviewEnabled={hoverPreviewEnabled}
                 onContextMenu={handleCardContextMenu}
                 lastPointerPosRef={lastPointerPos}
                 pointerFocusSuppressedUntilRef={pointerFocusSuppressedUntilRef}
