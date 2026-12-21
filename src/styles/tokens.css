@@ -1,0 +1,153 @@
+/* ========================================================================
+   MediaNest Design Tokens — Single Source of Truth
+   ------------------------------------------------------------------------
+   All base layout, typography, radius, elevation, motion, and classic
+   day/night surface & semantic color tokens live here.
+   Named palettes (sunset / forest / lunar) override surface & accent
+   tokens in src/themePalettes.css via :root[data-palette]:not([data-palette='classic']).
+   ======================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* Typography hierarchy */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-size-page-title: 22px;
+  --font-size-section-title: 15px;
+  --font-size-body: 13px;
+  --font-size-meta: 11px;
+  --weight-page-title: 650;
+  --weight-section-title: 620;
+  --weight-body-emphasis: 600;
+  --weight-body: 400;
+
+  /* Radii */
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --glass-radius: 14px;
+
+  /* Elevation shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.18);
+  --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.28);
+  --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.38);
+
+  /* Glass & motion */
+  --glass-blur: 24px;
+  --motion-fast: 140ms;
+  --motion-normal: 220ms;
+  --motion-slow: 280ms;
+
+  /* Button system */
+  --button-height: 34px;
+  --button-radius: 10px;
+  --button-gap: 7px;
+
+  /* Default semantic status colors (dark fallback) */
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #60a5fa;
+}
+
+/* Classic Day Theme */
+[data-theme='day'] {
+  color-scheme: light;
+
+  --bg-primary: #e9eef5;
+  --bg-secondary: rgba(247, 249, 252, .92);
+  --bg-toolbar: rgba(255, 255, 255, .94);
+  --bg-card: #ffffff;
+  --bg-hover: #dfe8f3;
+
+  --surface-0: #e9eef5;
+  --surface-1: #f7f9fc;
+  --surface-2: #ffffff;
+  --surface-3: #eef3f8;
+  --surface-elevated: #ffffff;
+
+  --text-primary: #172033;
+  --text-secondary: #506078;
+  --text-tertiary: #738199;
+
+  --border: rgba(31, 55, 84, .2);
+  --line-subtle: rgba(31, 55, 84, .13);
+  --line-default: rgba(31, 55, 84, .2);
+  --line-strong: rgba(31, 55, 84, .3);
+
+  --accent: #1769d1;
+  --accent-hover: #0f56b5;
+  --accent-soft: rgba(23, 105, 209, .14);
+  --accent-contrast: #ffffff;
+  --focus-ring: #1769d1;
+  --focus-shadow: 0 0 0 4px rgba(23, 105, 209, .2);
+
+  /* Accessible semantic status colors on light surfaces */
+  --success: #059669;
+  --warning: #b45309;
+  --danger: #dc2626;
+  --info: #2563eb;
+
+  --glass-bg-light: rgba(255, 255, 255, .7);
+  --glass-bg-medium: rgba(255, 255, 255, .86);
+  --glass-bg: rgba(255, 255, 255, .92);
+  --glass-bg-strong: rgba(255, 255, 255, .98);
+  --glass-border: rgba(31, 55, 84, .16);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .98);
+
+  --shadow: 0 10px 28px rgba(39, 64, 93, .12);
+  --shadow-card: 0 3px 12px rgba(39, 64, 93, .1);
+}
+
+/* Classic Night Theme — Obsidian / Charcoal hierarchy */
+[data-theme='night'] {
+  color-scheme: dark;
+
+  --bg-primary: #0b0d11;
+  --bg-secondary: rgba(17, 20, 27, .82);
+  --bg-toolbar: rgba(17, 20, 27, .86);
+  --bg-card: rgba(23, 27, 36, .92);
+  --bg-hover: rgba(148, 163, 184, .14);
+
+  --surface-0: #0b0d11;
+  --surface-1: #11141b;
+  --surface-2: #171b24;
+  --surface-3: #1f2531;
+  --surface-elevated: #232a37;
+
+  --text-primary: #f2f4f8;
+  --text-secondary: #9aa4b2;
+  --text-tertiary: #6e7887;
+
+  --border: rgba(255, 255, 255, .11);
+  --line-subtle: rgba(255, 255, 255, .07);
+  --line-default: rgba(255, 255, 255, .11);
+  --line-strong: rgba(255, 255, 255, .19);
+
+  --accent: #0a84ff;
+  --accent-hover: #409cff;
+  --accent-soft: rgba(10, 132, 255, .18);
+  --accent-contrast: #ffffff;
+  --focus-ring: #0a84ff;
+  --focus-shadow: 0 0 0 4px rgba(10, 132, 255, .24);
+
+  /* Accessible semantic status colors on dark surfaces */
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --info: #60a5fa;
+
+  --glass-bg-light: rgba(17, 20, 27, .58);
+  --glass-bg-medium: rgba(17, 20, 27, .76);
+  --glass-bg: rgba(23, 27, 36, .84);
+  --glass-bg-strong: rgba(17, 20, 27, .94);
+  --glass-border: rgba(255, 255, 255, .11);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .07);
+
+  --shadow: 0 14px 36px rgba(0, 0, 0, .42);
+  --shadow-card: 0 5px 16px rgba(0, 0, 0, .34);
+}
