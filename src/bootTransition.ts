@@ -6,12 +6,20 @@ const BOOT_MESSAGES: Record<BootStage, string> = {
   ready: '一切就绪，欢迎回来',
 };
 
+const BOOT_STAGE_CODES: Record<BootStage, string> = {
+  preferences: '01 / 03',
+  library: '02 / 03',
+  ready: '03 / 03',
+};
+
 export function setBootStage(stage: BootStage, message = BOOT_MESSAGES[stage]) {
   const splash = document.getElementById('boot-splash');
   if (!splash) return;
   splash.dataset.stage = stage;
   const status = splash.querySelector('.splash-status-text');
   if (status) status.textContent = message;
+  const code = splash.querySelector('.splash-stage-code');
+  if (code) code.textContent = BOOT_STAGE_CODES[stage];
 }
 
 /** Reveal the application and resolve after its entrance transition is cleaned up. */
@@ -28,10 +36,14 @@ export function revealApplication(): Promise<void> {
   if (splash.classList.contains('is-exiting')) return Promise.resolve();
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reducedMotion ? 160 : 680;
+  const duration = reducedMotion ? 160 : 720;
   const source = splash.querySelector<HTMLImageElement>('.splash-mark img');
-  // 先读几何信息再批量写 DOM class，避免 Write -> Read 强制同步回流
+  const frame = splash.querySelector<HTMLElement>('.splash-frame');
+  // 先读几何信息与样式变量，再批量写 DOM class，避免 Write -> Read 强制同步回流
   const sourceRect = source?.getBoundingClientRect();
+  const splashStyle = window.getComputedStyle(splash);
+  const accent = splashStyle.getPropertyValue('--splash-accent').trim();
+  const accent2 = splashStyle.getPropertyValue('--splash-accent-2').trim();
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
 
@@ -75,20 +87,54 @@ export function revealApplication(): Promise<void> {
     const originY = sourceRect ? sourceRect.top + sourceRect.height / 2 : viewportHeight / 2;
 
     if (!reducedMotion) {
-      const radius = Math.hypot(Math.max(originX, viewportWidth - originX), Math.max(originY, viewportHeight - originY)) + 24;
+      const radius = Math.hypot(Math.max(originX, viewportWidth - originX), Math.max(originY, viewportHeight - originY)) + 28;
       effects = document.createElement('div');
       effects.className = 'boot-handoff-effects';
       effects.setAttribute('aria-hidden', 'true');
+
+      // 与主界面光圈展开同步的微光扩张环
+      const irisRing = document.createElement('div');
+      irisRing.className = 'boot-iris-ring';
+      if (accent) irisRing.style.setProperty('--splash-accent', accent);
+      if (accent2) irisRing.style.setProperty('--splash-accent-2', accent2);
+      const baseSize = 120;
+      irisRing.style.left = `${originX - baseSize / 2}px`;
+      irisRing.style.top = `${originY - baseSize / 2}px`;
+      irisRing.style.width = `${baseSize}px`;
+      irisRing.style.height = `${baseSize}px`;
+      effects.appendChild(irisRing);
       document.body.appendChild(effects);
 
+      const ringScale = (radius * 2) / baseSize;
+      animations.push(irisRing.animate([
+        { transform: 'translate3d(0, 0, 0) scale(0.75)', opacity: 0.85 },
+        { offset: 0.45, opacity: 0.5 },
+        { transform: `translate3d(0, 0, 0) scale(${ringScale.toFixed(3)})`, opacity: 0 },
+      ], {
+        duration,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'both',
+      }));
+
       animations.push(root.animate([
-        { clipPath: `circle(0px at ${originX}px ${originY}px)`, transform: 'translate3d(0, 0, 0) scale(0.988)', opacity: 0.82 },
+        { clipPath: `circle(0px at ${originX}px ${originY}px)`, transform: 'translate3d(0, 0, 0) scale(0.986)', opacity: 0.84 },
         { clipPath: `circle(${radius}px at ${originX}px ${originY}px)`, transform: 'translate3d(0, 0, 0) scale(1)', opacity: 1 },
       ], {
         duration,
         easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         fill: 'both',
       }));
+
+      if (frame) {
+        animations.push(frame.animate([
+          { transform: 'scale(1)', opacity: 1 },
+          { transform: 'scale(1.035)', opacity: 0 },
+        ], {
+          duration: Math.round(duration * 0.62),
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'both',
+        }));
+      }
     }
 
     animations.push(splash.animate(
@@ -96,8 +142,8 @@ export function revealApplication(): Promise<void> {
         ? [{ opacity: 1 }, { opacity: 0 }]
         : [
             { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-            { offset: 0.72, opacity: 0.22, transform: 'translate3d(0, 0, 0) scale(1.025)' },
-            { opacity: 0, transform: 'translate3d(0, 0, 0) scale(1.035)' },
+            { offset: 0.65, opacity: 0.18, transform: 'translate3d(0, 0, 0) scale(1.035)' },
+            { opacity: 0, transform: 'translate3d(0, 0, 0) scale(1.05)' },
           ],
       {
         duration,

@@ -13,9 +13,9 @@
       document.documentElement.dataset.palette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina'].includes(bootPalette) ? bootPalette : 'classic';
     </script>
     <style>
-      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--boot-window-background, #0d111a); }
-      html[data-theme='day'] { --boot-window-background: #f4f6fa; }
-      html[data-theme='night'] { --boot-window-background: #0d111a; }
+      html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--boot-window-background, #0a0d16); }
+      html[data-theme='day'] { --boot-window-background: #f5f7fb; }
+      html[data-theme='night'] { --boot-window-background: #0a0d16; }
       #root { width: 100%; height: 100%; visibility: hidden; }
       #root.app-ready { visibility: visible; }
     </style>
@@ -25,13 +25,52 @@
     <div id="root" aria-hidden="true" inert></div>
     <div id="boot-splash" data-stage="preferences" role="status" aria-live="polite">
       <div class="splash-atmosphere" aria-hidden="true">
+        <div class="splash-grid"></div>
         <div class="splash-orb splash-orb-primary"></div>
         <div class="splash-orb splash-orb-secondary"></div>
+        <div class="splash-flare"></div>
+      </div>
+
+      <div class="splash-frame" aria-hidden="true">
+        <span class="splash-corner is-tl"></span>
+        <span class="splash-corner is-tr"></span>
+        <span class="splash-corner is-bl"></span>
+        <span class="splash-corner is-br"></span>
+
+        <div class="splash-meta is-top">
+          <span class="splash-meta-tag">LOCAL MEDIA VAULT</span>
+          <span class="splash-meta-live">
+            <i class="splash-live-dot"></i>
+            <span class="splash-stage-code">01 / 03</span>
+          </span>
+        </div>
+
+        <div class="splash-meta is-bottom">
+          <span class="splash-meta-tag">PERSONAL CINEMA ENGINE</span>
+          <span class="splash-meta-tag">OFFLINE · PRIVATE</span>
+        </div>
       </div>
 
       <main class="splash-stage">
         <div class="splash-visual">
-          <div class="splash-ring" aria-hidden="true"></div>
+          <div class="splash-emblem-glow" aria-hidden="true"></div>
+
+          <svg class="splash-aperture-outer" viewBox="0 0 180 180" fill="none" aria-hidden="true">
+            <circle cx="90" cy="90" r="82" stroke="currentColor" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="2 7" />
+            <circle cx="90" cy="90" r="70" stroke="currentColor" stroke-opacity="0.1" stroke-width="1" />
+            <path d="M90 3v9M90 168v9M3 90h9M168 90h9" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.25" stroke-linecap="round" />
+          </svg>
+
+          <svg class="splash-aperture-inner" viewBox="0 0 144 144" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="splash-arc-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="var(--splash-accent)" />
+                <stop offset="100%" stop-color="var(--splash-accent-2)" />
+              </linearGradient>
+            </defs>
+            <circle cx="72" cy="72" r="61" stroke="url(#splash-arc-grad)" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="76 116" stroke-opacity="0.88" />
+          </svg>
+
           <div class="splash-mark">
             <img src="../assets/medianest-mark.svg" alt="MediaNest" />
             <div class="splash-mark-sheen" aria-hidden="true"></div>
@@ -39,10 +78,29 @@
         </div>
 
         <section class="splash-copy" aria-label="MediaNest 正在启动">
-          <h1 class="splash-title">Media<span>Nest</span></h1>
-          <p class="splash-subtitle">视频 · 音频 · 小说 · 漫画</p>
+          <div class="splash-eyebrow" aria-hidden="true">
+            <i></i>
+            <span>PERSONAL CINEMA &amp; ARCHIVE</span>
+            <i></i>
+          </div>
+
+          <div class="splash-title-mask">
+            <h1 class="splash-title">Media<span>Nest</span></h1>
+          </div>
+
+          <div class="splash-pillars" aria-hidden="true">
+            <span class="splash-pillar">视频</span>
+            <span class="splash-pillar">音频</span>
+            <span class="splash-pillar">小说</span>
+            <span class="splash-pillar">漫画</span>
+          </div>
 
           <div class="splash-loading">
+            <div class="splash-steps" aria-hidden="true">
+              <span class="splash-step" data-step="preferences"><i></i>偏好</span>
+              <span class="splash-step" data-step="library"><i></i>媒体库</span>
+              <span class="splash-step" data-step="ready"><i></i>就绪</span>
+            </div>
             <div class="splash-progress" aria-hidden="true">
               <span class="splash-progress-fill"></span>
             </div>
