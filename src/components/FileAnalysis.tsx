@@ -403,6 +403,7 @@ export function FileAnalysis({
   const tiles = layoutTreemap(matching, canvasSize.width, canvasSize.height);
   const byKey = new Map(matching.map((entry) => [entry.key, entry]));
   const detail = entries.find((entry) => entry.key === (hovered ?? selected));
+  const detailPinned = Boolean(detail && detail.key === selected);
 
   const breadcrumbs: Folder[] = [];
   let ancestor = scope;
@@ -808,6 +809,7 @@ export function FileAnalysis({
                   {formatStorage(detail.bytes)}
                   <small>{percent(detail.bytes, total.bytes)}</small>
                 </b>
+                {detailPinned && (
                 <div className="analysis-detail-actions">
                   {detail.folder && (
                     <>
@@ -850,6 +852,7 @@ export function FileAnalysis({
                     </button>
                   )}
                 </div>
+                )}
               </>
             ) : (
               <span className="analysis-detail-hint">

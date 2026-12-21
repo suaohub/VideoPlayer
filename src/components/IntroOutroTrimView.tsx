@@ -50,6 +50,21 @@ interface GroupMarkState {
   selectedIds: number[];
 }
 
+interface QueuedTrimGroupTask {
+  groupId: string;
+  groupLabel: string;
+  jobs: TrimBatchJobItem[];
+  cutMode: TrimCutMode;
+  trashOriginal: boolean;
+  firstItemName: string;
+}
+
+function fileNameFromPath(filePath: string): string {
+  const normalized = filePath.replace(/\//g, '\\');
+  const idx = normalized.lastIndexOf('\\');
+  return idx >= 0 ? normalized.slice(idx + 1) : filePath;
+}
+
 const WINDOW_OPTIONS = [15, 25, 45] as const;
 
 function formatClockPrecise(seconds: number): string {
@@ -127,17 +142,23 @@ export function IntroOutroTrimView({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [previewReadyPath, setPreviewReadyPath] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState(false);
+  const [previewVersion, setPreviewVersion] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
 
-  // Batch trim options & state
+  // Batch trim options & multi-group queue state
   const [cutMode, setCutMode] = useState<TrimCutMode>('copy');
   const [applyOffsets, setApplyOffsets] = useState(true);
   const [trashOriginal, setTrashOriginal] = useState(true);
-  const [trimming, setTrimming] = useState(false);
+  const [trimQueue, setTrimQueue] = useState<QueuedTrimGroupTask[]>([]);
+  const trimQueueRef = useRef<QueuedTrimGroupTask[]>([]);
+  const [runningTrimTask, setRunningTrimTask] = useState<QueuedTrimGroupTask | null>(null);
+  const queueWorkerActiveRef = useRef(false);
   const [trimProgress, setTrimProgress] = useState<TrimBatchProgress | null>(null);
   const [itemResults, setItemResults] = useState<Record<number, TrimBatchItemResult>>({});
+  const trimming = runningTrimTask !== null;
+  const anyTrimBusy = trimming || trimQueue.length > 0;
 
   // Flatten root-level and nested folders sorted by path for easy scope selection
   const folderOptions = useMemo(() => {
@@ -204,7 +225,7 @@ export function IntroOutroTrimView({
     });
 
     return () => { cancelled = true; };
-  }, [repVideo?.path, repVideo?.duration]);
+  }, [repVideo?.path, repVideo?.duration, previewVersion]);
 
   // Pause preview playback automatically when user switches to another page
   useEffect(() => {
@@ -219,12 +240,15 @@ export function IntroOutroTrimView({
   // Report live background task status to sidebar nav badge
   useEffect(() => {
     if (!onBackgroundStatusChange) return;
-    if (trimming) {
+    if (runningTrimTask) {
+      const queuedSuffix = trimQueue.length > 0 ? `（另有 ${trimQueue.length} 组排队中）` : '';
       onBackgroundStatusChange({
         kind: 'trimming',
         current: trimProgress?.current ?? 0,
-        total: trimProgress?.total ?? 0,
-        message: trimProgress ? `正在裁剪 (${trimProgress.current}/${trimProgress.total})…` : '正在准备批量裁剪…',
+        total: trimProgress?.total ?? runningTrimTask.jobs.length,
+        message: trimProgress
+          ? `正在裁剪「${runningTrimTask.groupLabel}」(${trimProgress.current}/${trimProgress.total})${queuedSuffix}`
+          : `正在准备裁剪「${runningTrimTask.groupLabel}」${queuedSuffix}`,
       });
       return;
     }
@@ -238,7 +262,7 @@ export function IntroOutroTrimView({
       return;
     }
     onBackgroundStatusChange(null);
-  }, [scanning, scanProgress, trimming, trimProgress, onBackgroundStatusChange]);
+  }, [scanning, scanProgress, runningTrimTask, trimQueue.length, trimProgress, onBackgroundStatusChange]);
 
   useEffect(() => () => {
     onBackgroundStatusChange?.(null);
@@ -254,7 +278,7 @@ export function IntroOutroTrimView({
   }, [activeGroup]);
 
   const handleStartScan = useCallback(async () => {
-    if (scanning || trimming) return;
+    if (scanning || anyTrimBusy) return;
     setScanning(true);
     setScanProgress({ phase: 'loading', current: 0, total: 1, message: '正在准备扫描…' });
     try {
@@ -295,7 +319,7 @@ export function IntroOutroTrimView({
       setScanning(false);
       setScanProgress(null);
     }
-  }, [scanning, trimming, rootFolderPath, scanSide, windowSec, notify]);
+  }, [scanning, anyTrimBusy, rootFolderPath, scanSide, windowSec, notify]);
 
   const handleCancelScan = useCallback(() => {
     void api.cancelIntroOutroScan();
@@ -357,8 +381,112 @@ export function IntroOutroTrimView({
     }));
   }, [activeGroup, updateActiveMark]);
 
+  const drainTrimQueue = useCallback(async () => {
+    if (queueWorkerActiveRef.current) return;
+    queueWorkerActiveRef.current = true;
+    try {
+      while (trimQueueRef.current.length > 0) {
+        const nextTask = trimQueueRef.current[0];
+        trimQueueRef.current = trimQueueRef.current.slice(1);
+        setTrimQueue([...trimQueueRef.current]);
+        setRunningTrimTask(nextTask);
+        setTrimProgress({
+          current: 0,
+          total: nextTask.jobs.length,
+          videoId: nextTask.jobs[0].videoId,
+          name: nextTask.firstItemName,
+          phase: 'probing',
+        });
+
+        try {
+          const result = await api.executeIntroOutroTrimBatch({
+            items: nextTask.jobs,
+            cutMode: nextTask.cutMode,
+            trashOriginal: nextTask.trashOriginal,
+          });
+
+          const nextMap: Record<number, TrimBatchItemResult> = {};
+          const succeededById = new Map<number, TrimBatchItemResult>();
+          for (const r of result.results) {
+            nextMap[r.videoId] = r;
+            if (r.success && !r.skipped) {
+              succeededById.set(r.videoId, r);
+            }
+          }
+          setItemResults((prev) => ({ ...prev, ...nextMap }));
+
+          if (succeededById.size > 0) {
+            // 将清单里已裁剪成功的视频路径/时长/体积更新为处理后的成品，方便直接试播验收（绝不自动切换分组）
+            setScanResult((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                groups: prev.groups.map((group) => ({
+                  ...group,
+                  items: group.items.map((item) => {
+                    const done = succeededById.get(item.id);
+                    if (!done) return item;
+                    const nextPath = done.outputPath ?? item.path;
+                    return {
+                      ...item,
+                      path: nextPath,
+                      name: fileNameFromPath(nextPath) || item.name,
+                      duration: done.outputDuration ?? item.duration,
+                      size: done.outputSize ?? item.size,
+                    };
+                  }),
+                })),
+              };
+            });
+            // 自动取消已成功视频的勾选，防止误重复裁剪
+            setGroupMarks((prev) => {
+              const target = prev[nextTask.groupId];
+              if (!target) return prev;
+              return {
+                ...prev,
+                [nextTask.groupId]: {
+                  ...target,
+                  selectedIds: target.selectedIds.filter((id) => !succeededById.has(id)),
+                },
+              };
+            });
+            // 强制刷新上方预览播放器缓存（原地替换时路径不变但文件内容已更新）
+            setPreviewVersion((v) => v + 1);
+            onRefreshWorkspace();
+          }
+
+          if (result.canceled) {
+            notify(`「${nextTask.groupLabel}」裁剪已停止：已完成 ${result.succeeded} 个，失败 ${result.failed} 个。`, 'info');
+          } else if (result.failed > 0) {
+            notify(`「${nextTask.groupLabel}」裁剪结束：成功 ${result.succeeded} 个，失败 ${result.failed} 个，跳过 ${result.skipped} 个。`, 'warning');
+          } else {
+            notify(
+              `「${nextTask.groupLabel}」裁剪完成：成功 ${result.succeeded} 个${nextTask.trashOriginal ? '，原片已移入回收站，清单已切换为成品路径可直接试播' : '，清单已切换为成品路径可直接试播'}。`,
+              'success',
+            );
+          }
+        } catch (error) {
+          notify(`「${nextTask.groupLabel}」批量裁剪异常：${error instanceof Error ? error.message : String(error)}`, 'danger');
+        }
+      }
+    } finally {
+      setRunningTrimTask(null);
+      setTrimProgress(null);
+      queueWorkerActiveRef.current = false;
+    }
+  }, [notify, onRefreshWorkspace]);
+
+  const handleRemoveQueuedGroup = useCallback((groupId: string) => {
+    trimQueueRef.current = trimQueueRef.current.filter((task) => task.groupId !== groupId);
+    setTrimQueue([...trimQueueRef.current]);
+    notify('已将该分组移出裁剪队列。', 'info');
+  }, [notify]);
+
   const handleExecuteGroupTrim = useCallback(async () => {
-    if (!activeGroup || !activeMark || !repVideo || trimming || scanning) return;
+    if (!activeGroup || !activeMark || !repVideo || scanning) return;
+    if (runningTrimTask?.groupId === activeGroup.id || trimQueueRef.current.some((t) => t.groupId === activeGroup.id)) {
+      return;
+    }
     const targets = activeGroup.items.filter((item) => selectedSet.has(item.id));
     if (targets.length === 0) {
       notify('请先勾选至少 1 个需要裁剪的视频。', 'warning');
@@ -380,11 +508,14 @@ export function IntroOutroTrimView({
       activeMark.enableOutro && activeMark.outroCutSec > 0 ? `裁掉片尾后 ${activeMark.outroCutSec.toFixed(1)}s` : '',
     ].filter(Boolean).join(' + ');
 
+    const isQueuedBehind = queueWorkerActiveRef.current || trimQueueRef.current.length > 0;
     const confirmed = await confirmDialog({
-      title: `批量裁剪「${activeGroup.label}」的 ${targets.length} 个视频？`,
+      title: isQueuedBehind
+        ? `将「${activeGroup.label}」(${targets.length} 个视频) 加入裁剪队列？`
+        : `批量裁剪「${activeGroup.label}」的 ${targets.length} 个视频？`,
       message: `${sideSummary}\n裁剪方式：${modeDesc}\n文件处理：${trashDesc}`,
       tone: trashOriginal ? 'warning' : 'info',
-      confirmLabel: `开始裁剪 (${targets.length} 个)`,
+      confirmLabel: isQueuedBehind ? `加入队列 (${targets.length} 个)` : `开始裁剪 (${targets.length} 个)`,
       cancelLabel: '取消',
     });
     if (!confirmed) return;
@@ -404,53 +535,26 @@ export function IntroOutroTrimView({
       };
     });
 
-    setTrimming(true);
-    setTrimProgress({
-      current: 0,
-      total: jobs.length,
-      videoId: jobs[0].videoId,
-      name: targets[0].name,
-      phase: 'probing',
-    });
-
-    try {
-      const result = await api.executeIntroOutroTrimBatch({
-        items: jobs,
-        cutMode,
-        trashOriginal,
-      });
-
-      const nextMap: Record<number, TrimBatchItemResult> = {};
-      for (const r of result.results) {
-        nextMap[r.videoId] = r;
-      }
-      setItemResults((prev) => ({ ...prev, ...nextMap }));
-
-      if (result.succeeded > 0) {
-        onRefreshWorkspace();
-      }
-
-      if (result.canceled) {
-        notify(`批量裁剪已取消：已完成 ${result.succeeded} 个，失败 ${result.failed} 个。`, 'info');
-      } else if (result.failed > 0) {
-        notify(`裁剪结束：成功 ${result.succeeded} 个，失败 ${result.failed} 个，跳过 ${result.skipped} 个。`, 'warning');
-      } else {
-        notify(
-          `批量裁剪完成：成功处理 ${result.succeeded} 个视频${trashOriginal ? '，原片已安全移入回收站' : ''}。`,
-          'success',
-        );
-      }
-    } catch (error) {
-      notify(`批量裁剪异常：${error instanceof Error ? error.message : String(error)}`, 'danger');
-    } finally {
-      setTrimming(false);
-      setTrimProgress(null);
+    const newTask: QueuedTrimGroupTask = {
+      groupId: activeGroup.id,
+      groupLabel: activeGroup.label,
+      jobs,
+      cutMode,
+      trashOriginal,
+      firstItemName: targets[0].name,
+    };
+    trimQueueRef.current = [...trimQueueRef.current, newTask];
+    setTrimQueue([...trimQueueRef.current]);
+    if (queueWorkerActiveRef.current) {
+      notify(`「${activeGroup.label}」已加入裁剪队列（排队第 ${trimQueueRef.current.length} 顺位），可继续标点其他分组。`, 'info');
+    } else {
+      void drainTrimQueue();
     }
   }, [
     activeGroup,
     activeMark,
     repVideo,
-    trimming,
+    runningTrimTask,
     scanning,
     selectedSet,
     cutMode,
@@ -458,8 +562,12 @@ export function IntroOutroTrimView({
     confirmDialog,
     computeItemCuts,
     notify,
-    onRefreshWorkspace,
+    drainTrimQueue,
   ]);
+
+  const activeGroupRunning = Boolean(activeGroup && runningTrimTask?.groupId === activeGroup.id);
+  const activeGroupQueueIndex = activeGroup ? trimQueue.findIndex((t) => t.groupId === activeGroup.id) : -1;
+  const activeGroupLocked = activeGroupRunning || activeGroupQueueIndex >= 0;
 
   const effectiveDuration = videoDuration || repVideo?.duration || 0;
   const introHighlightPct = activeMark?.enableIntro && effectiveDuration > 0
@@ -493,7 +601,7 @@ export function IntroOutroTrimView({
             <span><FolderOpen size={13} />扫描范围（含全部子目录）</span>
             <select
               value={rootFolderPath}
-              disabled={scanning || trimming}
+              disabled={scanning || anyTrimBusy}
               onChange={(e) => setRootFolderPath(e.target.value)}
             >
               <option value="">全局媒体库（所有未隐藏目录）</option>
@@ -514,7 +622,7 @@ export function IntroOutroTrimView({
                 <button
                   key={value}
                   type="button"
-                  disabled={scanning || trimming}
+                  disabled={scanning || anyTrimBusy}
                   className={scanSide === value ? 'is-active' : undefined}
                   onClick={() => setScanSide(value)}
                 >
@@ -531,7 +639,7 @@ export function IntroOutroTrimView({
                 <button
                   key={sec}
                   type="button"
-                  disabled={scanning || trimming}
+                  disabled={scanning || anyTrimBusy}
                   className={windowSec === sec ? 'is-active' : undefined}
                   onClick={() => setWindowSec(sec)}
                 >
@@ -551,7 +659,7 @@ export function IntroOutroTrimView({
               <button
                 type="button"
                 className="trim-btn is-primary"
-                disabled={trimming}
+                disabled={anyTrimBusy}
                 onClick={() => void handleStartScan()}
               >
                 {scanResult ? <RefreshCw size={15} /> : <Sparkles size={15} />}
@@ -616,12 +724,14 @@ export function IntroOutroTrimView({
             <div className="trim-list-scroll">
               {groups.map((group) => {
                 const isActive = activeGroup?.id === group.id;
+                const isRunningGroup = runningTrimTask?.groupId === group.id;
+                const queuePos = trimQueue.findIndex((t) => t.groupId === group.id);
                 const doneCount = group.items.filter((item) => itemResults[item.id]?.success && !itemResults[item.id]?.skipped).length;
                 return (
                   <button
                     key={group.id}
                     type="button"
-                    className={`trim-group-card${isActive ? ' is-active' : ''}`}
+                    className={`trim-group-card${isActive ? ' is-active' : ''}${isRunningGroup ? ' is-running' : ''}`}
                     onClick={() => setActiveGroupId(group.id)}
                   >
                     <div className="trim-group-card-top">
@@ -635,6 +745,15 @@ export function IntroOutroTrimView({
                       <span>相似度 {group.confidence}%</span>
                     </div>
                     <div className="trim-group-card-hints">
+                      {isRunningGroup && (
+                        <span className="is-running">
+                          <Loader2 size={11} className="spin" />
+                          裁剪中 {trimProgress ? `${trimProgress.current}/${trimProgress.total}` : '…'}
+                        </span>
+                      )}
+                      {!isRunningGroup && queuePos >= 0 && (
+                        <span className="is-queued">排队 #{queuePos + 1}</span>
+                      )}
                       {group.suggestedIntroSec > 0 && <span>预估片头 ~{group.suggestedIntroSec}s</span>}
                       {group.suggestedOutroSec > 0 && <span>预估片尾 ~{group.suggestedOutroSec}s</span>}
                       {doneCount > 0 && <span className="is-done">已裁 {doneCount}</span>}
@@ -669,11 +788,14 @@ export function IntroOutroTrimView({
                 </div>
 
                 <div className="trim-player-wrap">
-                  {previewReadyPath === repVideo.path && !previewError ? (
+                  {previewReadyPath === repVideo.path && !previewError ? (() => {
+                    const baseCompareUrl = api.mediaCompareUrl(repVideo.path);
+                    const previewSrc = `${baseCompareUrl}${baseCompareUrl.includes('?') ? '&' : '?'}v=${previewVersion}`;
+                    return (
                     <video
-                      key={repVideo.path}
+                      key={`${repVideo.path}::${previewVersion}`}
                       ref={videoRef}
-                      src={api.mediaCompareUrl(repVideo.path)}
+                      src={previewSrc}
                       preload="auto"
                       playsInline
                       onClick={togglePlay}
@@ -685,7 +807,8 @@ export function IntroOutroTrimView({
                       onEnded={() => setPlaying(false)}
                       onError={() => setPreviewError(true)}
                     />
-                  ) : previewError ? (
+                    );
+                  })() : previewError ? (
                     <div className="trim-player-fallback">
                       <AlertTriangle size={22} />
                       <strong>浏览器内核无法直接预览该编码格式</strong>
@@ -841,7 +964,7 @@ export function IntroOutroTrimView({
                     <button
                       type="button"
                       className={cutMode === 'copy' ? 'is-active' : undefined}
-                      disabled={trimming}
+                      disabled={activeGroupLocked}
                       onClick={() => setCutMode('copy')}
                       title="纯流拷贝 -c copy，1～3 秒完成，100% 原画质零损"
                     >
@@ -850,7 +973,7 @@ export function IntroOutroTrimView({
                     <button
                       type="button"
                       className={cutMode === 'smart' ? 'is-active' : undefined}
-                      disabled={trimming}
+                      disabled={activeGroupLocked}
                       onClick={() => setCutMode('smart')}
                       title="仅切点附近 1～3 秒局部重编码，其余整段正片无损拼接，帧级精准"
                     >
@@ -862,7 +985,7 @@ export function IntroOutroTrimView({
                     <input
                       type="checkbox"
                       checked={applyOffsets}
-                      disabled={trimming}
+                      disabled={activeGroupLocked}
                       onChange={(e) => setApplyOffsets(e.target.checked)}
                     />
                     <span>自动偏移微调</span>
@@ -872,7 +995,7 @@ export function IntroOutroTrimView({
                     <input
                       type="checkbox"
                       checked={trashOriginal}
-                      disabled={trimming}
+                      disabled={activeGroupLocked}
                       onChange={(e) => setTrashOriginal(e.target.checked)}
                     />
                     <span><Trash2 size={12} />原片移入回收站并原地替换</span>
@@ -880,14 +1003,23 @@ export function IntroOutroTrimView({
                 </div>
 
                 <div className="trim-batch-actions">
-                  {trimming ? (
+                  {activeGroupRunning ? (
                     <button
                       type="button"
                       className="trim-btn is-danger"
                       onClick={() => void api.cancelIntroOutroTrimBatch()}
                     >
                       <X size={15} />
-                      <span>停止裁剪</span>
+                      <span>停止当前组</span>
+                    </button>
+                  ) : activeGroupQueueIndex >= 0 ? (
+                    <button
+                      type="button"
+                      className="trim-btn is-danger"
+                      onClick={() => handleRemoveQueuedGroup(activeGroup.id)}
+                    >
+                      <X size={15} />
+                      <span>取消排队 (#{activeGroupQueueIndex + 1})</span>
                     </button>
                   ) : (
                     <button
@@ -897,18 +1029,19 @@ export function IntroOutroTrimView({
                       onClick={() => void handleExecuteGroupTrim()}
                     >
                       <Scissors size={15} />
-                      <span>批量裁剪已选 ({selectedSet.size} 个)</span>
+                      <span>{anyTrimBusy ? `加入队列 (${selectedSet.size} 个)` : `批量裁剪已选 (${selectedSet.size} 个)`}</span>
                     </button>
                   )}
                 </div>
               </div>
 
-              {trimming && trimProgress && (
+              {runningTrimTask && trimProgress && (
                 <div className="trim-progress-banner is-trimming">
                   <Loader2 size={15} className="spin" />
                   <span className="trim-progress-text">
-                    正在裁剪 ({trimProgress.current}/{trimProgress.total})：{trimProgress.name}
+                    正在裁剪「{runningTrimTask.groupLabel}」({trimProgress.current}/{trimProgress.total})：{trimProgress.name}
                     {trimProgress.phase === 'verifying' ? ' · 校验产物…' : trimProgress.phase === 'replacing' ? ' · 替换原文件…' : ''}
+                    {trimQueue.length > 0 ? ` · 另有 ${trimQueue.length} 组排队中` : ''}
                   </span>
                   <div className="trim-progress-bar">
                     <div
@@ -923,8 +1056,8 @@ export function IntroOutroTrimView({
                 <div className="trim-members-head">
                   <strong>组内视频清单（{activeGroup.items.length} 个 · 已选 {selectedSet.size} 个）</strong>
                   <div className="trim-members-head-actions">
-                    <button type="button" className="trim-ghost-btn" onClick={() => handleSelectAllInGroup(true)}>全选</button>
-                    <button type="button" className="trim-ghost-btn" onClick={() => handleSelectAllInGroup(false)}>全不选</button>
+                    <button type="button" className="trim-ghost-btn" disabled={activeGroupLocked} onClick={() => handleSelectAllInGroup(true)}>全选</button>
+                    <button type="button" className="trim-ghost-btn" disabled={activeGroupLocked} onClick={() => handleSelectAllInGroup(false)}>全不选</button>
                   </div>
                 </div>
 
@@ -934,6 +1067,7 @@ export function IntroOutroTrimView({
                     const isRep = item.id === repVideo.id;
                     const { introCut, outroCut } = computeItemCuts(item, activeMark, repVideo);
                     const res = itemResults[item.id];
+                    const effectivePath = (res?.success && !res.skipped && res.outputPath) ? res.outputPath : item.path;
                     const relIntro = item.introOffsetSec - repVideo.introOffsetSec;
                     const relOutro = item.outroOffsetSec - repVideo.outroOffsetSec;
 
@@ -942,7 +1076,7 @@ export function IntroOutroTrimView({
                         <input
                           type="checkbox"
                           checked={isChecked}
-                          disabled={trimming}
+                          disabled={activeGroupLocked}
                           onChange={() => handleToggleItemSelect(item.id)}
                           aria-label={`选择 ${item.name}`}
                         />
@@ -957,7 +1091,7 @@ export function IntroOutroTrimView({
 
                         <div className="trim-member-info">
                           <div className="trim-member-name-row">
-                            <strong title={item.path}>{item.name}</strong>
+                            <strong title={effectivePath}>{item.name}</strong>
                             {isRep && <span className="trim-mini-tag is-rep">当前标点</span>}
                             {relIntro !== 0 && applyOffsets && activeMark.enableIntro && (
                               <span className="trim-mini-tag">片头偏移 {relIntro > 0 ? `+${relIntro}` : relIntro}s</span>
@@ -967,7 +1101,7 @@ export function IntroOutroTrimView({
                             )}
                           </div>
                           <div className="trim-member-sub">
-                            <span title={item.path}>{parentFolderLabel(item.path)}</span>
+                            <span title={effectivePath}>{parentFolderLabel(effectivePath)}</span>
                             <span>{formatClockShort(item.duration)}</span>
                             <span>{formatBytes(item.size)}</span>
                             <span className="trim-member-plan">
@@ -982,10 +1116,21 @@ export function IntroOutroTrimView({
                         <div className="trim-member-status">
                           {res ? (
                             res.success && !res.skipped ? (
-                              <span className="trim-status-pill is-ok" title={`耗时 ${(res.elapsedMs / 1000).toFixed(1)}s`}>
-                                <Check size={12} />
-                                {res.modeUsed === 'smart' ? '精准裁剪' : '无损完成'} {(res.elapsedMs / 1000).toFixed(1)}s
-                              </span>
+                              <>
+                                <span className="trim-status-pill is-ok" title={`成品路径：${effectivePath} · 耗时 ${(res.elapsedMs / 1000).toFixed(1)}s`}>
+                                  <Check size={12} />
+                                  {res.modeUsed === 'smart' ? '精准裁剪' : '无损完成'} {(res.elapsedMs / 1000).toFixed(1)}s
+                                </span>
+                                <button
+                                  type="button"
+                                  className="trim-trial-play-btn"
+                                  onClick={() => void api.playVideo(effectivePath)}
+                                  title={`试播裁剪后的成品：${effectivePath}`}
+                                >
+                                  <Play size={12} />
+                                  <span>试播</span>
+                                </button>
+                              </>
                             ) : res.skipped ? (
                               <span className="trim-status-pill">已跳过</span>
                             ) : (
