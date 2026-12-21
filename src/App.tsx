@@ -2107,6 +2107,11 @@ function App() {
   const mergeAvailable = mergeEntryVisible && mergeScopeVolume !== null && mergeCandidates.length >= 2;
   const mergeScopeKey = JSON.stringify([selectedFolderIds, mediaType, search, showFavoritedInList, sidebarFolderTab]);
   const showMergeWorkbench = mergeSelectionMode && mergeEntryVisible && mergeDraftScope === mergeScopeKey;
+  useEffect(() => {
+    if (mergeDraftScope !== null && (!mergeEntryVisible || mergeDraftScope !== mergeScopeKey)) {
+      setMergeDraftScope(null);
+    }
+  }, [mergeDraftScope, mergeEntryVisible, mergeScopeKey]);
   const liveMergeTasks = useMemo(() => mergeTaskGroups.filter(group => group.status === 'waiting' || group.status === 'running'), [mergeTaskGroups]);
   const queuedMergePaths = useMemo(() => new Set(liveMergeTasks.flatMap(group => group.videos.map(video => mergePathKey(video.path)))), [liveMergeTasks]);
   const activeMergeProgress = liveMergeTasks.find(group => group.status === 'running')?.progress ?? 0;

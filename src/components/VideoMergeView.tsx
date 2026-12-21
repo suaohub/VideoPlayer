@@ -127,15 +127,35 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
   cancelling?: boolean;
   hidden?: boolean;
 }) {
-  // A finished export refreshes the library. Keep the current draft's material set stable.
-  // If the view mounts while the folder query is still pending, adopt the first
-  // non-empty result so the workbench does not stay permanently empty until a
-  // folder switch remounts it.
-  const [materialIds, setMaterialIds] = useState(() => new Set(videos.map(video => video.id)));
+  // A finished export refreshes the library. Keep the current draft's material set stable
+  // while its original clips are still present, but resync if the view mounted before the
+  // folder loaded, if previously tracked clips were deleted/moved to trash, or if re-entering
+  // after the source set shrank.
+  const [materialIds, setMaterialIds] = useState(() => new Set(uniqueMergeVideos(videos).map(video => video.id)));
+  const prevHiddenRef = useRef(hidden);
   useEffect(() => {
-    if (videos.length === 0) return;
-    setMaterialIds(previous => previous.size === 0 ? new Set(videos.map(video => video.id)) : previous);
-  }, [videos]);
+    const current = uniqueMergeVideos(videos);
+    const reopened = prevHiddenRef.current && !hidden;
+    prevHiddenRef.current = hidden;
+    if (current.length === 0) return;
+    const currentIds = new Set(current.map(video => video.id));
+    setMaterialIds(previous => {
+      if (previous.size === 0) return currentIds;
+      let overlap = 0;
+      for (const id of previous) {
+        if (currentIds.has(id)) overlap++;
+      }
+      if (overlap === 0 || (overlap < 2 && current.length >= 2) || (reopened && overlap < previous.size)) {
+        return currentIds;
+      }
+      return previous;
+    });
+    setRemoved(previous => {
+      if (previous.size === 0) return previous;
+      const next = new Set([...previous].filter(id => currentIds.has(id)));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [videos, hidden]);
   const library = useMemo(() => uniqueMergeVideos(videos).filter(video => materialIds.has(video.id)), [materialIds, videos]);
   const [draft, setDraft] = useState(newDraft);
   const [excludeLong, setExcludeLong] = useState(true);
