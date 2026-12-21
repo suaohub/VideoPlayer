@@ -238,6 +238,8 @@ function App() {
   const [cardSize, setCardSize] = useState(220);
   const [wallpaperPath, setWallpaperPath] = useState<string | null>(null);
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null);
+  const [arinaPortraitPath, setArinaPortraitPath] = useState<string | null>(null);
+  const [arinaPortraitUrl, setArinaPortraitUrl] = useState<string | null>(null);
   const [wallpaperOpacity, setWallpaperOpacity] = useState(32);
   const [settingsBackdropBlur, setSettingsBackdropBlur] = useState(14);
   const [transparencyAreas, setTransparencyAreas] = useState<TransparencyAreas>(DEFAULT_TRANSPARENCY_AREAS);
@@ -635,6 +637,17 @@ function App() {
     if (preferencesLoaded) void api.setSetting('themePalette', themePalette);
   }, [themePalette, preferencesLoaded]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (arinaPortraitUrl) {
+      root.style.setProperty('--arina-portrait-image', `url("${arinaPortraitUrl}")`);
+      root.dataset.arinaCustomImage = 'true';
+    } else {
+      root.style.removeProperty('--arina-portrait-image');
+      delete root.dataset.arinaCustomImage;
+    }
+  }, [arinaPortraitUrl]);
+
   // 持久化卡片大小
   useEffect(() => {
     api.setSetting('cardSize', String(cardSize));
@@ -729,6 +742,7 @@ function App() {
         savedTransparencyAreas,
         savedFixedLayoutMode,
         savedWallpaperPath,
+        savedArinaPortraitPath,
         savedOrganizeOutputPath,
       ] = await Promise.all([
         api.getSetting('theme'),
@@ -746,6 +760,7 @@ function App() {
         api.getSetting('transparencyAreas'),
         api.getSetting('listFixedMode'),
         api.getSetting('wallpaperPath'),
+        api.getSetting('arinaPortraitPath'),
         api.getSetting('organizeOutputPath'),
       ]);
 
@@ -754,6 +769,13 @@ function App() {
         savedWallpaperUrl = await api.getBackgroundImageUrl(savedWallpaperPath);
         if (!savedWallpaperUrl) {
           void api.setSetting('wallpaperPath', '');
+        }
+      }
+      let savedArinaPortraitUrl: string | null = null;
+      if (savedArinaPortraitPath) {
+        savedArinaPortraitUrl = await api.getBackgroundImageUrl(savedArinaPortraitPath);
+        if (!savedArinaPortraitUrl) {
+          void api.setSetting('arinaPortraitPath', '');
         }
       }
 
@@ -819,6 +841,10 @@ function App() {
         }
       } else if (nextTransparencyAreas) {
         setTransparencyAreas(nextTransparencyAreas);
+      }
+      if (savedArinaPortraitPath && savedArinaPortraitUrl) {
+        setArinaPortraitPath(savedArinaPortraitPath);
+        setArinaPortraitUrl(savedArinaPortraitUrl);
       }
       if (savedOrganizeOutputPath) {
         setOrganizeOutputPath(savedOrganizeOutputPath);
@@ -1112,6 +1138,25 @@ function App() {
     setWallpaperPath(null);
     setWallpaperUrl(null);
     await api.setSetting('wallpaperPath', '');
+  };
+
+  const handleSelectArinaPortrait = async () => {
+    const result = await api.selectBackgroundImage();
+    if (result.canceled || !result.path) return;
+    const imageUrl = await api.getBackgroundImageUrl(result.path);
+    if (!imageUrl) {
+      notify('无法读取这张图片，请选择常见的 JPG、PNG、WebP 或 GIF 图片。', 'warning');
+      return;
+    }
+    setArinaPortraitPath(result.path);
+    setArinaPortraitUrl(imageUrl);
+    await api.setSetting('arinaPortraitPath', result.path);
+  };
+
+  const handleClearArinaPortrait = async () => {
+    setArinaPortraitPath(null);
+    setArinaPortraitUrl(null);
+    await api.setSetting('arinaPortraitPath', '');
   };
 
   const handleSelectOrganizeOutputFolder = async () => {
@@ -2867,6 +2912,9 @@ function App() {
           backgroundImagePath={wallpaperPath}
           themePalette={themePalette}
           onThemePaletteChange={changeThemePalette}
+          arinaPortraitPath={arinaPortraitPath}
+          onSelectArinaPortrait={handleSelectArinaPortrait}
+          onClearArinaPortrait={handleClearArinaPortrait}
           backgroundOpacity={wallpaperOpacity}
           onSelectBackground={handleSelectBackground}
           onClearBackground={handleClearBackground}

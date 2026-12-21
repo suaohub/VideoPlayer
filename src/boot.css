@@ -57,6 +57,10 @@ html[data-palette='aurora'] #boot-splash {
   --splash-accent: #24c9b2;
   --splash-accent-2: #b894ff;
 }
+html[data-palette='arina'] #boot-splash {
+  --splash-accent: #d95d8a;
+  --splash-accent-2: #ffe0b5;
+}
 
 /* Ambient breathing aurora (pure radial gradients — no expensive runtime blur filter) */
 .splash-atmosphere {

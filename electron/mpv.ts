@@ -269,6 +269,7 @@ function getMpvStyleArgs() {
     rain: '#76c2be',
     firefly: '#f6d265',
     aurora: '#5cf2d6',
+    arina: '#ff9ec4',
     classic: '#5b9cff',
   };
   const accent = accentByPalette[palette ?? 'classic'] ?? '#5b9cff';

@@ -123,11 +123,12 @@ export function HiddenFoldersSettingsPanel({ hiddenFolders, onRestoreHiddenFolde
 
 export function AppearanceSettingsPanel({
   theme, onThemeChange, themePalette, onThemePaletteChange,
+  arinaPortraitPath, onSelectArinaPortrait, onClearArinaPortrait,
   backgroundImagePath, backgroundOpacity, onSelectBackground, onClearBackground,
   onBackgroundOpacityChange, settingsBackdropBlur, onSettingsBackdropBlurChange, transparencyAreas, onTransparencyAreasChange,
 }: Pick<SettingsModalProps,
   'theme' | 'onThemeChange' | 'backgroundImagePath' | 'backgroundOpacity' | 'onSelectBackground' | 'onClearBackground'
-  | 'themePalette' | 'onThemePaletteChange'
+  | 'themePalette' | 'onThemePaletteChange' | 'arinaPortraitPath' | 'onSelectArinaPortrait' | 'onClearArinaPortrait'
   | 'onBackgroundOpacityChange' | 'settingsBackdropBlur' | 'onSettingsBackdropBlurChange' | 'transparencyAreas' | 'onTransparencyAreasChange'>) {
   return <section className="settings-panel-appearance preferences-panel">
     <PanelHeading icon={<ImageIcon size={21} />} title="外观与个性化" description="定制主题、壁纸与透明效果，打造熟悉的浏览空间。" />
@@ -164,6 +165,35 @@ export function AppearanceSettingsPanel({
           </button>
         ))}
       </div>
+      {themePalette === 'arina' && (
+        <div className="theme-palette-custom-bar">
+          <div className="theme-palette-custom-copy">
+            <strong>有菜星光主题图片</strong>
+            <span title={arinaPortraitPath ?? undefined}>
+              {arinaPortraitPath
+                ? `已自定义：${arinaPortraitPath.split(/[\\/]/).pop()}`
+                : '默认使用内置开源人像，支持替换为任意本地图片（横/竖图均可）'}
+            </span>
+          </div>
+          <div className="preferences-button-group">
+            <button
+              type="button"
+              className="preferences-button"
+              onClick={onClearArinaPortrait}
+              disabled={!arinaPortraitPath}
+            >
+              恢复默认
+            </button>
+            <button
+              type="button"
+              className="preferences-button is-primary"
+              onClick={onSelectArinaPortrait}
+            >
+              <ImageIcon {...ICON} />更换图片
+            </button>
+          </div>
+        </div>
+      )}
       {backgroundImagePath && themePalette !== 'classic' && <p className="theme-palette-note">当前显示自定义壁纸，已叠加主题前景动效与控件风格；恢复默认壁纸可呈现完整背景插画。</p>}
     </div>
     <div className="preferences-wallpaper-card">

@@ -31,6 +31,9 @@ export interface SettingsModalProps {
   onThemeChange: (theme: Theme) => void;
   themePalette: ThemePalette;
   onThemePaletteChange: (palette: ThemePalette) => void;
+  arinaPortraitPath: string | null;
+  onSelectArinaPortrait: () => void;
+  onClearArinaPortrait: () => void;
   backgroundImagePath: string | null;
   backgroundOpacity: number;
   onSelectBackground: () => void;

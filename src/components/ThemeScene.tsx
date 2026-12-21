@@ -101,6 +101,20 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
             <span className="fg-stardust fg-stardust-6" />
           </>
         )}
+        {palette === 'arina' && (
+          <>
+            <span className="fg-arina-beam fg-arina-beam-1" />
+            <span className="fg-arina-beam fg-arina-beam-2" />
+            <span className="fg-arina-spark fg-arina-spark-1" />
+            <span className="fg-arina-spark fg-arina-spark-2" />
+            <span className="fg-arina-spark fg-arina-spark-3" />
+            <span className="fg-arina-spark fg-arina-spark-4" />
+            <span className="fg-arina-spark fg-arina-spark-5" />
+            <span className="fg-arina-spark fg-arina-spark-6" />
+            <span className="fg-arina-spark fg-arina-spark-7" />
+            <span className="fg-arina-spark fg-arina-spark-8" />
+          </>
+        )}
       </div>
     );
   }
@@ -175,6 +189,14 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
             <span className="ambient-aurora-star ambient-aurora-star-5" />
           </>
         )}
+        {palette === 'arina' && (
+          <>
+            <span className="ambient-arina-spotlight" />
+            <span className="ambient-arina-bokeh ambient-arina-bokeh-1" />
+            <span className="ambient-arina-bokeh ambient-arina-bokeh-2" />
+            <span className="ambient-arina-bokeh ambient-arina-bokeh-3" />
+          </>
+        )}
       </div>
     );
   }
@@ -240,6 +262,16 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
           <span className="scene-aurora-dust scene-aurora-dust-1" />
           <span className="scene-aurora-dust scene-aurora-dust-2" />
           <span className="scene-aurora-dust scene-aurora-dust-3" />
+        </>
+      )}
+      {palette === 'arina' && (
+        <>
+          <span className="scene-arina-halo" />
+          <span className="scene-arina-signature" />
+          <span className="scene-arina-star scene-arina-star-1" />
+          <span className="scene-arina-star scene-arina-star-2" />
+          <span className="scene-arina-star scene-arina-star-3" />
+          <span className="scene-arina-star scene-arina-star-4" />
         </>
       )}
     </div>
