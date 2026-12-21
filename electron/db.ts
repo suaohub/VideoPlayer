@@ -168,6 +168,22 @@ export function initDatabase(): Database.Database {
     );
   `);
 
+  // 片头片尾智能识别画面指纹缓存（支持断点续识别，按路径+方向+采样窗口+算法版本持久化）
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trim_fingerprint_cache (
+      path TEXT NOT NULL COLLATE NOCASE,
+      side TEXT NOT NULL,
+      sample_sec INTEGER NOT NULL,
+      algo_version INTEGER NOT NULL DEFAULT 1,
+      mtime REAL NOT NULL,
+      size INTEGER NOT NULL,
+      frame_count INTEGER NOT NULL,
+      frames BLOB NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (path, side, sample_sec, algo_version)
+    );
+  `);
+
   // 迁移：为旧数据库添加目录隐藏状态。
   const folderColumns = db.pragma('table_info(folders)') as Array<{ name: string }>;
   if (!folderColumns.some(c => c.name === 'hidden')) {

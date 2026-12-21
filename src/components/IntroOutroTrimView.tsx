@@ -21,6 +21,7 @@ import { formatBytes } from '../formatBytes';
 import { useAppFeedback } from './AppFeedback';
 import type {
   Folder,
+  TrimBackgroundStatus,
   TrimBatchItemResult,
   TrimBatchJobItem,
   TrimBatchProgress,
@@ -35,6 +36,8 @@ import './IntroOutroTrimView.css';
 
 export interface IntroOutroTrimViewProps {
   folders: Folder[];
+  hidden?: boolean;
+  onBackgroundStatusChange?: (status: TrimBackgroundStatus | null) => void;
   onRefreshWorkspace: () => void;
 }
 
@@ -100,7 +103,12 @@ function createInitialMarks(groups: TrimPatternGroup[]): Record<string, GroupMar
   return map;
 }
 
-export function IntroOutroTrimView({ folders, onRefreshWorkspace }: IntroOutroTrimViewProps) {
+export function IntroOutroTrimView({
+  folders,
+  hidden = false,
+  onBackgroundStatusChange,
+  onRefreshWorkspace,
+}: IntroOutroTrimViewProps) {
   const { confirm: confirmDialog, notify } = useAppFeedback();
 
   // Scan configuration
@@ -198,6 +206,44 @@ export function IntroOutroTrimView({ folders, onRefreshWorkspace }: IntroOutroTr
     return () => { cancelled = true; };
   }, [repVideo?.path, repVideo?.duration]);
 
+  // Pause preview playback automatically when user switches to another page
+  useEffect(() => {
+    if (!hidden) return;
+    const el = videoRef.current;
+    if (el && !el.paused) {
+      el.pause();
+    }
+    setPlaying(false);
+  }, [hidden]);
+
+  // Report live background task status to sidebar nav badge
+  useEffect(() => {
+    if (!onBackgroundStatusChange) return;
+    if (trimming) {
+      onBackgroundStatusChange({
+        kind: 'trimming',
+        current: trimProgress?.current ?? 0,
+        total: trimProgress?.total ?? 0,
+        message: trimProgress ? `正在裁剪 (${trimProgress.current}/${trimProgress.total})…` : '正在准备批量裁剪…',
+      });
+      return;
+    }
+    if (scanning) {
+      onBackgroundStatusChange({
+        kind: 'scanning',
+        current: scanProgress?.current ?? 0,
+        total: scanProgress?.total ?? 0,
+        message: scanProgress?.message || '正在后台识别片头/片尾…',
+      });
+      return;
+    }
+    onBackgroundStatusChange(null);
+  }, [scanning, scanProgress, trimming, trimProgress, onBackgroundStatusChange]);
+
+  useEffect(() => () => {
+    onBackgroundStatusChange?.(null);
+  }, [onBackgroundStatusChange]);
+
   const updateActiveMark = useCallback((updater: (prev: GroupMarkState) => GroupMarkState) => {
     if (!activeGroup) return;
     setGroupMarks((prev) => {
@@ -219,7 +265,13 @@ export function IntroOutroTrimView({ folders, onRefreshWorkspace }: IntroOutroTr
         outroWindowSec: windowSec,
       });
       if (result.canceled) {
-        notify('已取消片头/片尾识别扫描。', 'info');
+        const savedCount = result.completedVideos ?? 0;
+        notify(
+          savedCount > 0
+            ? `已暂停识别：已保留 ${savedCount}/${result.scannedVideos} 个视频的画面指纹，下次识别将自动续传。`
+            : '已取消片头/片尾识别扫描。',
+          'info',
+        );
         return;
       }
       setScanResult(result);
@@ -227,11 +279,13 @@ export function IntroOutroTrimView({ folders, onRefreshWorkspace }: IntroOutroTr
       const initialMarks = createInitialMarks(result.groups);
       setGroupMarks(initialMarks);
       setActiveGroupId(result.groups[0]?.id ?? null);
+      const cachedCount = result.cachedVideos ?? 0;
+      const cacheSummary = cachedCount > 0 ? `（复用缓存 ${cachedCount} 个）` : '';
       if (result.totalGroups === 0) {
-        notify(`已扫描 ${result.scannedVideos} 个视频，未发现相同的公共片头或片尾分组。`, 'info');
+        notify(`已扫描 ${result.scannedVideos} 个视频${cacheSummary}，未发现相同的公共片头或片尾分组。`, 'info');
       } else {
         notify(
-          `识别完成：共扫描 ${result.scannedVideos} 个视频，发现 ${result.totalGroups} 个公共片头/片尾分组（涵盖 ${result.groupedVideos} 个视频）。`,
+          `识别完成：共扫描 ${result.scannedVideos} 个视频${cacheSummary}，发现 ${result.totalGroups} 个公共片头/片尾分组（涵盖 ${result.groupedVideos} 个视频）。`,
           'success',
         );
       }
@@ -423,7 +477,7 @@ export function IntroOutroTrimView({ folders, onRefreshWorkspace }: IntroOutroTr
   );
 
   return (
-    <div className="trim-view">
+    <div className="trim-view" hidden={hidden}>
       <header className="trim-header">
         <div className="trim-header-title">
           <div className="trim-eyebrow">

@@ -30,7 +30,7 @@ import { mergeVideoFiles, validateMergePaths, chooseMergeOutput, inspectMergeSou
 import { compressVideoFile } from './compress';
 import { cancelAllHoverPreviews, getHoverPreviewSprite } from './hoverPreview';
 import { scanDuplicateVideos } from './duplicates';
-import { scanIntroOutroGroups, executeIntroOutroTrimBatch } from './introOutroTrim';
+import { scanIntroOutroGroups, executeIntroOutroTrimBatch, clearAllSequenceCache } from './introOutroTrim';
 import type { CompressSettings, TrimBatchRequest, TrimScanOptions } from '../src/types';
 import type { MergeOutputSettings } from '../src/mergeOutput';
 import { clearPlaybackHistory, getFileAnalysis, markMergedSourcesForDeletion } from './queries';
@@ -306,11 +306,16 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
+let activeTrimScan: AbortController | null = null;
+let activeTrimBatch: AbortController | null = null;
+
 app.on('before-quit', (event) => {
   if (quittingAfterMpvStop) return;
   event.preventDefault();
   if (stopBeforeQuitStarted) return;
   stopBeforeQuitStarted = true;
+  activeTrimScan?.abort();
+  activeTrimBatch?.abort();
   void Promise.allSettled([stopMpv(), stopAudioCaptionTask()]).finally(() => {
     quittingAfterMpvStop = true;
     app.quit();
@@ -1368,7 +1373,6 @@ ipcMain.handle('scan-duplicate-videos', async (event) => {
   }
 });
 
-let activeTrimScan: AbortController | null = null;
 ipcMain.handle('cancel-intro-outro-scan', () => {
   activeTrimScan?.abort();
 });
@@ -1394,7 +1398,6 @@ ipcMain.handle('scan-intro-outro-groups', async (event, options: TrimScanOptions
   }
 });
 
-let activeTrimBatch: AbortController | null = null;
 ipcMain.handle('cancel-intro-outro-trim-batch', () => {
   activeTrimBatch?.abort();
 });
@@ -1651,6 +1654,7 @@ ipcMain.handle('clear-cache', async () => {
     db.prepare('DELETE FROM video_tags').run();
     db.prepare('DELETE FROM video_organize_categories').run();
     db.prepare('DELETE FROM playback_history').run();
+    clearAllSequenceCache();
     db.prepare('DELETE FROM videos').run();
     db.prepare('DELETE FROM hidden_folder_paths').run();
     db.prepare('DELETE FROM folders').run();

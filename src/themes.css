@@ -2348,6 +2348,25 @@ textarea:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
+.sidebar-nav-status {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sidebar-nav-status svg {
+  color: currentColor;
+}
+
 .sidebar-folder-section {
   display: flex;
   flex: 1;

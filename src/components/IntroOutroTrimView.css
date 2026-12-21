@@ -9,6 +9,10 @@
   color: var(--text-primary);
 }
 
+.trim-view[hidden] {
+  display: none;
+}
+
 .trim-header {
   display: flex;
   flex-direction: column;

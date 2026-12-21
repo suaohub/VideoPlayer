@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import './themes.css';
 import { revealApplication, setBootStage } from './bootTransition';
 import { SIDEBAR_MIN_WIDTH, CONTENT_MIN_WIDTH, clampSidebarWidth } from './layout';
-import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, MediaNavMode, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress } from './types';
+import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, MediaNavMode, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress, TrimBackgroundStatus } from './types';
 import { api, IS_MOCK } from './api';
 import { Toolbar } from './components/Toolbar';
 import { LibraryToolbar } from './components/LibraryToolbar';
@@ -36,7 +36,7 @@ import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
@@ -302,6 +302,11 @@ function App() {
   const [mergeCleanupId, setMergeCleanupId] = useState<number | null>(null);
   const closeMergeTask = useCallback(() => setMergeTaskOpen(false), []);
   const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash' | 'analysis' | 'trim'>('overview');
+  const [trimVisited, setTrimVisited] = useState(false);
+  const [trimBackgroundStatus, setTrimBackgroundStatus] = useState<TrimBackgroundStatus | null>(null);
+  useEffect(() => {
+    if (activePage === 'trim') setTrimVisited(true);
+  }, [activePage]);
   const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
   const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
   const [overviewFavorites, setOverviewFavorites] = useState<Video[]>([]);
@@ -2455,6 +2460,14 @@ function App() {
                 </button>
                 <button className={'sidebar-nav-item' + (activePage === 'trim' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('trim'); }}>
                   <Scissors size={17} /><span>片头片尾裁剪</span>
+                  {trimBackgroundStatus && (
+                    <span className="sidebar-nav-status" title={trimBackgroundStatus.message}>
+                      <Loader2 size={11} className="spin" />
+                      {trimBackgroundStatus.total > 0
+                        ? `${trimBackgroundStatus.current}/${trimBackgroundStatus.total}`
+                        : (trimBackgroundStatus.kind === 'trimming' ? '裁剪中' : '识别中')}
+                    </span>
+                  )}
                 </button>
               </nav>
               {mediaNavMode === 'sidebar' && (
@@ -2738,12 +2751,7 @@ function App() {
                   setSearch(''); setSidebarFolderTab('source'); setMergeSelectionMode(false);
                 }}
               />
-            ) : activePage === 'trim' ? (
-              <IntroOutroTrimView
-                folders={visibleFolders}
-                onRefreshWorkspace={() => { void refreshWorkspace(); }}
-              />
-            ) : activePage === 'health' ? (
+            ) : activePage === 'trim' ? null : activePage === 'health' ? (
               <LibraryHealth
                 health={libraryHealth}
                 error={healthError}
@@ -2923,6 +2931,14 @@ function App() {
                   onCompressVideos={(targets) => openCompressWorkbench(targets, targets.map((video) => video.id))}
                 />
               </>
+            )}
+            {trimVisited && (
+              <IntroOutroTrimView
+                folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
+                hidden={activePage !== 'trim' || Boolean(compressWorkbench)}
+                onBackgroundStatusChange={setTrimBackgroundStatus}
+                onRefreshWorkspace={() => { void refreshWorkspace(); }}
+              />
             )}
           </main>
         </div>

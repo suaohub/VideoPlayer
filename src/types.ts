@@ -614,6 +614,15 @@ export interface TrimScanProgress {
   current: number;
   total: number;
   message: string;
+  cachedVideos?: number;
+  extractedVideos?: number;
+}
+
+export interface TrimBackgroundStatus {
+  kind: 'scanning' | 'trimming';
+  current: number;
+  total: number;
+  message: string;
 }
 
 export interface TrimVideoItem {
@@ -651,6 +660,9 @@ export interface TrimScanResult {
   scannedAt: number;
   groups: TrimPatternGroup[];
   canceled?: boolean;
+  cachedVideos?: number;
+  extractedVideos?: number;
+  completedVideos?: number;
 }
 
 export interface TrimBatchJobItem {

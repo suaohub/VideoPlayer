@@ -69,9 +69,97 @@ const MAX_FRAME_HAMMING_DIST = 10;
 const MAX_AVG_HAMMING_DIST = 9.5;
 const OFFSET_DELTAS = [0, -1, 1, -2, 2] as const;
 const MP4_EXTS = new Set(['.mp4', '.m4v', '.mov']);
+const FINGERPRINT_ALGO_VERSION = 1;
+const FRAME_RECORD_BYTES = 9; // 8-byte BigUInt64LE dHash + 1-byte informative flag
 
-// Session cache for frame sequences keyed by path|mtime|size|side|windowSec
+// Session cache for frame sequences keyed by path|mtime|size|side|sampleSec
 const sequenceCache = new Map<string, FrameSample[]>();
+
+interface CachedFingerprintRow {
+  mtime: number;
+  size: number;
+  frame_count: number;
+  frames: Buffer;
+}
+
+function encodeFrameSamples(samples: FrameSample[]): Buffer {
+  const buf = Buffer.allocUnsafe(samples.length * FRAME_RECORD_BYTES);
+  for (let i = 0; i < samples.length; i += 1) {
+    const offset = i * FRAME_RECORD_BYTES;
+    buf.writeBigUInt64LE(samples[i].hash, offset);
+    buf.writeUInt8(samples[i].informative ? 1 : 0, offset + 8);
+  }
+  return buf;
+}
+
+function decodeFrameSamples(blob: Buffer, expectedCount: number): FrameSample[] | null {
+  if (!Buffer.isBuffer(blob) || expectedCount <= 0 || blob.length !== expectedCount * FRAME_RECORD_BYTES) {
+    return null;
+  }
+  const samples: FrameSample[] = new Array(expectedCount);
+  for (let i = 0; i < expectedCount; i += 1) {
+    const offset = i * FRAME_RECORD_BYTES;
+    samples[i] = {
+      hash: blob.readBigUInt64LE(offset),
+      informative: blob.readUInt8(offset + 8) === 1,
+    };
+  }
+  return samples;
+}
+
+function loadCachedSequenceFromDb(
+  row: RawVideoRow,
+  side: 'intro' | 'outro',
+  sampleSec: number,
+): FrameSample[] | null {
+  try {
+    const cached = getDb().prepare(`
+      SELECT mtime, size, frame_count, frames
+      FROM trim_fingerprint_cache
+      WHERE path = ? COLLATE NOCASE
+        AND side = ?
+        AND sample_sec = ?
+        AND algo_version = ?
+    `).get(row.path, side, sampleSec, FINGERPRINT_ALGO_VERSION) as CachedFingerprintRow | undefined;
+    if (!cached) return null;
+    if (Number(cached.size) !== Number(row.size) || Math.abs(Number(cached.mtime) - Number(row.mtime)) > 1e-3) {
+      return null;
+    }
+    return decodeFrameSamples(cached.frames, cached.frame_count);
+  } catch (err) {
+    console.warn('[introOutroTrim] failed to read fingerprint cache:', err);
+    return null;
+  }
+}
+
+function saveSequenceToDb(
+  row: RawVideoRow,
+  side: 'intro' | 'outro',
+  sampleSec: number,
+  samples: FrameSample[],
+): void {
+  // Never persist empty sequences so aborted/timed-out videos do not poison resume cache
+  if (samples.length === 0) return;
+  try {
+    getDb().prepare(`
+      INSERT OR REPLACE INTO trim_fingerprint_cache (
+        path, side, sample_sec, algo_version, mtime, size, frame_count, frames, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      row.path,
+      side,
+      sampleSec,
+      FINGERPRINT_ALGO_VERSION,
+      row.mtime,
+      row.size,
+      samples.length,
+      encodeFrameSamples(samples),
+      Date.now(),
+    );
+  } catch (err) {
+    console.warn('[introOutroTrim] failed to save fingerprint cache:', err);
+  }
+}
 
 function normalizePathForPrefix(filePath: string): string {
   return resolve(filePath).replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
@@ -198,19 +286,26 @@ async function getVideoSideSequence(
   side: 'intro' | 'outro',
   windowSec: number,
   signal?: AbortSignal,
-): Promise<FrameSample[]> {
+): Promise<{ samples: FrameSample[]; fromCache: boolean }> {
   const duration = row.duration ?? 0;
   const sampleSec = Math.min(windowSec, Math.max(6, Math.floor(duration * 0.45)));
   const cacheKey = `${row.path.toLowerCase()}|${row.mtime}|${row.size}|${side}|${sampleSec}`;
-  const cached = sequenceCache.get(cacheKey);
-  if (cached) return cached;
+  const memCached = sequenceCache.get(cacheKey);
+  if (memCached) return { samples: memCached, fromCache: true };
+
+  const dbCached = loadCachedSequenceFromDb(row, side, sampleSec);
+  if (dbCached) {
+    sequenceCache.set(cacheKey, dbCached);
+    return { samples: dbCached, fromCache: true };
+  }
 
   const seekSec = side === 'intro' ? 0 : Math.max(0, duration - sampleSec);
   const samples = await extractFrameSequence(row.path, seekSec, sampleSec, signal);
-  if (!signal?.aborted) {
+  if (!signal?.aborted && samples.length > 0) {
     sequenceCache.set(cacheKey, samples);
+    saveSequenceToDb(row, side, sampleSec, samples);
   }
-  return samples;
+  return { samples, fromCache: false };
 }
 
 function matchPrefixSequences(a: FrameSample[], b: FrameSample[]): SequenceMatch {
@@ -321,8 +416,14 @@ export async function scanIntroOutroGroups(
   const outroWindowSec = Math.max(10, Math.min(60, Math.round(options.outroWindowSec ?? 25)));
   const rootFolderPath = options.rootFolderPath?.trim() || null;
 
-  const emit = (phase: TrimScanProgress['phase'], current: number, total: number, message: string) => {
-    onProgress?.({ phase, current, total, message });
+  const emit = (
+    phase: TrimScanProgress['phase'],
+    current: number,
+    total: number,
+    message: string,
+    extra?: { cachedVideos?: number; extractedVideos?: number },
+  ) => {
+    onProgress?.({ phase, current, total, message, ...extra });
   };
 
   emit('loading', 0, 1, '正在读取视频列表…');
@@ -361,24 +462,44 @@ export async function scanIntroOutroGroups(
   const introSeqs: Array<FrameSample[] | null> = new Array(videos.length).fill(null);
   const outroSeqs: Array<FrameSample[] | null> = new Array(videos.length).fill(null);
 
-  let processed = 0;
+  let completedVideos = 0;
+  let cachedVideos = 0;
+  let extractedVideos = 0;
   let cursor = 0;
-  emit('fingerprinting', 0, videos.length, `正在提取 ${videos.length} 个视频的片头/片尾画面指纹…`);
+  emit('fingerprinting', 0, videos.length, `正在检查缓存并提取 ${videos.length} 个视频的画面指纹…`, { cachedVideos: 0, extractedVideos: 0 });
 
   const worker = async () => {
     while (cursor < videos.length && !signal?.aborted) {
       const idx = cursor;
       cursor += 1;
       const row = videos[idx];
+      let allFromCache = true;
       if (needIntro) {
-        introSeqs[idx] = await getVideoSideSequence(row, 'intro', introWindowSec, signal);
+        const introRes = await getVideoSideSequence(row, 'intro', introWindowSec, signal);
+        introSeqs[idx] = introRes.samples;
+        if (!introRes.fromCache) allFromCache = false;
       }
       if (!signal?.aborted && needOutro) {
-        outroSeqs[idx] = await getVideoSideSequence(row, 'outro', outroWindowSec, signal);
+        const outroRes = await getVideoSideSequence(row, 'outro', outroWindowSec, signal);
+        outroSeqs[idx] = outroRes.samples;
+        if (!outroRes.fromCache) allFromCache = false;
       }
-      processed += 1;
-      if (processed % 3 === 0 || processed === videos.length) {
-        emit('fingerprinting', processed, videos.length, `正在提取画面指纹 (${processed}/${videos.length})…`);
+      if (signal?.aborted) break;
+      completedVideos += 1;
+      if (allFromCache) {
+        cachedVideos += 1;
+      } else {
+        extractedVideos += 1;
+      }
+      if (completedVideos === 1 || completedVideos % 3 === 0 || completedVideos === videos.length) {
+        const cacheHint = cachedVideos > 0 ? `，已复用缓存 ${cachedVideos} 个` : '';
+        emit(
+          'fingerprinting',
+          completedVideos,
+          videos.length,
+          `正在提取画面指纹 (${completedVideos}/${videos.length}${cacheHint})…`,
+          { cachedVideos, extractedVideos },
+        );
       }
     }
   };
@@ -392,6 +513,9 @@ export async function scanIntroOutroGroups(
       scannedAt: Date.now(),
       groups: [],
       canceled: true,
+      cachedVideos,
+      extractedVideos,
+      completedVideos,
     };
   }
 
@@ -566,13 +690,16 @@ export async function scanIntroOutroGroups(
   groups.sort((a, b) => b.items.length - a.items.length || b.confidence - a.confidence);
   const groupedVideos = groups.reduce((sum, g) => sum + g.items.length, 0);
 
-  emit('done', 1, 1, '识别完成');
+  emit('done', 1, 1, '识别完成', { cachedVideos, extractedVideos });
   return {
     scannedVideos: videos.length,
     groupedVideos,
     totalGroups: groups.length,
     scannedAt: Date.now(),
     groups,
+    cachedVideos,
+    extractedVideos,
+    completedVideos,
   };
 }
 
@@ -846,6 +973,20 @@ function clearSequenceCacheForPath(filePath: string): void {
   const prefix = `${filePath.toLowerCase()}|`;
   for (const key of sequenceCache.keys()) {
     if (key.startsWith(prefix)) sequenceCache.delete(key);
+  }
+  try {
+    getDb().prepare('DELETE FROM trim_fingerprint_cache WHERE path = ? COLLATE NOCASE').run(filePath);
+  } catch (err) {
+    console.warn('[introOutroTrim] failed to clear db fingerprint cache for path:', err);
+  }
+}
+
+export function clearAllSequenceCache(): void {
+  sequenceCache.clear();
+  try {
+    getDb().prepare('DELETE FROM trim_fingerprint_cache').run();
+  } catch (err) {
+    console.warn('[introOutroTrim] failed to clear all db fingerprint cache:', err);
   }
 }
 
