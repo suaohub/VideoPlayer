@@ -473,7 +473,7 @@ export function FileAnalysis({
         folderId: item.folderId,
         ext: item.ext,
         bytes: item.size,
-        marked: item.markedForDeletion,
+        marked: item.markedForDeletion ? 1 : 0,
       });
     } else {
       void api.playVideo(item.path);
