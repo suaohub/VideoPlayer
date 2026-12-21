@@ -49,7 +49,8 @@ const ICON = { size: 16, strokeWidth: 1.8 } as const;
 
 interface LibraryToolbarProps {
   mediaType: MediaType;
-  onMediaTypeChange: (type: MediaType) => void;
+  showMediaTabs?: boolean;
+  onMediaTypeChange?: (type: MediaType) => void;
   audioCaptionFilter?: 'all' | 'with' | 'without';
   onAudioCaptionFilterChange?: (value: 'all' | 'with' | 'without') => void;
   filteredCount: number;
@@ -88,6 +89,7 @@ interface LibraryToolbarProps {
 
 export function LibraryToolbar({
   mediaType,
+  showMediaTabs = false,
   onMediaTypeChange,
   audioCaptionFilter = 'all',
   onAudioCaptionFilterChange,
@@ -132,6 +134,7 @@ export function LibraryToolbar({
   const mediaTabsRef = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {
+    if (!showMediaTabs) return;
     const updateSlider = () => {
       const nav = mediaTabsRef.current;
       const active = nav?.querySelector<HTMLElement>('.media-tab.is-active');
@@ -144,7 +147,7 @@ export function LibraryToolbar({
     const observer = new ResizeObserver(updateSlider);
     observer.observe(nav);
     return () => observer.disconnect();
-  }, [mediaType]);
+  }, [mediaType, showMediaTabs]);
 
   const sortOptions = SORT_OPTIONS.filter((item) => mediaType === 'video' || item.value !== 'duration').map((item) => (
     item.value === 'duration' && mediaType === 'video' ? { ...item, label: '视频时长' } : item
@@ -153,19 +156,21 @@ export function LibraryToolbar({
 
   return (
     <div className="secondary-toolbar-row library-content-toolbar">
-      <div className="library-toolbar-summary">
-        <nav className="media-tabs" aria-label="媒体类型" ref={mediaTabsRef}>
-          <span
-            className="media-tab-slider"
-            aria-hidden="true"
-            style={{ width: mediaSlider.width, transform: `translateX(${mediaSlider.left}px)` }}
-          />
-          {MEDIA_TABS.map(({ value, label, Icon }) => (
-            <button key={value} className={`media-tab${mediaType === value ? ' is-active' : ''}`} aria-pressed={mediaType === value} onClick={() => onMediaTypeChange(value)}>
-              <Icon size={15} strokeWidth={1.85} /><span>{label}</span>
-            </button>
-          ))}
-        </nav>
+      <div className={`library-toolbar-summary${showMediaTabs ? ' has-media-tabs' : ''}`}>
+        {showMediaTabs && onMediaTypeChange && (
+          <nav className="media-tabs" aria-label="媒体类型" ref={mediaTabsRef}>
+            <span
+              className="media-tab-slider"
+              aria-hidden="true"
+              style={{ width: mediaSlider.width, transform: `translateX(${mediaSlider.left}px)` }}
+            />
+            {MEDIA_TABS.map(({ value, label, Icon }) => (
+              <button key={value} className={`media-tab${mediaType === value ? ' is-active' : ''}`} aria-pressed={mediaType === value} onClick={() => onMediaTypeChange(value)}>
+                <Icon size={15} strokeWidth={1.85} /><span>{label}</span>
+              </button>
+            ))}
+          </nav>
+        )}
         <span className="toolbar-count"><strong>{filteredCount.toLocaleString()}</strong><span> / {videoCount.toLocaleString()} 项</span><span className="toolbar-count-size">• {currentSizeLabel}</span></span>
       </div>
       <div className="library-toolbar-actions" role="group" aria-label="媒体显示与操作">

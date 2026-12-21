@@ -801,6 +801,133 @@
   gap: 10px;
 }
 
+.preferences-nav-mode-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.preferences-nav-mode-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--settings-line);
+  border-radius: 12px;
+  background: var(--settings-card);
+  color: var(--settings-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.preferences-nav-mode-card:hover {
+  border-color: color-mix(in srgb, var(--settings-blue) 55%, var(--settings-line));
+}
+
+.preferences-nav-mode-card.is-selected {
+  border-color: var(--settings-blue);
+  background: color-mix(in srgb, var(--settings-blue) 5%, var(--settings-card));
+  box-shadow: inset 0 0 0 1px var(--settings-blue);
+}
+
+.preferences-nav-mode-preview {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  height: 58px;
+  padding: 6px;
+  border: 1px solid var(--settings-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--settings-muted) 70%, var(--settings-card));
+}
+
+.preferences-nav-mode-preview i {
+  display: block;
+  border-radius: 3px;
+}
+
+.preferences-nav-mode-preview .nav-preview-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 32%;
+}
+
+.preferences-nav-mode-preview .nav-preview-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.preferences-nav-mode-preview .nav-preview-tabs {
+  height: 10px;
+  background: color-mix(in srgb, var(--settings-blue) 78%, transparent);
+}
+
+.preferences-nav-mode-card.is-toolbar .preferences-nav-mode-preview .nav-preview-tabs {
+  display: none;
+}
+
+.preferences-nav-mode-preview .nav-preview-tree {
+  flex: 1;
+  background: color-mix(in srgb, var(--settings-secondary) 20%, transparent);
+}
+
+.preferences-nav-mode-preview .nav-preview-toolbar {
+  height: 10px;
+  background: color-mix(in srgb, var(--settings-secondary) 16%, transparent);
+}
+
+.preferences-nav-mode-card.is-toolbar .preferences-nav-mode-preview .nav-preview-toolbar {
+  background: color-mix(in srgb, var(--settings-blue) 78%, transparent);
+}
+
+.preferences-nav-mode-preview .nav-preview-grid {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--settings-line);
+  background: var(--settings-card);
+}
+
+.preferences-nav-mode-preview .nav-preview-grid b {
+  flex: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--settings-secondary) 18%, transparent);
+}
+
+.preferences-nav-mode-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.preferences-nav-mode-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--settings-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.preferences-nav-mode-card.is-selected .preferences-nav-mode-copy strong {
+  color: var(--settings-blue);
+}
+
+.preferences-nav-mode-copy small {
+  color: var(--settings-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .preferences-transparency-option {
   display: flex;
   align-items: center;
@@ -952,6 +1079,7 @@
     display: block;
     margin: 3px 0 0;
   }
+  .preferences-nav-mode-options,
   .preferences-transparency-options,
   .preferences-help-grid {
     grid-template-columns: 1fr;

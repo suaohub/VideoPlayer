@@ -198,7 +198,9 @@ function ensureFolder(
   importRootId: number | null
 ): number {
   const db = getDb();
-  const existing = db.prepare('SELECT id FROM folders WHERE path = ?').get(folderPath) as { id: number } | undefined;
+  const existing = (process.platform === 'win32'
+    ? db.prepare('SELECT id FROM folders WHERE path = ? COLLATE NOCASE').get(folderPath)
+    : db.prepare('SELECT id FROM folders WHERE path = ?').get(folderPath)) as { id: number } | undefined;
   if (existing) {
     const hidden = db.prepare('SELECT 1 FROM hidden_folder_paths WHERE path = ?').get(folderPath);
     if (hidden) {
@@ -236,10 +238,9 @@ function ensureTag(name: string): number {
 function importVideoFiles(importRootPath: string, videoFiles: string[], onProgress?: ProgressCallback): ScanResult {
   const db = getDb();
 
-  // 建立导入根文件夹记录
+  // 建立导入根文件夹记录；若该目录已是已有目录树的子目录，保留其原有 import_root_id，避免单文件入库破坏目录归属
   const rootId = ensureFolder(importRootPath, importRootPath, null);
-  // 更新自己的 import_root_id
-  db.prepare('UPDATE folders SET import_root_id = ? WHERE id = ?').run(rootId, rootId);
+  db.prepare('UPDATE folders SET import_root_id = COALESCE(import_root_id, ?) WHERE id = ? AND parent_id IS NULL').run(rootId, rootId);
 
   let newVideos = 0;
   const insertVideo = db.prepare(`

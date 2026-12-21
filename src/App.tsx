@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import './themes.css';
 import { revealApplication, setBootStage } from './bootTransition';
 import { SIDEBAR_MIN_WIDTH, CONTENT_MIN_WIDTH, clampSidebarWidth } from './layout';
-import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress } from './types';
+import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, MediaNavMode, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress } from './types';
 import { api, IS_MOCK } from './api';
 import { Toolbar } from './components/Toolbar';
 import { LibraryToolbar } from './components/LibraryToolbar';
@@ -36,7 +36,7 @@ import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
@@ -163,9 +163,9 @@ function App() {
 
   // 过滤状态
   const [selectedFolderIds, setSelectedFolderIds] = useState<number[]>([]);
-  // 媒体类型分类（顶部切换：全部/视频/音频/小说）
-  // 视频是产品的主入口；其它媒体类型仍可从次级工具栏切换。
+  // 媒体类型分类（支持在设置中心切换：sidebar=左侧目录树上方联动 / toolbar=右侧工具栏独立筛选）
   const [mediaType, setMediaType] = useState<MediaType>('video');
+  const [mediaNavMode, setMediaNavMode] = useState<MediaNavMode>('sidebar');
   const [audioCaptionFilter, setAudioCaptionFilter] = useState<'all' | 'with' | 'without'>('all');
   const [search, setSearch] = useState('');
   const [showFavorited, setShowFavorited] = useState(false);
@@ -408,13 +408,16 @@ function App() {
     };
   }, [activePage]);
 
-  // 刷新标签、目录、视频总数（跟随当前媒体类型分类）
-  const refreshAll = useCallback(async () => {
+  // 刷新标签、目录、视频总数（侧栏联动模式按媒体类型过滤目录树；顶栏筛选模式始终展示全部目录）
+  const refreshAll = useCallback(async (overrideMediaType?: MediaType, overrideNavMode?: MediaNavMode) => {
+    const activeMediaType = overrideMediaType ?? mediaType;
+    const activeNavMode = overrideNavMode ?? mediaNavMode;
+    const folderTreeMediaType: MediaType = activeNavMode === 'toolbar' ? 'all' : activeMediaType;
     const [f, hidden, count, favCount, markedCount] = await Promise.all([
-      api.getFolderTree(mediaType),
+      api.getFolderTree(folderTreeMediaType),
       api.getHiddenFolders(),
-      api.getVideoCount(mediaType),
-      api.getFavoritedCount(mediaType),
+      api.getVideoCount(activeMediaType),
+      api.getFavoritedCount(activeMediaType),
       api.getMarkedForDeletionCount(),
     ]);
     setFolders(f);
@@ -422,7 +425,8 @@ function App() {
     setVideoCount(count);
     setFavoritedCount(favCount);
     setMarkedForDeletionCount(markedCount);
-  }, [mediaType]);
+  }, [mediaType, mediaNavMode]);
+  const folderTreeScopeRef = useRef<string>(`${mediaNavMode}:${mediaType}`);
 
   // 根据过滤条件加载视频列表
   const loadVideos = useCallback(async () => {
@@ -618,12 +622,28 @@ function App() {
     await loadOverview();
   }, [refreshVisibleData, loadOverview]);
 
-  // 切换媒体分类：清空可能失效的标签/目录选择，然后重新加载
+  // 切换媒体分类：侧栏联动模式下清空目录选择；顶栏筛选模式下保留当前目录以便在目录内切换类型
   const changeMediaType = useCallback((type: MediaType) => {
+    setCompressWorkbench(null);
+    setMergeSelectionMode(false);
     setActivePage('library');
+    setSidebarFolderTab('source');
+    setOrganizePreviewCategoryId(null);
     setMediaType(type);
+    if (mediaNavMode === 'sidebar') {
+      setSelectedFolderIds([]);
+    }
+    if (type !== 'audio') setAudioCaptionFilter('all');
     setSortBy((current) => (type === 'video' || current !== 'duration' ? current : 'added'));
-  }, []);
+  }, [mediaNavMode]);
+
+  const changeMediaNavMode = useCallback((nextMode: MediaNavMode) => {
+    if (nextMode === mediaNavMode) return;
+    setMediaNavMode(nextMode);
+    if (nextMode === 'sidebar') {
+      setSelectedFolderIds([]);
+    }
+  }, [mediaNavMode]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -694,6 +714,12 @@ function App() {
 
   useEffect(() => {
     if (preferencesLoaded) {
+      void api.setSetting('mediaNavMode', mediaNavMode);
+    }
+  }, [mediaNavMode, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) {
       api.setSetting('listFixedMode', fixedLayoutMode ? '1' : '0');
     }
   }, [fixedLayoutMode, preferencesLoaded]);
@@ -744,6 +770,7 @@ function App() {
         savedWallpaperPath,
         savedArinaPortraitPath,
         savedOrganizeOutputPath,
+        savedMediaNavMode,
       ] = await Promise.all([
         api.getSetting('theme'),
         api.getSetting('themePalette'),
@@ -762,6 +789,7 @@ function App() {
         api.getSetting('wallpaperPath'),
         api.getSetting('arinaPortraitPath'),
         api.getSetting('organizeOutputPath'),
+        api.getSetting('mediaNavMode'),
       ]);
 
       let savedWallpaperUrl: string | null = null;
@@ -849,6 +877,11 @@ function App() {
       if (savedOrganizeOutputPath) {
         setOrganizeOutputPath(savedOrganizeOutputPath);
       }
+      const resolvedMediaNavMode: MediaNavMode = savedMediaNavMode === 'toolbar' ? 'toolbar' : 'sidebar';
+      if (savedMediaNavMode === 'sidebar' || savedMediaNavMode === 'toolbar') {
+        setMediaNavMode(savedMediaNavMode);
+      }
+      folderTreeScopeRef.current = `${resolvedMediaNavMode}:video`;
       // Start the first-screen requests while the splash is still covering the app.
       // The reveal waits for these requests, so the user never sees an empty shell.
       setPreferencesLoaded(true);
@@ -856,7 +889,7 @@ function App() {
       setBootStage('library');
       await Promise.allSettled([
         refreshOrganizeCategories(),
-        refreshAll(),
+        refreshAll('video', resolvedMediaNavMode),
         loadVideos(),
         loadOrganizePreview(),
         loadOverview(),
@@ -867,15 +900,6 @@ function App() {
       finishSplash(true);
     });
   }, []);
-
-  useEffect(() => {
-    if (!bootContentReady) return;
-    void Promise.allSettled([
-      refreshOrganizeCategories(),
-      refreshAll(),
-      loadOrganizePreview(),
-    ]);
-  }, [bootContentReady, loadOrganizePreview, refreshAll, refreshOrganizeCategories]);
 
   useEffect(() => {
     if (!sidebarResizing) return;
@@ -916,12 +940,12 @@ function App() {
     }
   }, [activePage, bootContentReady, loadLibraryHealth, preferencesLoaded]);
 
-  const mediaTypeRef = useRef<MediaType>(mediaType);
   useEffect(() => {
-    if (!preferencesLoaded || !bootContentReady || mediaTypeRef.current === mediaType) return;
-    mediaTypeRef.current = mediaType;
+    const nextScope = `${mediaNavMode}:${mediaType}`;
+    if (!preferencesLoaded || !bootContentReady || folderTreeScopeRef.current === nextScope) return;
+    folderTreeScopeRef.current = nextScope;
     void refreshAll();
-  }, [bootContentReady, mediaType, preferencesLoaded, refreshAll]);
+  }, [bootContentReady, mediaNavMode, mediaType, preferencesLoaded, refreshAll]);
 
   // mpv 退出后刷新概览与媒体列表，让断点、播放器内收藏和标删状态立刻同步。
   useEffect(() => {
@@ -1057,9 +1081,14 @@ function App() {
     };
   }, []);
 
-  // 过滤条件变化时重新加载
+  // 过滤条件变化时重新加载（跳过冷启动首次 bootContentReady 变 true，因为初始化流程已加载过一次）
+  const initialVideosLoadedRef = useRef(false);
   useEffect(() => {
     if (!bootContentReady) return;
+    if (!initialVideosLoadedRef.current) {
+      initialVideosLoadedRef.current = true;
+      return;
+    }
     loadVideos();
   }, [bootContentReady, loadVideos]);
 
@@ -1211,6 +1240,8 @@ function App() {
     setSearch('');
     setShowFavorited(false);
     setShowFavoritedInList(true);
+    setAudioCaptionFilter('all');
+    setOrganizePreviewCategoryId(null);
   };
 
   const handleRefreshImportedFolders = async () => {
@@ -1950,8 +1981,11 @@ function App() {
 
   const openOverview = () => {
     setCompressWorkbench(null);
+    setMergeSelectionMode(false);
     setActivePage('overview');
     startTransition(() => {
+      setSidebarFolderTab('source');
+      setOrganizePreviewCategoryId(null);
       setMediaType('video');
       setShowFavorited(false);
       setShowFavoritedInList(true);
@@ -1976,8 +2010,11 @@ function App() {
   };
   const openLibrary = () => {
     setCompressWorkbench(null);
+    setMergeSelectionMode(false);
     setActivePage('library');
     startTransition(() => {
+      setSidebarFolderTab('source');
+      setOrganizePreviewCategoryId(null);
       setMediaType('video');
       setShowFavorited(false);
       setShowFavoritedInList(true);
@@ -1986,9 +2023,12 @@ function App() {
   };
   const openFavorites = () => {
     setCompressWorkbench(null);
+    setMergeSelectionMode(false);
     setActivePage('library');
     startTransition(() => {
-      setMediaType('video');
+      setSidebarFolderTab('source');
+      setOrganizePreviewCategoryId(null);
+      setMediaType('all');
       setShowFavoritedInList(true);
       setShowFavorited(true);
       setSelectedFolderIds([]);
@@ -2400,13 +2440,41 @@ function App() {
                 <button className={`sidebar-nav-item${activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={openFavorites}>
                   <Heart size={17} fill={showFavorited ? 'currentColor' : 'none'} /><span>收藏</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewFavoriteCount : favoritedCount).toLocaleString()}</span>
                 </button>
-                <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setActivePage('analysis'); }}>
+                <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('analysis'); }}>
                   <HardDrive size={17} /><span>文件分析</span>
                 </button>
-                <button className={'sidebar-nav-item' + (activePage === 'trim' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setActivePage('trim'); }}>
+                <button className={'sidebar-nav-item' + (activePage === 'trim' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('trim'); }}>
                   <Scissors size={17} /><span>片头片尾裁剪</span>
                 </button>
               </nav>
+              {mediaNavMode === 'sidebar' && (
+                <div className="sidebar-media-section">
+                  <div className="sidebar-media-tabs" role="tablist" aria-label="媒体类型">
+                    {([
+                      { value: 'all', label: '全部', Icon: LayoutGrid },
+                      { value: 'video', label: '视频', Icon: Film },
+                      { value: 'audio', label: '音频', Icon: Music2 },
+                      { value: 'text', label: '小说', Icon: BookOpen },
+                      { value: 'comic', label: '漫画', Icon: Images },
+                    ] as const).map(({ value, label, Icon }) => {
+                      const isActiveMediaTab = activePage === 'library' && mediaType === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActiveMediaTab}
+                          className={'sidebar-media-tab' + (isActiveMediaTab ? ' is-active' : '')}
+                          onClick={() => changeMediaType(value)}
+                        >
+                          <Icon size={14} />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="sidebar-folder-section">
                 <div className="sidebar-folder-tabs" role="tablist" aria-label="目录视图" data-active-tab={sidebarFolderTab}>
                   <span className="sidebar-folder-tab-slider" aria-hidden="true" />
@@ -2491,6 +2559,15 @@ function App() {
                       folders={activePage === 'overview' ? overviewFolders : visibleFolders}
                       selectedFolderIds={selectedFolderIds}
                       onSelectionChange={(ids) => {
+                        setCompressWorkbench(null);
+                        setMergeSelectionMode(false);
+                        // 概览页展示的是全类型目录，点击纯音频/漫画/小说目录时自动切为「全部」，避免空列表与侧栏目录消失
+                        if (activePage === 'overview' && ids.length > 0 && mediaType !== 'all') {
+                          const visibleSet = new Set(visibleFolders.map((f) => f.id));
+                          if (ids.some((id) => !visibleSet.has(id))) {
+                            setMediaType('all');
+                          }
+                        }
                         setActivePage('library');
                         setShowFavorited(false);
                         setShowFavoritedInList(true);
@@ -2706,7 +2783,8 @@ function App() {
                 <div className="library-list-header">
                   <LibraryToolbar
                     mediaType={mediaType}
-                    onMediaTypeChange={(next) => { if (next !== 'audio') setAudioCaptionFilter('all'); changeMediaType(next); }}
+                    showMediaTabs={mediaNavMode === 'toolbar' || !sidebarOpen}
+                    onMediaTypeChange={changeMediaType}
                     audioCaptionFilter={audioCaptionFilter}
                     onAudioCaptionFilterChange={setAudioCaptionFilter}
                     filteredCount={visibleVideos.length}
@@ -2928,6 +3006,8 @@ function App() {
           onSettingsBackdropBlurChange={setSettingsBackdropBlur}
           transparencyAreas={transparencyAreas}
           onTransparencyAreasChange={setTransparencyAreas}
+          mediaNavMode={mediaNavMode}
+          onMediaNavModeChange={changeMediaNavMode}
           organizeCategories={organizeCategories}
           onCreateOrganizeCategory={handleCreateOrganizeCategory}
           onDeleteOrganizeCategory={handleDeleteOrganizeCategory}

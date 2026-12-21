@@ -240,8 +240,8 @@ export function getVideos(filter: VideoFilter = {}) {
     const placeholders = folderIdList.map(() => '?').join(',');
     const rows = db.prepare(`SELECT path FROM folders WHERE id IN (${placeholders})`).all(...folderIdList) as Array<{ path: string }>;
     if (rows.length > 0) {
-      // 用子查询按路径前缀匹配所有选中目录及其子目录，避免与标签 join 冲突
-      const ors = rows.map(() => `(path = ? OR path LIKE ?)`).join(' OR ');
+      // 用子查询按路径前缀匹配所有选中目录及其子目录，避免与标签 join 冲突（Windows 盘符大小写兼容）
+      const ors = rows.map(() => `(path = ? COLLATE NOCASE OR path LIKE ?)`).join(' OR ');
       conditions.push(`v.folder_id IN (SELECT id FROM folders WHERE ${ors})`);
       for (const r of rows) params.push(r.path, r.path + path.sep + '%');
     }

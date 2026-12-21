@@ -137,8 +137,12 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
     const current = uniqueMergeVideos(videos);
     const reopened = prevHiddenRef.current && !hidden;
     prevHiddenRef.current = hidden;
-    if (current.length === 0) return;
     const currentIds = new Set(current.map(video => video.id));
+    if (current.length === 0) {
+      setMaterialIds(previous => (previous.size === 0 ? previous : new Set()));
+      setRemoved(previous => (previous.size === 0 ? previous : new Set()));
+      return;
+    }
     setMaterialIds(previous => {
       if (previous.size === 0) return currentIds;
       let overlap = 0;
@@ -532,8 +536,33 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
                 requestAnimationFrame(() => boardRef.current?.querySelector<HTMLElement>('[data-merge-clip="' + clip.video.id + '"]')?.focus());
               }
             }} />} />)}
-        {!eligible.some(clip => codecFilter === '全部' || clip.codec === codecFilter) && !draft.custom.length &&
-          <div className="merge-board-empty"><Film size={26} strokeWidth={1.5} /><strong>没有符合筛选条件的视频</strong></div>}
+        {!eligible.some(clip => codecFilter === '全部' || clip.codec === codecFilter) && !draft.custom.length && (
+          <div className="merge-board-empty">
+            <Film size={26} strokeWidth={1.5} />
+            <strong>
+              {library.length === 0
+                ? '当前目录暂无待合并片段'
+                : longCount > 0 && excludeLong
+                  ? `已有 ${longCount} 个视频因超过 ${minutes} 分钟被隐藏`
+                  : '没有符合筛选条件的视频'}
+            </strong>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+              {longCount > 0 && excludeLong && (
+                <button type="button" className="merge-quiet-action is-accent" onClick={() => setExcludeLong(false)}>
+                  显示全部长视频 ({longCount})
+                </button>
+              )}
+              {codecFilter !== '全部' && (
+                <button type="button" className="merge-quiet-action" onClick={() => setCodecFilter('全部')}>
+                  显示全部编码
+                </button>
+              )}
+              <button type="button" className="merge-exit" onClick={onCancel}>
+                <ArrowLeft size={14} />返回媒体库查看成品
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       {createPortal(<DragOverlay zIndex={2000} dropAnimation={null} style={{ pointerEvents: 'none' }}>
         {dragged && <div className="merge-drag-overlay"><GripVertical size={17} /><span>{dragged.video.name}</span></div>}

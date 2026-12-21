@@ -222,6 +222,8 @@ export interface OrganizeDestination {
 
 // 媒体类型分类
 export type MediaType = 'all' | 'video' | 'audio' | 'text' | 'comic';
+// 媒体分类切换器位置与目录树交互模式：sidebar=侧栏联动（方案 B），toolbar=顶栏筛选（方案 A）
+export type MediaNavMode = 'sidebar' | 'toolbar';
 
 // 排序字段与方向
 export type SortBy = 'added' | 'name' | 'size' | 'duration' | 'mtime' | 'random';

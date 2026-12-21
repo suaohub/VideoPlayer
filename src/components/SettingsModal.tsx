@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   Settings, X, Search, FolderPlus, Loader2, Trash2, Image as ImageIcon, FolderKanban, Plus, FolderOpen, EyeOff, SlidersHorizontal, RefreshCw, GripVertical, Film, Zap, Info, type LucideIcon,
 } from 'lucide-react';
-import { Folder, ImportProgress, OrganizeCategory, Theme } from '../types';
+import { Folder, ImportProgress, MediaNavMode, OrganizeCategory, Theme } from '../types';
 import { api } from '../api';
 import './SettingsModal.css';
 import { useAppFeedback } from './AppFeedback';
@@ -43,6 +43,8 @@ export interface SettingsModalProps {
   onSettingsBackdropBlurChange: (value: number) => void;
   transparencyAreas: TransparencyAreas;
   onTransparencyAreasChange: (value: TransparencyAreas) => void;
+  mediaNavMode: MediaNavMode;
+  onMediaNavModeChange: (mode: MediaNavMode) => void;
   organizeCategories: OrganizeCategory[];
   onCreateOrganizeCategory: (name: string) => void;
   onDeleteOrganizeCategory: (categoryId: number) => void;

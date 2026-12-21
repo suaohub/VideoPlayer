@@ -1295,6 +1295,10 @@ textarea:focus-visible,
 }
 
 .library-toolbar-summary .toolbar-count {
+  margin-left: 0;
+}
+
+.library-toolbar-summary.has-media-tabs .toolbar-count {
   margin-left: auto;
 }
 
@@ -5650,4 +5654,77 @@ button[aria-busy='true'] {
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
   pointer-events: none;
+}
+
+/* ============ 左侧边栏媒体类型切换器（方案 B） ============ */
+.sidebar-media-section {
+  padding: 2px 10px 8px;
+}
+
+.sidebar-media-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.sidebar-media-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sidebar-media-tab svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-media-tab:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+}
+
+.sidebar-media-tab.is-active {
+  color: var(--accent);
+  font-weight: 650;
+  background: var(--surface-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px color-mix(in srgb, var(--line-subtle) 75%, transparent);
+}
+
+.sidebar-media-tab.is-active svg {
+  color: var(--accent);
+}
+
+.app-shell[data-wallpaper-active='true'] .sidebar-media-tabs {
+  background: color-mix(in srgb, var(--bg-card) 46%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app-shell[data-wallpaper-active='true'] .sidebar-media-tab:hover {
+  background: color-mix(in srgb, var(--bg-card) 42%, transparent);
+}
+
+.app-shell[data-wallpaper-active='true'] .sidebar-media-tab.is-active {
+  background: color-mix(in srgb, var(--bg-card) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-default) 32%, transparent), 0 1px 3px rgba(0, 0, 0, 0.08);
 }

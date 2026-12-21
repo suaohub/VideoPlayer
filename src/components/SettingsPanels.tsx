@@ -126,10 +126,12 @@ export function AppearanceSettingsPanel({
   arinaPortraitPath, onSelectArinaPortrait, onClearArinaPortrait,
   backgroundImagePath, backgroundOpacity, onSelectBackground, onClearBackground,
   onBackgroundOpacityChange, settingsBackdropBlur, onSettingsBackdropBlurChange, transparencyAreas, onTransparencyAreasChange,
+  mediaNavMode, onMediaNavModeChange,
 }: Pick<SettingsModalProps,
   'theme' | 'onThemeChange' | 'backgroundImagePath' | 'backgroundOpacity' | 'onSelectBackground' | 'onClearBackground'
   | 'themePalette' | 'onThemePaletteChange' | 'arinaPortraitPath' | 'onSelectArinaPortrait' | 'onClearArinaPortrait'
-  | 'onBackgroundOpacityChange' | 'settingsBackdropBlur' | 'onSettingsBackdropBlurChange' | 'transparencyAreas' | 'onTransparencyAreasChange'>) {
+  | 'onBackgroundOpacityChange' | 'settingsBackdropBlur' | 'onSettingsBackdropBlurChange' | 'transparencyAreas' | 'onTransparencyAreasChange'
+  | 'mediaNavMode' | 'onMediaNavModeChange'>) {
   return <section className="settings-panel-appearance preferences-panel">
     <PanelHeading icon={<ImageIcon size={21} />} title="外观与个性化" description="定制主题、壁纸与透明效果，打造熟悉的浏览空间。" />
     <div className="preferences-appearance-section">
@@ -140,6 +142,49 @@ export function AppearanceSettingsPanel({
           <span className="preferences-theme-label">{value === 'day' ? <Sun {...ICON} /> : <Moon {...ICON} />}{value === 'day' ? '日间主题' : '夜间主题'}</span>
           {theme === value && <span className="preferences-theme-check"><Check size={11} strokeWidth={3} /></span>}
         </button>)}
+      </div>
+    </div>
+    <div className="preferences-appearance-section">
+      <div className="preferences-subheading"><h4>媒体分类与目录交互</h4><span>切换“全部/视频/音频/小说/漫画”的位置与目录树联动方式</span></div>
+      <div className="preferences-nav-mode-options" role="group" aria-label="媒体分类与目录交互">
+        {([
+          {
+            value: 'sidebar',
+            title: '侧栏联动',
+            badge: '推荐',
+            description: '分类切换放在左侧目录树上方，切换类型时同步过滤下方目录',
+          },
+          {
+            value: 'toolbar',
+            title: '顶栏筛选',
+            badge: null,
+            description: '左侧始终显示全部目录，右侧工具栏筛选当前目录下的媒体类型',
+          },
+        ] as const).map(option => (
+          <button
+            key={option.value}
+            type="button"
+            className={`preferences-nav-mode-card is-${option.value}${mediaNavMode === option.value ? ' is-selected' : ''}`}
+            aria-pressed={mediaNavMode === option.value}
+            onClick={() => onMediaNavModeChange(option.value)}
+          >
+            <span className="preferences-nav-mode-preview" aria-hidden="true">
+              <span className="nav-preview-sidebar">
+                <i className="nav-preview-tabs" />
+                <i className="nav-preview-tree" />
+              </span>
+              <span className="nav-preview-main">
+                <i className="nav-preview-toolbar" />
+                <i className="nav-preview-grid"><b /><b /><b /></i>
+              </span>
+            </span>
+            <span className="preferences-nav-mode-copy">
+              <strong>{option.title}{option.badge && <span className="preferences-badge">{option.badge}</span>}</strong>
+              <small>{option.description}</small>
+            </span>
+            {mediaNavMode === option.value && <span className="preferences-theme-check"><Check size={11} strokeWidth={3} /></span>}
+          </button>
+        ))}
       </div>
     </div>
     <div className="preferences-appearance-section">
