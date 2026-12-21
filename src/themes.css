@@ -3349,13 +3349,7 @@ body {
   contain: layout paint;
 }
 
-[data-theme='day'] .video-card {
-  background: rgba(255, 255, 255, .94) !important;
-}
-
-[data-theme='night'] .video-card {
-  background: rgba(23, 27, 36, .94) !important;
-}
+/* 卡片表面统一跟随各主题的 --bg-card 变量，确保 4 套配色日夜间都能正确着色。 */
 
 /* iOS 风格第一阶段：轻表面、柔和选中态、稳定的圆角层级。 */
 .titlebar-row,
@@ -5584,4 +5578,76 @@ button[aria-busy='true'] {
   font-weight: 500;
   letter-spacing: 0.04em;
   backdrop-filter: blur(8px);
+}
+
+/* ============ 卡片悬停帧预览（Hover Scrubbing） ============ */
+.video-card-scrub-sprite {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-repeat: no-repeat;
+  background-color: transparent;
+  pointer-events: none;
+}
+
+.video-card-scrub-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.video-card-scrub-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 72%, transparent);
+  transition: width 40ms linear;
+}
+
+.video-card-scrub-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+.video-card-scrub-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: video-scrub-shimmer 0.9s ease-in-out infinite;
+}
+
+@keyframes video-scrub-shimmer {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(260%); }
+}
+
+.video-card-scrub-time {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+  z-index: 4;
+  background: rgba(12, 14, 20, 0.86);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
 }

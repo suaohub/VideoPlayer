@@ -251,14 +251,86 @@
   .theme-palette-card { transition: none; }
 }
 
-/* Each theme has its own materials, component shapes and illustrated objects. */
+/* Each theme has its own materials, component shapes and living illustrated scenes. */
 .theme-scene { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; color: var(--accent); }
 .theme-scene span, .theme-scene i, .theme-scene b { position: absolute; display: block; }
 .overview-hero-empty { position: relative; overflow: hidden; isolation: isolate; }
 .overview-hero-empty > :not(.theme-scene) { position: relative; z-index: 1; }
 :root[data-palette]:not([data-palette='classic']) :is(.overview-hero-play, .overview-card-play, .overview-media-quality) { color: var(--accent-contrast); }
 
-/* Cinema. Ticket perforations, warm paper and a reel in a projector beam. */
+/* Global ambient animated scene layer (behind .app-content, across all views). */
+.theme-scene-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+  opacity: 1;
+  transition: opacity .35s ease;
+}
+.theme-scene-ambient span,
+.theme-scene-ambient svg {
+  position: absolute;
+  display: block;
+}
+.app-shell[data-wallpaper-active='true'] .theme-scene-ambient { opacity: .28; }
+.app-shell[data-wallpaper-active='false'][data-transparency-content='on'] .app-content > div > main {
+  background: color-mix(in srgb, var(--surface-0) 68%, transparent);
+}
+
+/* Classic: Soft cinema projector beam + floating dust motes. */
+.scene-classic-beam {
+  right: -12%; top: -18%; width: 68%; height: 120%;
+  background: conic-gradient(from 212deg at 88% 12%, transparent 0deg, color-mix(in srgb, var(--accent) 22%, transparent) 18deg, color-mix(in srgb, var(--accent) 10%, transparent) 36deg, transparent 58deg);
+  filter: blur(20px);
+  transform-origin: 88% 12%;
+  animation: scene-beam-sway 11s ease-in-out infinite alternate;
+}
+.scene-classic-ring {
+  right: 12%; top: 14%; width: 124px; height: 124px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  box-shadow: inset 0 0 24px color-mix(in srgb, var(--accent) 10%, transparent);
+  animation: scene-gentle-float 9s ease-in-out infinite alternate;
+}
+.scene-classic-dust {
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .34;
+  filter: blur(.5px);
+  animation: scene-dust-drift 9s ease-in-out infinite alternate;
+}
+.scene-classic-dust-1 { width: 4px; height: 4px; top: 28%; right: 24%; animation-duration: 8s; }
+.scene-classic-dust-2 { width: 6px; height: 6px; top: 52%; right: 16%; animation-duration: 11s; animation-delay: -2s; }
+.scene-classic-dust-3 { width: 3px; height: 3px; bottom: 26%; right: 34%; animation-duration: 7.5s; animation-delay: -4s; }
+
+.ambient-classic-beam {
+  top: -14%; right: -8%; width: 66%; height: 84%;
+  background: conic-gradient(from 212deg at 88% 12%, transparent 0deg, color-mix(in srgb, var(--accent) 18%, transparent) 18deg, color-mix(in srgb, var(--accent) 8%, transparent) 34deg, transparent 58deg);
+  filter: blur(26px);
+  transform-origin: 88% 12%;
+  animation: scene-beam-sway 12s ease-in-out infinite alternate;
+}
+.ambient-classic-orb {
+  left: -90px; bottom: -140px; width: 420px; height: 420px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 12%, transparent) 0%, transparent 70%);
+  filter: blur(36px);
+  animation: scene-gentle-float 14s ease-in-out infinite alternate;
+}
+.ambient-dust {
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: .32;
+  filter: blur(.6px);
+  animation: scene-dust-drift 10s ease-in-out infinite alternate;
+}
+.ambient-dust-1 { width: 4px; height: 4px; top: 22%; right: 24%; animation-duration: 8.5s; }
+.ambient-dust-2 { width: 6px; height: 6px; top: 38%; right: 16%; animation-duration: 11.5s; animation-delay: -3s; }
+.ambient-dust-3 { width: 3px; height: 3px; top: 54%; right: 30%; animation-duration: 7.8s; animation-delay: -1.5s; }
+.ambient-dust-4 { width: 5px; height: 5px; top: 28%; right: 42%; animation-duration: 10.2s; animation-delay: -4.2s; }
+.ambient-dust-5 { width: 4px; height: 4px; bottom: 20%; left: 26%; animation-duration: 12.6s; animation-delay: -2.4s; }
+
+/* Cinema (Sunset). Ticket perforations, warm paper and a spinning reel in a breathing projector beam. */
 :root[data-palette='sunset'] :is(.overview-wall-heading h1, .overview-rail-heading strong) { font-family: 'STZhongsong', 'SimSun', serif; font-weight: 600; letter-spacing: .04em; }
 :root[data-palette='sunset'] .overview-wall-heading { border-bottom: 1px solid var(--line-strong); padding-bottom: 18px; }
 :root[data-palette='sunset'] :is(.overview-hero-feature, .overview-hero-empty) { border-radius: 5px; border: 1px solid var(--line-strong); box-shadow: 5px 5px 0 var(--accent-soft); }
@@ -276,8 +348,8 @@
 :root[data-palette='sunset'] .video-card-copy { border-top: 1px dashed var(--line-strong); }
 :root[data-palette='sunset'] .video-list-row { border-bottom-style: dashed !important; }
 :root[data-palette='sunset'] .app-shell[data-wallpaper-active='false'][data-transparency-sidebar='on'] .library-sidebar { background: repeating-linear-gradient(0deg, transparent 0 5px, var(--accent-soft) 5px 6px), var(--surface-1) !important; }
-.scene-projector-beam { right: -13%; top: -4%; width: 70%; height: 110%; background: linear-gradient(140deg, transparent 20%, #ffd99630 46%, #ffd99608 80%); clip-path: polygon(100% 0, 0 69%, 100% 100%); }
-.scene-reel { width: 116px; height: 116px; top: 20%; right: 22%; border: 5px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface-1) 85%, transparent); box-shadow: inset 0 0 0 5px var(--line-default), 7px 10px 0 var(--accent-soft); transform: rotate(-17deg); }
+.scene-projector-beam { right: -13%; top: -4%; width: 70%; height: 110%; background: linear-gradient(140deg, transparent 20%, #ffd99636 46%, #ffd9960a 80%); clip-path: polygon(100% 0, 0 69%, 100% 100%); animation: scene-beam-breathe 6.5s ease-in-out infinite alternate; }
+.scene-reel { width: 116px; height: 116px; top: 20%; right: 22%; border: 5px solid var(--accent); border-radius: 50%; background: color-mix(in srgb, var(--surface-1) 85%, transparent); box-shadow: inset 0 0 0 5px var(--line-default), 7px 10px 0 var(--accent-soft); animation: scene-reel-spin 26s linear infinite; }
 .scene-reel i { width: 29px; height: 29px; border-radius: 50%; background: var(--accent); opacity: .75; }
 .scene-reel i:nth-child(1) { left: 20px; top: 10px; }
 .scene-reel i:nth-child(2) { right: 10px; top: 29px; }
@@ -286,13 +358,40 @@
 .scene-reel b { width: 9px; height: 9px; left: calc(50% - 4px); top: calc(50% - 4px); border-radius: 50%; background: var(--accent); }
 .scene-film { right: -24px; bottom: 3%; width: 57%; height: 60px; border-block: 8px dotted var(--accent); background: color-mix(in srgb, var(--surface-0) 75%, transparent); transform: rotate(-13deg); display: flex !important; gap: 7px; padding: 3px; }
 .scene-film i { position: static; flex: 1; border: 1px solid var(--accent); background: var(--accent-soft); }
-.scene-ticket { right: 7%; top: 7%; width: 74px; height: 31px; border: 1px dashed var(--accent); background: var(--surface-3); transform: rotate(12deg); }
+.scene-ticket { right: 7%; top: 7%; width: 74px; height: 31px; border: 1px dashed var(--accent); background: var(--surface-3); transform: rotate(12deg); animation: scene-ticket-float 7s ease-in-out infinite alternate; }
 .scene-ticket i { top: 7px; bottom: 7px; width: 2px; background: var(--accent); opacity: .5; }
 .scene-ticket i:nth-child(1) { left: 15px; width: 10px; }
 .scene-ticket i:nth-child(2) { left: 33px; }
 .scene-ticket i:nth-child(3) { left: 39px; width: 17px; }
 
-/* Field journal. Rounded book corners, botanical cutouts and paper bindings. */
+.ambient-sunset-horizon {
+  inset: 0;
+  background:
+    radial-gradient(640px 280px at 84% 20%, color-mix(in srgb, var(--palette-glow) 28%, transparent), transparent 70%),
+    radial-gradient(540px 260px at 22% 88%, color-mix(in srgb, var(--palette-pigment) 18%, transparent), transparent 72%);
+}
+.ambient-sunset-sun {
+  right: 9%; top: 9%; width: 164px; height: 164px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, #ffe6b8 85%, transparent) 0%, color-mix(in srgb, var(--palette-glow) 46%, transparent) 46%, transparent 72%);
+  filter: blur(4px);
+  animation: scene-sun-pulse 8.5s ease-in-out infinite alternate;
+}
+:root[data-theme='day'] .ambient-sunset-sun { opacity: .66; }
+.ambient-sunset-cloud { opacity: .20; animation: scene-cloud-drift 20s ease-in-out infinite alternate; }
+.ambient-sunset-cloud-1 { top: 15%; right: 5%; width: 310px; animation-duration: 19s; }
+.ambient-sunset-cloud-2 { top: 27%; right: 20%; width: 230px; animation-duration: 25s; animation-delay: -6s; }
+.ambient-sunset-hills { left: 0; right: 0; bottom: -2px; width: 100%; height: 140px; }
+.ambient-ember {
+  width: 4px; height: 4px; border-radius: 50%;
+  background: var(--palette-glow);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--palette-glow) 75%, transparent);
+  animation: scene-dust-drift 9s ease-in-out infinite alternate;
+}
+.ambient-ember-1 { right: 18%; bottom: 26%; animation-duration: 8.2s; }
+.ambient-ember-2 { right: 32%; top: 36%; animation-duration: 10.6s; animation-delay: -3s; }
+.ambient-ember-3 { left: 30%; bottom: 18%; animation-duration: 11.4s; animation-delay: -5s; }
+
+/* Field journal (Forest). Rounded book corners, swaying botanical cutouts, paper bindings and fireflies. */
 :root[data-palette='forest'] .overview-wall-heading h1 { font-family: 'STKaiti', 'KaiTi', 'Microsoft YaHei', sans-serif; font-weight: 600; letter-spacing: .05em; }
 :root[data-palette='forest'] :is(.overview-hero-feature, .overview-hero-empty) { border-radius: 32px 8px 32px 8px; border: 1px solid var(--line-default); }
 :root[data-palette='forest'] .overview-hero-poster { right: 9%; border: 7px solid var(--surface-2); border-bottom-width: 28px; border-radius: 3px; transform: rotate(-6deg); box-shadow: 0 10px 20px #123d3a40; }
@@ -309,10 +408,10 @@
 .scene-book { right: 9%; bottom: 5%; width: 35%; height: 68%; border-radius: 4px 18px 18px 4px; border: 1px solid var(--line-strong); border-left: 8px solid var(--accent); box-shadow: 5px 5px 0 var(--line-subtle); }
 .scene-book-back { background: var(--surface-3); transform: rotate(8deg); }
 .scene-book-front { background: repeating-linear-gradient(0deg, var(--surface-1) 0 4px, var(--line-subtle) 4px 5px); transform: rotate(-2deg); right: 10%; bottom: 7%; }
-.scene-bookmark { right: 16%; bottom: 3%; width: 19px; height: 54px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); transform: rotate(-2deg); }
+.scene-bookmark { right: 16%; bottom: 3%; width: 19px; height: 54px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); transform-origin: top center; animation: scene-bookmark-sway 5.5s ease-in-out infinite alternate; }
 .scene-botanical { width: 82px; height: 190px; border-left: 2px solid var(--accent); border-radius: 50%; transform-origin: bottom; }
-.scene-botanical-left { right: 33%; bottom: 7%; transform: rotate(-23deg); }
-.scene-botanical-right { right: -1%; top: 2%; transform: rotate(24deg) scale(.9); }
+.scene-botanical-left { right: 33%; bottom: 7%; animation: scene-botanical-left-sway 7.2s ease-in-out infinite alternate; }
+.scene-botanical-right { right: -1%; top: 2%; animation: scene-botanical-right-sway 8.4s ease-in-out infinite alternate; }
 .scene-botanical i { width: 45px; height: 24px; background: var(--accent); border: 1px solid var(--line-strong); border-radius: 0 95% 0 95%; opacity: .72; }
 .scene-botanical i:nth-child(1) { left: -38px; top: 29px; transform: rotate(8deg); }
 .scene-botanical i:nth-child(2) { left: -4px; top: 51px; transform: rotate(-34deg); }
@@ -320,8 +419,44 @@
 .scene-botanical i:nth-child(4) { left: -8px; top: 104px; transform: rotate(-34deg); }
 .scene-botanical i:nth-child(5) { left: -35px; top: 129px; transform: rotate(25deg); }
 .scene-botanical i:nth-child(6) { left: 1px; top: 5px; width: 31px; transform: rotate(-70deg); }
+.scene-hero-firefly {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--accent) 68%, transparent);
+  animation: scene-firefly-float 7.5s ease-in-out infinite alternate, scene-firefly-blink 3.4s ease-in-out infinite;
+}
+.scene-hero-firefly-1 { top: 24%; right: 26%; }
+.scene-hero-firefly-2 { top: 52%; right: 16%; animation-duration: 9s, 4.2s; animation-delay: -2s, -1s; }
+.scene-hero-firefly-3 { bottom: 26%; right: 38%; animation-duration: 8.2s, 3.8s; animation-delay: -3.5s, -2.2s; }
 
-/* Orbital console. Technical grid, illuminated edges and waveform controls. */
+.ambient-forest-mist {
+  inset: 0;
+  background:
+    radial-gradient(580px 320px at 82% 16%, color-mix(in srgb, var(--palette-glow) 22%, transparent), transparent 68%),
+    radial-gradient(560px 280px at 18% 90%, color-mix(in srgb, var(--palette-pigment) 16%, transparent), transparent 70%);
+  animation: scene-gentle-float 13s ease-in-out infinite alternate;
+}
+.ambient-forest-branch {
+  right: -12px; top: 44px; width: 250px; height: 230px; opacity: .22;
+  transform-origin: 95% 15%;
+  animation: scene-branch-sway 7.5s ease-in-out infinite alternate;
+}
+.ambient-forest-ridge { left: 0; right: 0; bottom: -4px; width: 100%; height: 190px; opacity: .18; }
+:root[data-theme='day'] .ambient-forest-ridge { opacity: .12; }
+.ambient-firefly {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #a7f3d0;
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: scene-firefly-float 8s ease-in-out infinite alternate, scene-firefly-blink 3.6s ease-in-out infinite;
+}
+:root[data-theme='day'] .ambient-firefly { background: var(--accent); opacity: .42; }
+.ambient-firefly-1 { top: 28%; right: 16%; animation-duration: 7.5s, 3.2s; }
+.ambient-firefly-2 { top: 52%; right: 28%; animation-duration: 9.2s, 4.1s; animation-delay: -2s, -1s; }
+.ambient-firefly-3 { top: 22%; right: 36%; animation-duration: 8.4s, 2.8s; animation-delay: -4s, -2s; }
+.ambient-firefly-4 { bottom: 22%; right: 12%; animation-duration: 6.8s, 3.7s; animation-delay: -1.5s, -0.8s; }
+.ambient-firefly-5 { bottom: 32%; left: 30%; animation-duration: 10.5s, 4.5s; animation-delay: -3.2s, -2.5s; }
+
+/* Orbital console (Lunar). Technical grid, glowing moon, twinkling stars, shooting star and waveform controls. */
 :root[data-palette='lunar'] .overview-wall-heading { border-bottom: 1px solid var(--line-default); padding-bottom: 18px; }
 :root[data-palette='lunar'] .overview-wall-heading h1 { letter-spacing: .06em; font-weight: 500; }
 :root[data-palette='lunar'] :is(.overview-hero-feature, .overview-hero-empty) { border-radius: 3px 28px 3px 3px; border-color: var(--line-strong); box-shadow: inset 0 0 22px var(--accent-soft); }
@@ -340,7 +475,13 @@
 .scene-orbit { right: -9%; top: 10%; width: 64%; height: 78%; border: 1px solid var(--accent); border-radius: 50%; transform: rotate(-26deg); opacity: .6; }
 .scene-orbit-outer { border-style: dashed; animation: scene-orbit-turn 50s linear infinite; }
 .scene-orbit-inner { top: 19%; right: -2%; width: 50%; height: 58%; border-width: 5px; border-color: var(--accent-soft); }
-.scene-moon { top: 12%; right: 25%; width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--palette-paper), var(--palette-glow) 45%, var(--palette-pigment) 80%); box-shadow: 0 0 28px var(--accent-soft); }
+.scene-moon { top: 12%; right: 25%; width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--palette-paper), var(--palette-glow) 45%, var(--palette-pigment) 80%); box-shadow: 0 0 28px var(--accent-soft); animation: scene-moon-float 8s ease-in-out infinite alternate; }
+.scene-hero-shooting-star {
+  top: 18%; right: 18%; width: 96px; height: 2px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent));
+  transform: rotate(-24deg); opacity: 0;
+  animation: scene-shooting-star 7.5s ease-in-out infinite;
+}
 .scene-coordinate { width: 21px; height: 21px; border: 1px solid var(--accent); opacity: .6; }
 .scene-coordinate-top { right: 7%; top: 9%; border-left: 0; border-bottom: 0; }
 .scene-coordinate-bottom { left: 4%; bottom: 7%; border-right: 0; border-top: 0; }
@@ -348,7 +489,59 @@
 .scene-signal i { position: static; flex: 1; height: 35%; background: var(--accent); opacity: .7; border-radius: 1px; animation: scene-signal-pulse 2s ease-in-out infinite alternate; }
 .scene-signal i:nth-child(3n) { height: 90%; animation-delay: -.7s; }
 .scene-signal i:nth-child(3n + 1) { height: 60%; animation-delay: -1.3s; }
+
+.ambient-lunar-nebula {
+  inset: 0;
+  background:
+    radial-gradient(620px 320px at 84% 16%, color-mix(in srgb, var(--palette-glow) 24%, transparent), transparent 68%),
+    radial-gradient(520px 280px at 16% 86%, color-mix(in srgb, var(--palette-pigment) 18%, transparent), transparent 70%);
+}
+.ambient-lunar-moon {
+  right: 7%; top: 10%; width: 126px; height: 126px; opacity: .52;
+  filter: drop-shadow(0 0 24px color-mix(in srgb, var(--palette-glow) 55%, transparent));
+  animation: scene-moon-float 9s ease-in-out infinite alternate;
+}
+.ambient-shooting-star {
+  top: 15%; right: 22%; width: 112px; height: 2px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent));
+  transform: rotate(-24deg); opacity: 0;
+  animation: scene-shooting-star 8.5s ease-in-out infinite;
+}
+.ambient-star {
+  border-radius: 50%;
+  background: var(--accent);
+  animation: scene-star-twinkle 3.4s ease-in-out infinite;
+}
+.ambient-star-1 { width: 3px; height: 3px; top: 16%; right: 26%; animation-duration: 2.6s; }
+.ambient-star-2 { width: 2.5px; height: 2.5px; top: 24%; right: 38%; animation-duration: 3.8s; animation-delay: -1s; }
+.ambient-star-3 { width: 4px; height: 4px; top: 12%; left: 42%; animation-duration: 3.1s; animation-delay: -2s; }
+.ambient-star-4 { width: 2.5px; height: 2.5px; top: 30%; right: 19%; animation-duration: 4.4s; animation-delay: -0.6s; }
+.ambient-star-5 { width: 3px; height: 3px; top: 40%; right: 32%; animation-duration: 2.9s; animation-delay: -1.8s; }
+.ambient-star-6 { width: 2px; height: 2px; top: 20%; left: 26%; animation-duration: 3.5s; animation-delay: -2.4s; }
+
+/* Living scene keyframes */
+@keyframes scene-beam-sway { 0% { transform: rotate(-4deg) scale(1); } 100% { transform: rotate(5deg) scale(1.06); } }
+@keyframes scene-beam-breathe { 0% { opacity: .72; transform: scale(0.98); } 100% { opacity: 1; transform: scale(1.03); } }
+@keyframes scene-reel-spin { from { transform: rotate(-17deg); } to { transform: rotate(343deg); } }
+@keyframes scene-ticket-float { 0% { transform: rotate(12deg) translateY(0); } 100% { transform: rotate(10deg) translateY(-5px); } }
+@keyframes scene-sun-pulse { 0% { transform: translateY(0) scale(0.97); } 100% { transform: translateY(8px) scale(1.05); } }
+@keyframes scene-cloud-drift { 0% { transform: translateX(-18px); } 100% { transform: translateX(26px); } }
+@keyframes scene-gentle-float { 0% { transform: translate(0, 0); } 100% { transform: translate(18px, -14px); } }
+@keyframes scene-dust-drift { 0% { transform: translate(0, 0); opacity: .16; } 100% { transform: translate(18px, -26px); opacity: .54; } }
+@keyframes scene-branch-sway { 0% { transform: rotate(-2.5deg); } 100% { transform: rotate(3deg); } }
+@keyframes scene-botanical-left-sway { 0% { transform: rotate(-25deg); } 100% { transform: rotate(-20deg); } }
+@keyframes scene-botanical-right-sway { 0% { transform: rotate(22deg) scale(.9); } 100% { transform: rotate(27deg) scale(.9); } }
+@keyframes scene-bookmark-sway { 0% { transform: rotate(-3deg); } 100% { transform: rotate(2deg); } }
+@keyframes scene-firefly-float { 0% { transform: translate(0, 0); } 50% { transform: translate(16px, -18px); } 100% { transform: translate(-12px, -32px); } }
+@keyframes scene-firefly-blink { 0%, 100% { opacity: .2; } 50% { opacity: .95; } }
 @keyframes scene-orbit-turn { to { transform: rotate(334deg); } }
+@keyframes scene-moon-float { 0% { transform: translateY(0); } 100% { transform: translateY(-9px); } }
+@keyframes scene-star-twinkle { 0%, 100% { opacity: .22; transform: scale(.85); } 50% { opacity: .95; transform: scale(1.25); } }
+@keyframes scene-shooting-star {
+  0%, 72% { opacity: 0; transform: translate(60px, -28px) rotate(-24deg) scaleX(.4); }
+  78% { opacity: .95; }
+  88%, 100% { opacity: 0; transform: translate(-190px, 84px) rotate(-24deg) scaleX(1.1); }
+}
 @keyframes scene-signal-pulse { to { transform: scaleY(.45); opacity: .3; } }
 
 /* The picker previews component treatments as well as the illustration. */
@@ -360,7 +553,11 @@
 [data-palette-preview='forest'] .theme-palette-mini b { border-radius: 8px 1px 8px 1px; transform: rotate(-3deg); }
 [data-palette-preview='lunar'] .theme-palette-mini { border-color: #c4a6fa; border-radius: 0 9px 0 0; }
 [data-palette-preview='lunar'] .theme-palette-mini b { border-radius: 0 6px 0 0; background: #9b79bd77; border: 1px solid #c4a6fa; }
+
 @media (prefers-reduced-motion: reduce) {
-  .scene-orbit-outer, .scene-signal i { animation: none; }
+  .theme-scene *,
+  .theme-scene-ambient * {
+    animation: none !important;
+  }
 }
 

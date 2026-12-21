@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { MergeOutputSettings } from '../src/mergeOutput';
-import type { VideoFilter, MergeProgressInfo, CompressProgressInfo, CompressSettings, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from '../src/types';
+import type { VideoFilter, MergeProgressInfo, CompressProgressInfo, CompressSettings, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress, DuplicateScanProgress, TrimBatchProgress, TrimBatchRequest, TrimScanOptions, TrimScanProgress } from '../src/types';
 import type { AudioCaptionTask, AudioCaptionTaskRequest } from '../src/types';
 import type { ShortcutMap } from '../src/shortcuts';
 
@@ -151,6 +151,29 @@ contextBridge.exposeInMainWorld('electronAPI', {
     confirmExisting,
   ),
   getFileAnalysis: () => ipcRenderer.invoke('get-file-analysis'),
+  getHoverPreview: (videoId: number) => ipcRenderer.invoke('get-hover-preview', videoId),
+  scanDuplicateVideos: () => ipcRenderer.invoke('scan-duplicate-videos'),
+  cancelDuplicateScan: () => ipcRenderer.invoke('cancel-duplicate-scan'),
+  onDuplicateScanProgress: (callback: (progress: DuplicateScanProgress) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, progress: DuplicateScanProgress) => callback(progress);
+    ipcRenderer.on('duplicate-scan-progress', listener);
+    return () => ipcRenderer.removeListener('duplicate-scan-progress', listener);
+  },
+  scanIntroOutroGroups: (options: TrimScanOptions) => ipcRenderer.invoke('scan-intro-outro-groups', options),
+  cancelIntroOutroScan: () => ipcRenderer.invoke('cancel-intro-outro-scan'),
+  onIntroOutroScanProgress: (callback: (progress: TrimScanProgress) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, progress: TrimScanProgress) => callback(progress);
+    ipcRenderer.on('intro-outro-scan-progress', listener);
+    return () => ipcRenderer.removeListener('intro-outro-scan-progress', listener);
+  },
+  executeIntroOutroTrimBatch: (request: TrimBatchRequest) => ipcRenderer.invoke('execute-intro-outro-trim-batch', request),
+  cancelIntroOutroTrimBatch: () => ipcRenderer.invoke('cancel-intro-outro-trim-batch'),
+  onIntroOutroTrimProgress: (callback: (progress: TrimBatchProgress) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, progress: TrimBatchProgress) => callback(progress);
+    ipcRenderer.on('intro-outro-trim-progress', listener);
+    return () => ipcRenderer.removeListener('intro-outro-trim-progress', listener);
+  },
+  allowComparePaths: (paths: string[]) => ipcRenderer.invoke('allow-compare-paths', paths),
   getFolderTree: (mediaType?: string) => ipcRenderer.invoke('get-folder-tree', mediaType),
   getVideos: (filter: VideoFilter) => ipcRenderer.invoke('get-videos', filter),
   getVideoCount: (mediaType?: string) => ipcRenderer.invoke('get-video-count', mediaType),

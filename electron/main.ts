@@ -28,7 +28,10 @@ import { createReadStream } from 'fs';
 import { Readable } from 'stream';
 import { mergeVideoFiles, validateMergePaths, chooseMergeOutput, inspectMergeSources } from './merge';
 import { compressVideoFile } from './compress';
-import type { CompressSettings } from '../src/types';
+import { getHoverPreviewSprite } from './hoverPreview';
+import { scanDuplicateVideos } from './duplicates';
+import { scanIntroOutroGroups, executeIntroOutroTrimBatch } from './introOutroTrim';
+import type { CompressSettings, TrimBatchRequest, TrimScanOptions } from '../src/types';
 import type { MergeOutputSettings } from '../src/mergeOutput';
 import { clearPlaybackHistory, getFileAnalysis, markMergedSourcesForDeletion } from './queries';
 import { measureFileStorage } from './fileStorage';
@@ -145,7 +148,10 @@ app.whenReady().then(async () => {
     try {
       const data = await readFileAsync(filePath);
       return new Response(new Uint8Array(data), {
-        headers: { 'Content-Type': 'image/jpeg' },
+        headers: {
+          'Content-Type': 'image/jpeg',
+          'Cache-Control': 'private, max-age=86400',
+        },
       });
     } catch {
       return new Response(null, { status: 404 });
@@ -1322,6 +1328,111 @@ ipcMain.handle('organize-folders', async (event, folderIds: number[], destinatio
 
 ipcMain.handle('get-file-analysis', async () => {
   return measureFileStorage(getFileAnalysis() as import('../src/fileAnalysis').FileAnalysisData);
+});
+
+// 卡片悬停多帧预览（按需生成 8 帧横向雪碧图并磁盘缓存）
+ipcMain.handle('get-hover-preview', async (_event, videoId: number) => {
+  try {
+    return await getHoverPreviewSprite(videoId);
+  } catch (error) {
+    console.error('[get-hover-preview] failed:', error);
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+// 重复视频智能查重（完全重复 + 疑似同内容不同画质）
+let activeDuplicateScan: AbortController | null = null;
+ipcMain.handle('cancel-duplicate-scan', async () => {
+  activeDuplicateScan?.abort();
+});
+ipcMain.handle('scan-duplicate-videos', async (event) => {
+  if (activeDuplicateScan) {
+    activeDuplicateScan.abort();
+  }
+  const controller = new AbortController();
+  activeDuplicateScan = controller;
+  const sender = event.sender;
+  const onDestroyed = () => controller.abort();
+  sender.once('destroyed', onDestroyed);
+  try {
+    return await scanDuplicateVideos({
+      signal: controller.signal,
+      onProgress: (progress) => {
+        if (!sender.isDestroyed()) sender.send('duplicate-scan-progress', progress);
+      },
+    });
+  } finally {
+    sender.removeListener('destroyed', onDestroyed);
+    if (activeDuplicateScan === controller) activeDuplicateScan = null;
+  }
+});
+
+let activeTrimScan: AbortController | null = null;
+ipcMain.handle('cancel-intro-outro-scan', () => {
+  activeTrimScan?.abort();
+});
+ipcMain.handle('scan-intro-outro-groups', async (event, options: TrimScanOptions) => {
+  if (activeTrimScan) {
+    activeTrimScan.abort();
+  }
+  const controller = new AbortController();
+  activeTrimScan = controller;
+  const sender = event.sender;
+  const onDestroyed = () => controller.abort();
+  sender.once('destroyed', onDestroyed);
+  try {
+    return await scanIntroOutroGroups(options ?? { scanSide: 'both' }, {
+      signal: controller.signal,
+      onProgress: (progress) => {
+        if (!sender.isDestroyed()) sender.send('intro-outro-scan-progress', progress);
+      },
+    });
+  } finally {
+    sender.removeListener('destroyed', onDestroyed);
+    if (activeTrimScan === controller) activeTrimScan = null;
+  }
+});
+
+let activeTrimBatch: AbortController | null = null;
+ipcMain.handle('cancel-intro-outro-trim-batch', () => {
+  activeTrimBatch?.abort();
+});
+ipcMain.handle('execute-intro-outro-trim-batch', async (event, request: TrimBatchRequest) => {
+  if (activeTrimBatch) {
+    activeTrimBatch.abort();
+  }
+  const controller = new AbortController();
+  activeTrimBatch = controller;
+  const sender = event.sender;
+  const onDestroyed = () => controller.abort();
+  sender.once('destroyed', onDestroyed);
+  try {
+    return await executeIntroOutroTrimBatch(request, {
+      signal: controller.signal,
+      onProgress: (progress) => {
+        if (!sender.isDestroyed()) sender.send('intro-outro-trim-progress', progress);
+      },
+    });
+  } finally {
+    sender.removeListener('destroyed', onDestroyed);
+    if (activeTrimBatch === controller) activeTrimBatch = null;
+  }
+});
+
+// 允许媒体库内任意两个视频加入双画面对比白名单（仅限数据库已入库的真实路径）
+ipcMain.handle('allow-compare-paths', async (_event, paths: string[]) => {
+  if (!Array.isArray(paths)) return { success: false, count: 0 };
+  const stmt = getDb().prepare('SELECT 1 FROM videos WHERE path = ? COLLATE NOCASE LIMIT 1');
+  let count = 0;
+  for (const rawPath of paths) {
+    if (typeof rawPath !== 'string' || !rawPath.trim()) continue;
+    const resolved = resolve(rawPath);
+    if (stmt.get(rawPath) || stmt.get(resolved)) {
+      allowedComparePaths.add(normalizeComparePathKey(resolved));
+      count += 1;
+    }
+  }
+  return { success: count > 0, count };
 });
 
 // 获取目录树（可按媒体类型过滤）

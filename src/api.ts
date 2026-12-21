@@ -172,6 +172,79 @@ export const api = {
       folderId: video.folder_id, ext: video.ext, bytes: video.size, count: 1, markedBytes: video.marked_for_deletion ? video.size : 0,
     })) };
   },
+  async getHoverPreview(videoId: number): Promise<import('./types').HoverPreviewResult> {
+    if (USE_MOCK) return { ok: false, error: '浏览器预览不支持悬停帧生成' };
+    return window.electronAPI.getHoverPreview(videoId);
+  },
+  async scanDuplicateVideos(): Promise<import('./types').DuplicateScanResult> {
+    if (USE_MOCK) {
+      return {
+        scannedVideos: dataset.videos.length,
+        totalGroups: 0,
+        exactGroups: 0,
+        similarGroups: 0,
+        totalReclaimableBytes: 0,
+        scannedAt: Date.now(),
+        groups: [],
+      };
+    }
+    return window.electronAPI.scanDuplicateVideos();
+  },
+  async cancelDuplicateScan(): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI.cancelDuplicateScan();
+  },
+  onDuplicateScanProgress(cb: (progress: import('./types').DuplicateScanProgress) => void): (() => void) | void {
+    if (!USE_MOCK && window.electronAPI?.onDuplicateScanProgress) {
+      return window.electronAPI.onDuplicateScanProgress(cb);
+    }
+    return undefined;
+  },
+  async scanIntroOutroGroups(options: import('./types').TrimScanOptions): Promise<import('./types').TrimScanResult> {
+    if (USE_MOCK) {
+      return {
+        scannedVideos: dataset.videos.length,
+        groupedVideos: 0,
+        totalGroups: 0,
+        scannedAt: Date.now(),
+        groups: [],
+      };
+    }
+    return window.electronAPI.scanIntroOutroGroups(options);
+  },
+  async cancelIntroOutroScan(): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI.cancelIntroOutroScan();
+  },
+  onIntroOutroScanProgress(cb: (progress: import('./types').TrimScanProgress) => void): (() => void) | void {
+    if (!USE_MOCK && window.electronAPI?.onIntroOutroScanProgress) {
+      return window.electronAPI.onIntroOutroScanProgress(cb);
+    }
+    return undefined;
+  },
+  async executeIntroOutroTrimBatch(request: import('./types').TrimBatchRequest): Promise<import('./types').TrimBatchResult> {
+    if (USE_MOCK) {
+      return {
+        total: request.items.length,
+        succeeded: 0,
+        failed: 0,
+        skipped: request.items.length,
+        results: [],
+      };
+    }
+    return window.electronAPI.executeIntroOutroTrimBatch(request);
+  },
+  async cancelIntroOutroTrimBatch(): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI.cancelIntroOutroTrimBatch();
+  },
+  onIntroOutroTrimProgress(cb: (progress: import('./types').TrimBatchProgress) => void): (() => void) | void {
+    if (!USE_MOCK && window.electronAPI?.onIntroOutroTrimProgress) {
+      return window.electronAPI.onIntroOutroTrimProgress(cb);
+    }
+    return undefined;
+  },
+  async allowComparePaths(paths: string[]): Promise<{ success: boolean; count: number }> {
+    if (USE_MOCK) return { success: true, count: paths.length };
+    return window.electronAPI.allowComparePaths(paths);
+  },
   async getFolderTree(mediaType?: import('./types').MediaType): Promise<Folder[]> {
     if (USE_MOCK) return dataset.folders;
     return window.electronAPI.getFolderTree(mediaType);

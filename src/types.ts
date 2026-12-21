@@ -276,6 +276,61 @@ export interface MetadataGenerationProgress {
   error?: string;
 }
 
+export interface HoverPreviewResult {
+  ok: boolean;
+  url?: string;
+  frameCount?: number;
+  duration?: number;
+  error?: string;
+}
+
+export interface DuplicateVideoItem {
+  id: number;
+  folderId: number | null;
+  name: string;
+  path: string;
+  ext: string;
+  size: number;
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  thumbnailPath: string | null;
+  mtime: number;
+  favorited: boolean;
+  markedForDeletion: boolean;
+  bitrateMbps: number | null;
+  recommendedKeep: boolean;
+  keepReason?: string;
+}
+
+export interface DuplicateGroup {
+  id: string;
+  matchType: 'exact' | 'similar';
+  confidence: number;
+  reason: string;
+  reclaimableBytes: number;
+  items: DuplicateVideoItem[];
+}
+
+export interface DuplicateScanProgress {
+  phase: 'loading' | 'hashing' | 'visual' | 'done';
+  current: number;
+  total: number;
+  message: string;
+}
+
+export interface DuplicateScanResult {
+  scannedVideos: number;
+  totalGroups: number;
+  exactGroups: number;
+  similarGroups: number;
+  totalReclaimableBytes: number;
+  scannedAt: number;
+  groups: DuplicateGroup[];
+  canceled?: boolean;
+}
+
 // Electron API 类型
 export interface ElectronAPI {
   getPlayerShortcuts: () => Promise<ShortcutCheck>;
@@ -348,6 +403,17 @@ export interface ElectronAPI {
   refreshImportedFolders: () => Promise<RefreshResult>;
   getTags: (mediaType?: MediaType) => Promise<Tag[]>;
   getFileAnalysis: () => Promise<import('./fileAnalysis').FileAnalysisData>;
+  getHoverPreview: (videoId: number) => Promise<HoverPreviewResult>;
+  scanDuplicateVideos: () => Promise<DuplicateScanResult>;
+  cancelDuplicateScan: () => Promise<void>;
+  onDuplicateScanProgress: (cb: (progress: DuplicateScanProgress) => void) => (() => void) | void;
+  scanIntroOutroGroups: (options: TrimScanOptions) => Promise<TrimScanResult>;
+  cancelIntroOutroScan: () => Promise<void>;
+  onIntroOutroScanProgress: (cb: (progress: TrimScanProgress) => void) => (() => void) | void;
+  executeIntroOutroTrimBatch: (request: TrimBatchRequest) => Promise<TrimBatchResult>;
+  cancelIntroOutroTrimBatch: () => Promise<void>;
+  onIntroOutroTrimProgress: (cb: (progress: TrimBatchProgress) => void) => (() => void) | void;
+  allowComparePaths: (paths: string[]) => Promise<{ success: boolean; count: number }>;
   getFolderTree: (mediaType?: MediaType) => Promise<Folder[]>;
   getHiddenFolders: () => Promise<Folder[]>;
   setFolderHidden: (folderId: number, hidden: boolean) => Promise<{ success: boolean; hidden?: boolean; error?: string }>;
@@ -528,6 +594,109 @@ export interface MediaMetadataReady {
   audio_codec: string | null;
   audio_channels: number | null;
   audio_channel_layout: string | null;
+}
+
+// 片头片尾智能分组与批量裁剪
+export type TrimSideMode = 'both' | 'intro' | 'outro';
+export type TrimCutMode = 'copy' | 'smart';
+
+export interface TrimScanOptions {
+  rootFolderPath?: string | null;
+  scanSide: TrimSideMode;
+  introWindowSec?: number;
+  outroWindowSec?: number;
+}
+
+export interface TrimScanProgress {
+  phase: 'loading' | 'fingerprinting' | 'clustering' | 'done';
+  current: number;
+  total: number;
+  message: string;
+}
+
+export interface TrimVideoItem {
+  id: number;
+  folderId: number | null;
+  name: string;
+  path: string;
+  ext: string;
+  size: number;
+  duration: number;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  thumbnailPath: string | null;
+  mtime: number;
+  introOffsetSec: number;
+  outroOffsetSec: number;
+  similarity: number;
+}
+
+export interface TrimPatternGroup {
+  id: string;
+  kind: TrimSideMode;
+  label: string;
+  confidence: number;
+  suggestedIntroSec: number;
+  suggestedOutroSec: number;
+  items: TrimVideoItem[];
+}
+
+export interface TrimScanResult {
+  scannedVideos: number;
+  groupedVideos: number;
+  totalGroups: number;
+  scannedAt: number;
+  groups: TrimPatternGroup[];
+  canceled?: boolean;
+}
+
+export interface TrimBatchJobItem {
+  videoId: number;
+  path: string;
+  introCutSec: number;
+  outroCutSec: number;
+}
+
+export interface TrimBatchRequest {
+  items: TrimBatchJobItem[];
+  cutMode: TrimCutMode;
+  trashOriginal: boolean;
+}
+
+export interface TrimBatchProgress {
+  current: number;
+  total: number;
+  videoId: number;
+  name: string;
+  phase: 'probing' | 'trimming' | 'verifying' | 'replacing' | 'done' | 'error';
+  modeUsed?: TrimCutMode;
+}
+
+export interface TrimBatchItemResult {
+  videoId: number;
+  name: string;
+  originalPath: string;
+  outputPath?: string;
+  success: boolean;
+  skipped?: boolean;
+  error?: string;
+  originalSize: number;
+  outputSize?: number;
+  originalDuration: number;
+  outputDuration?: number;
+  modeUsed?: TrimCutMode;
+  elapsedMs: number;
+  originalTrashed?: boolean;
+}
+
+export interface TrimBatchResult {
+  total: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+  canceled?: boolean;
+  results: TrimBatchItemResult[];
 }
 
 declare global {

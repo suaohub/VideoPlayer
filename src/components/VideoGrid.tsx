@@ -223,14 +223,127 @@ interface VideoCardProps {
   pointerFocusSuppressedUntilRef?: React.MutableRefObject<number>;
 }
 
+type HoverSpriteEntry = { url: string; frameCount: number; duration: number };
+const hoverPreviewCache = new Map<number, HoverSpriteEntry>();
+const hoverPreviewFailedAt = new Map<number, number>();
+const HOVER_RETRY_COOLDOWN_MS = 15000;
+
 const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, height, focused, animate, onFocus, onPlay, onToggleFavorite, onRegenerateThumbnail, regenerating, cardRef, selectionMode, selectionDisabled, isSelected, onToggleSelect, stampMode, stampCategoryId, stampCategoryName, onStamp, organizeCategories, onCategoryTooltipEnter, onCategoryTooltipLeave, onContextMenu, lastPointerPosRef, pointerFocusSuppressedUntilRef }: VideoCardProps) {
   const [hover, setHover] = useState(false);
+  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
+  const [sprite, setSprite] = useState<HoverSpriteEntry | null>(() => hoverPreviewCache.get(video.id) ?? null);
+  const [spriteLoading, setSpriteLoading] = useState(false);
+  const scrubTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
   const setCardRef = useCallback((el: HTMLDivElement | null) => cardRef(video.id, el), [cardRef, video.id]);
   const durLabel = formatDuration(video.duration);
   const comicItem = isComicExt(video.ext);
   const mediaSpecs = formatMediaSpecs(video);
   const thumbHeight = height - CARD_INFO_HEIGHT;
   const stampMatched = stampMode && stampCategoryId != null && video.organize_category_id === stampCategoryId;
+  const canScrub = isVideoFile(video.ext) && (video.duration ?? 0) > 2 && !selectionMode && !stampMode;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    setSprite(hoverPreviewCache.get(video.id) ?? null);
+    setScrubRatio(null);
+    setSpriteLoading(false);
+    return () => {
+      mountedRef.current = false;
+      if (scrubTimerRef.current != null) {
+        window.clearTimeout(scrubTimerRef.current);
+        scrubTimerRef.current = null;
+      }
+    };
+  }, [video.id]);
+
+  useEffect(() => {
+    if (!canScrub) {
+      if (scrubTimerRef.current != null) {
+        window.clearTimeout(scrubTimerRef.current);
+        scrubTimerRef.current = null;
+      }
+      setScrubRatio(null);
+      setSpriteLoading(false);
+    }
+  }, [canScrub]);
+
+  const updateScrubRatio = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const raw = (event.clientX - rect.left) / rect.width;
+    setScrubRatio(Math.max(0, Math.min(0.9999, raw)));
+  }, []);
+
+  const handleThumbEnter = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    if (!canScrub) return;
+    updateScrubRatio(event);
+    const cached = hoverPreviewCache.get(video.id);
+    if (cached) {
+      setSprite(cached);
+      return;
+    }
+    const lastFail = hoverPreviewFailedAt.get(video.id);
+    if (lastFail && Date.now() - lastFail < HOVER_RETRY_COOLDOWN_MS) {
+      return;
+    }
+    if (scrubTimerRef.current != null) window.clearTimeout(scrubTimerRef.current);
+    scrubTimerRef.current = window.setTimeout(() => {
+      scrubTimerRef.current = null;
+      if (!mountedRef.current) return;
+      setSpriteLoading(true);
+      void api.getHoverPreview(video.id)
+        .then((res) => {
+          if (!mountedRef.current) return;
+          if (res?.ok && res.url && res.frameCount && res.frameCount > 0) {
+            const entry: HoverSpriteEntry = {
+              url: res.url,
+              frameCount: res.frameCount,
+              duration: res.duration ?? video.duration ?? 0,
+            };
+            hoverPreviewCache.set(video.id, entry);
+            hoverPreviewFailedAt.delete(video.id);
+            setSprite(entry);
+          } else {
+            hoverPreviewFailedAt.set(video.id, Date.now());
+          }
+        })
+        .catch(() => {
+          hoverPreviewFailedAt.set(video.id, Date.now());
+        })
+        .finally(() => {
+          if (mountedRef.current) setSpriteLoading(false);
+        });
+    }, 180);
+  }, [canScrub, updateScrubRatio, video.id, video.duration]);
+
+  const handleThumbMove = useCallback((event: MouseEvent<HTMLDivElement>) => {
+    if (!canScrub) return;
+    updateScrubRatio(event);
+  }, [canScrub, updateScrubRatio]);
+
+  const handleThumbLeave = useCallback(() => {
+    if (scrubTimerRef.current != null) {
+      window.clearTimeout(scrubTimerRef.current);
+      scrubTimerRef.current = null;
+    }
+    setScrubRatio(null);
+    setSpriteLoading(false);
+  }, []);
+
+  const scrubbingActive = canScrub && scrubRatio !== null && sprite !== null && sprite.frameCount > 0;
+  const scrubFrameIndex = scrubbingActive
+    ? Math.min(sprite.frameCount - 1, Math.max(0, Math.floor(scrubRatio * sprite.frameCount)))
+    : 0;
+  const scrubBgPosX = scrubbingActive && sprite.frameCount > 1
+    ? (scrubFrameIndex / (sprite.frameCount - 1)) * 100
+    : 0;
+  const scrubTimeSec = scrubbingActive
+    ? Math.max(0, Math.round(scrubRatio * (sprite.duration || video.duration || 0)))
+    : 0;
+  const scrubTimeLabel = scrubbingActive
+    ? (formatDuration(scrubTimeSec) || '0:00')
+    : '';
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onFocus(video.id);
@@ -280,6 +393,7 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
       }}
       onMouseLeave={() => {
         setHover(false);
+        handleThumbLeave();
         if (!selectionMode && !stampMode) onCategoryTooltipLeave?.();
       }}
       className={'video-card glass' + (focused ? ' video-card-focused' : '') + (stampMode ? ' is-stamp-mode' : '') + (stampMatched ? ' is-stamp-matched' : '')}
@@ -306,19 +420,47 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
       }}
     >
       <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ position: 'relative' }}>
+      <div
+        style={{ position: 'relative' }}
+        onMouseEnter={handleThumbEnter}
+        onMouseMove={handleThumbMove}
+        onMouseLeave={handleThumbLeave}
+      >
         <Thumb video={video} height={thumbHeight} />
+        {scrubbingActive && (
+          <>
+            <div
+              className="video-card-scrub-sprite"
+              style={{
+                backgroundImage: `url("${sprite.url}")`,
+                backgroundSize: `${sprite.frameCount * 100}% 100%`,
+                backgroundPosition: `${scrubBgPosX}% 50%`,
+              }}
+              aria-hidden="true"
+            />
+            <div className="video-card-scrub-bar" aria-hidden="true">
+              <span style={{ width: `${Math.round(scrubRatio * 1000) / 10}%` }} />
+            </div>
+          </>
+        )}
+        {canScrub && scrubRatio !== null && spriteLoading && !sprite && (
+          <div className="video-card-scrub-loading" aria-hidden="true" />
+        )}
         {!selectionMode && !stampMode && video.has_captions && isAudioFile(video.path) && (
           <span className="video-card-caption-badge" title="已有本地歌词 / 字幕">字幕</span>
         )}
-        {durLabel && (
+        {scrubbingActive ? (
+          <span className="video-card-scrub-time">
+            {width >= 210 && durLabel ? `${scrubTimeLabel} / ${durLabel}` : scrubTimeLabel}
+          </span>
+        ) : durLabel ? (
           <span style={{
             position: 'absolute', right: 6, bottom: 6,
             background: 'rgba(0,0,0,0.75)', color: '#fff',
             fontSize: 11, padding: '2px 6px', borderRadius: 4,
             fontVariantNumeric: 'tabular-nums',
           }}>{durLabel}</span>
-        )}
+        ) : null}
         {isVideoFile(video.ext) && video.organize_category_id != null && (() => {
           const category = organizeCategories.find((item) => item.id === video.organize_category_id);
           return category ? (
@@ -330,6 +472,7 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
                 background: 'color-mix(in srgb, var(--accent) 88%, #111)',
                 color: '#fff', fontSize: 10, padding: '2px 6px', borderRadius: 4,
                 boxShadow: '0 2px 8px rgba(0,0,0,.22)',
+                zIndex: 2,
               }}
               title={`整理分类：${category.name}`}
             >
@@ -374,7 +517,7 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
               onClick={(e) => { e.stopPropagation(); onRegenerateThumbnail(video.id); }}
               disabled={regenerating}
               style={{
-                position: 'absolute', top: 6, right: 44,
+                position: 'absolute', top: 6, right: 44, zIndex: 4,
                 width: 32, height: 32,
                 background: 'color-mix(in srgb, var(--surface-elevated) 94%, transparent)',
                 backdropFilter: 'blur(var(--glass-blur)) saturate(1.1)',
@@ -396,7 +539,7 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
           <button
             onClick={(e) => { e.stopPropagation(); onToggleFavorite(video.id); }}
             style={{
-              position: 'absolute', top: 6, right: 6,
+              position: 'absolute', top: 6, right: 6, zIndex: 4,
               width: 32, height: 32,
               background: 'color-mix(in srgb, var(--surface-elevated) 94%, transparent)',
               backdropFilter: 'blur(var(--glass-blur)) saturate(1.1)',

@@ -1,4 +1,5 @@
 import { startTransition, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import './themes.css';
 import { revealApplication, setBootStage } from './bootTransition';
 import { SIDEBAR_MIN_WIDTH, CONTENT_MIN_WIDTH, clampSidebarWidth } from './layout';
@@ -25,6 +26,7 @@ import { FileAnalysis } from './components/FileAnalysis';
 import { formatBytes } from './formatBytes';
 import { VideoMergeView } from './components/VideoMergeView';
 import { VideoCompressView } from './components/VideoCompressView';
+import { IntroOutroTrimView } from './components/IntroOutroTrimView';
 import type { MergeTaskState } from './components/MergeTaskStatus';
 import { isMergeVideo, mergeVolume, selectedMergeVolume, type MergeRequest } from './mergeGroups';
 import { normalizeMergeName } from './mergeNaming';
@@ -33,7 +35,8 @@ import { VideoMergeTaskPanel, type MergeTaskGroup } from './components/VideoMerg
 import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Search, Trash2 } from 'lucide-react';
+import { ThemeScene } from './components/ThemeScene';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, ChevronDown, Clock3, Eye, FileVideo, FolderOpen, HardDrive, Heart, Home, Info, LayoutGrid, ListChecks, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
@@ -183,20 +186,39 @@ function App() {
   // UI 状态
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'day' ? 'day' : 'night');
   const [themePalette, setThemePalette] = useState<ThemePalette>(() => readThemePalette(document.documentElement.dataset.palette));
-  const changeTheme = useCallback((nextTheme: Theme) => {
-    if (nextTheme === theme) return;
-    const apply = () => setTheme(nextTheme);
+  const runThemeTransition = useCallback((apply: () => void) => {
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const viewTransition = (document as Document & {
       startViewTransition?: (callback: () => void) => unknown;
     }).startViewTransition;
-    if (viewTransition) {
-      viewTransition.call(document, apply);
+    if (viewTransition && !reducedMotion) {
+      viewTransition.call(document, () => {
+        flushSync(apply);
+      });
+      return;
+    }
+    if (reducedMotion) {
+      apply();
       return;
     }
     document.documentElement.classList.add('theme-transitioning');
     apply();
     window.setTimeout(() => document.documentElement.classList.remove('theme-transitioning'), 320);
-  }, [theme]);
+  }, []);
+  const changeTheme = useCallback((nextTheme: Theme) => {
+    if (nextTheme === theme) return;
+    runThemeTransition(() => {
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      setTheme(nextTheme);
+    });
+  }, [theme, runThemeTransition]);
+  const changeThemePalette = useCallback((nextPalette: ThemePalette) => {
+    if (nextPalette === themePalette) return;
+    runThemeTransition(() => {
+      document.documentElement.dataset.palette = nextPalette;
+      setThemePalette(nextPalette);
+    });
+  }, [themePalette, runThemeTransition]);
   // 桌面端媒体库默认保留导航侧栏，用户仍可用顶栏按钮收起。
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_MIN_WIDTH);
@@ -276,7 +298,7 @@ function App() {
   const mergeCleanupRef = useRef(false);
   const [mergeCleanupId, setMergeCleanupId] = useState<number | null>(null);
   const closeMergeTask = useCallback(() => setMergeTaskOpen(false), []);
-  const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash' | 'analysis'>('overview');
+  const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash' | 'analysis' | 'trim'>('overview');
   const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
   const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
   const [overviewFavorites, setOverviewFavorites] = useState<Video[]>([]);
@@ -2226,6 +2248,7 @@ function App() {
           opacity: wallpaperUrl ? Math.sqrt(wallpaperOpacity / 100) : 0,
         }}
       />
+      <ThemeScene palette={themePalette} variant="ambient" />
       <div className="app-content">
         {IS_MOCK && (
           <div className="mock-banner">
@@ -2256,9 +2279,9 @@ function App() {
           refreshing={refreshing}
           sidebarOpen={sidebarOpen}
           onSidebarOpenChange={setSidebarOpen}
-          pageLabel={activePage === 'overview' || activePage === 'analysis' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
-          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'health' ? '诊断' : undefined}
-          hideSecondary={activePage === 'analysis'}
+          pageLabel={activePage === 'overview' || activePage === 'analysis' || activePage === 'trim' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
+          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'trim' ? '片头片尾裁剪' : activePage === 'health' ? '诊断' : undefined}
+          hideSecondary={activePage === 'analysis' || activePage === 'trim'}
           isOverview
           mediaType={mediaType}
           onMediaTypeChange={changeMediaType}
@@ -2328,6 +2351,9 @@ function App() {
                 </button>
                 <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setActivePage('analysis'); }}>
                   <HardDrive size={17} /><span>文件分析</span>
+                </button>
+                <button className={'sidebar-nav-item' + (activePage === 'trim' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setActivePage('trim'); }}>
+                  <Scissors size={17} /><span>片头片尾裁剪</span>
                 </button>
               </nav>
               <div className="sidebar-folder-section">
@@ -2573,6 +2599,11 @@ function App() {
                   setShowFavoritedInList(true); setSelectedFolderIds(folder ? [folder.id] : []);
                   setSearch(''); setSidebarFolderTab('source'); setMergeSelectionMode(false);
                 }}
+              />
+            ) : activePage === 'trim' ? (
+              <IntroOutroTrimView
+                folders={visibleFolders}
+                onRefreshWorkspace={() => { void refreshWorkspace(); }}
               />
             ) : activePage === 'health' ? (
               <LibraryHealth
@@ -2834,7 +2865,7 @@ function App() {
           onThemeChange={changeTheme}
           backgroundImagePath={wallpaperPath}
           themePalette={themePalette}
-          onThemePaletteChange={setThemePalette}
+          onThemePaletteChange={changeThemePalette}
           backgroundOpacity={wallpaperOpacity}
           onSelectBackground={handleSelectBackground}
           onClearBackground={handleClearBackground}

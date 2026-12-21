@@ -158,9 +158,14 @@
   padding: 16px;
   border-radius: 14px;
   border: 1px solid var(--line-subtle);
-  background: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  background: var(--surface-1);
   overflow-y: auto;
   min-height: 0;
+}
+
+.app-shell[data-transparency-content='on'] .compress-config {
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(var(--glass-blur));
 }
 
 .compress-field {
@@ -339,8 +344,13 @@
   min-height: 0;
   border-radius: 14px;
   border: 1px solid var(--line-subtle);
-  background: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  background: var(--surface-1);
   overflow: hidden;
+}
+
+.app-shell[data-transparency-content='on'] .compress-queue-pane {
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(var(--glass-blur));
 }
 
 .compress-queue-toolbar {
@@ -559,7 +569,7 @@
 .compress-progress-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #6ee2ff));
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 68%, var(--info)));
   transition: width 180ms linear;
 }
 

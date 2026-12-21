@@ -197,7 +197,7 @@ export function generateThumbnail(videoPath: string, metadata: VideoMetadata): s
 export function thumbnailFilePathFromUrl(url: string): string | null {
   if (!url.startsWith('thumb://')) return null;
   const fileName = decodeURIComponent(url.replace('thumb://', '').split(/[?#]/, 1)[0]);
-  if (!/^[a-f0-9]{40}\.jpg$/i.test(fileName)) return null;
+  if (!/^[a-f0-9]{40}(?:_sprite)?\.jpg$/i.test(fileName)) return null;
   return path.join(app.getPath('userData'), 'thumbnails', fileName);
 }
 
