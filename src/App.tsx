@@ -2249,6 +2249,7 @@ function App() {
         }}
       />
       <ThemeScene palette={themePalette} variant="ambient" />
+      <ThemeScene palette={themePalette} variant="foreground" />
       <div className="app-content">
         {IS_MOCK && (
           <div className="mock-banner">

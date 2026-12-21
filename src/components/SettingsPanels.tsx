@@ -164,7 +164,7 @@ export function AppearanceSettingsPanel({
           </button>
         ))}
       </div>
-      {backgroundImagePath && themePalette !== 'classic' && <p className="theme-palette-note">当前显示自定义壁纸。恢复默认壁纸后将显示主题插画。</p>}
+      {backgroundImagePath && themePalette !== 'classic' && <p className="theme-palette-note">当前显示自定义壁纸，已叠加主题前景动效与控件风格；恢复默认壁纸可呈现完整背景插画。</p>}
     </div>
     <div className="preferences-wallpaper-card">
       <div className="preferences-action-row">
