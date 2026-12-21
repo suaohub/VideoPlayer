@@ -260,14 +260,15 @@ function resolveMpvBin() {
  */
 function getMpvStyleArgs() {
   // 视频播放器统一采用 IINA / Infuse 风格深色影院暗幕，避免日间模式下亮灰底栏刺眼；
-  // 进度条已播段与高亮态跟随用户的 6 套主题色（经典蓝 / 落日粉 / 森林青 / 月影紫 / 赛博青 / 樱花粉）。
+  // 进度条已播段与高亮态跟随用户的主题色（默认 / 樱吹雪 / 霜雪 / 秋枫 / 青雨 / 流萤 / 极光）。
   const palette = getSetting('themePalette');
   const accentByPalette: Record<string, string> = {
-    sunset: '#f49b75',
-    forest: '#6fd3a7',
-    lunar: '#c4a6fa',
-    cyber: '#00f0ff',
-    sakura: '#ff6ba9',
+    sakura: '#ff8fb8',
+    snow: '#7ec8ff',
+    maple: '#f28b5b',
+    rain: '#76c2be',
+    firefly: '#f6d265',
+    aurora: '#5cf2d6',
     classic: '#5b9cff',
   };
   const accent = accentByPalette[palette ?? 'classic'] ?? '#5b9cff';

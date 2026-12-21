@@ -33,17 +33,29 @@ html[data-theme='day'] #boot-splash {
   --splash-ring: rgba(37, 99, 235, 0.16);
 }
 
-html[data-palette='sunset'] #boot-splash {
-  --splash-accent: #e06d88;
-  --splash-accent-2: #f49b75;
+html[data-palette='sakura'] #boot-splash {
+  --splash-accent: #e05689;
+  --splash-accent-2: #ff98bf;
 }
-html[data-palette='forest'] #boot-splash {
-  --splash-accent: #2f9e8f;
-  --splash-accent-2: #7bd3a8;
+html[data-palette='snow'] #boot-splash {
+  --splash-accent: #3b82c4;
+  --splash-accent-2: #8fd3ff;
 }
-html[data-palette='lunar'] #boot-splash {
-  --splash-accent: #8b6cf6;
-  --splash-accent-2: #c4a6fa;
+html[data-palette='maple'] #boot-splash {
+  --splash-accent: #d45838;
+  --splash-accent-2: #ff9c6e;
+}
+html[data-palette='rain'] #boot-splash {
+  --splash-accent: #2f8b88;
+  --splash-accent-2: #7dd3ce;
+}
+html[data-palette='firefly'] #boot-splash {
+  --splash-accent: #d49a24;
+  --splash-accent-2: #f7d560;
+}
+html[data-palette='aurora'] #boot-splash {
+  --splash-accent: #24c9b2;
+  --splash-accent-2: #b894ff;
 }
 
 /* Ambient breathing aurora (pure radial gradients — no expensive runtime blur filter) */

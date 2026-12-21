@@ -1,10 +1,11 @@
 export const THEME_PALETTES = [
-  { id: 'classic', name: '曜石光影', description: '极简通透 · 柔光微尘' },
-  { id: 'sunset', name: '落日放映', description: '复古影院 · 胶片余晖' },
-  { id: 'forest', name: '雾境山林', description: '自然手帐 · 摇枝流萤' },
-  { id: 'lunar', name: '月面电台', description: '星轨星云 · 流星信号' },
-  { id: 'cyber', name: '赛博霓虹', description: '霓虹扫描 · 切角机甲' },
+  { id: 'classic', name: '极简默认', description: '纯粹通透 · 无动效基准' },
   { id: 'sakura', name: '樱吹雪', description: '和纸暖粉 · 落樱纷飞' },
+  { id: 'snow', name: '霜雪初霁', description: '冰川雾蓝 · 细雪轻扬' },
+  { id: 'maple', name: '秋枫晚照', description: '暖茶琥珀 · 晚枫旋落' },
+  { id: 'rain', name: '青雨听檐', description: '烟雨青灰 · 细雨涟漪' },
+  { id: 'firefly', name: '夏夜流萤', description: '深靛夏夜 · 萤火微光' },
+  { id: 'aurora', name: '极光汐语', description: '冰海青紫 · 极光流纱' },
 ] as const;
 
 export type ThemePalette = (typeof THEME_PALETTES)[number]['id'];
