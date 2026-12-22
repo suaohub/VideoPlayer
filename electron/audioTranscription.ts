@@ -20,8 +20,29 @@ import type {
 } from '../src/types';
 
 const ENGINE_VERSION = '1.8.3';
-const ENGINE_URL = `https://github.com/ggml-org/whisper.cpp/releases/download/v${ENGINE_VERSION}/whisper-bin-x64.zip`;
-const ENGINE_SHA256 = 'd824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d';
+type EngineVariant = 'cpu' | 'cuda';
+const ENGINE_SPECS: Record<EngineVariant, {
+  dirName: string;
+  url: string;
+  sha256: string;
+  requiredFiles: string[];
+  label: string;
+}> = {
+  cpu: {
+    dirName: `whisper-${ENGINE_VERSION}-win-x64`,
+    url: `https://github.com/ggml-org/whisper.cpp/releases/download/v${ENGINE_VERSION}/whisper-bin-x64.zip`,
+    sha256: 'd824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d',
+    requiredFiles: ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll'],
+    label: '本地识别引擎',
+  },
+  cuda: {
+    dirName: `whisper-${ENGINE_VERSION}-cublas-12.4.0-win-x64`,
+    url: `https://github.com/ggml-org/whisper.cpp/releases/download/v${ENGINE_VERSION}/whisper-cublas-12.4.0-bin-x64.zip`,
+    sha256: 'c12a563333d3c3707be70754dc0e87c1cb58aa6333a87055bbcf9b524488dfb0',
+    requiredFiles: ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll', 'ggml-cuda.dll'],
+    label: '本地 GPU 识别引擎（CUDA 12.4，约 439 MB）',
+  },
+};
 const MODEL_REVISION = '5359861c739e955e79d9a303bcbc70fb988958b1';
 const MODELS: Record<AudioTranscriptionModel, { filename: string; url: string; sha256: string; size: number; label: string }> = {
   base: {
@@ -40,7 +61,6 @@ const MODELS: Record<AudioTranscriptionModel, { filename: string; url: string; s
   },
 };
 const DIRECT_AUDIO_EXTENSIONS = new Set(['.flac', '.mp3', '.ogg', '.oga', '.wav']);
-const ENGINE_FILES = ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll'];
 const GPU_BACKEND_DLLS = ['ggml-cuda.dll', 'ggml-vulkan.dll', 'ggml-sycl.dll', 'ggml-opencl.dll'];
 
 type CaptionModelRecord = { hash: string; model: AudioTranscriptionModel };
@@ -485,42 +505,92 @@ function runCommand(command: string, args: string[], signal: AbortSignal): Promi
   });
 }
 
-async function ensureEngine(userDataPath: string, signal: AbortSignal, onProgress: (progress: AudioTranscriptionProgress) => void) {
+function hasNvidiaGpu(): boolean {
+  if (process.platform !== 'win32') return false;
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+  return existsSync(join(systemRoot, 'System32', 'nvcuda.dll'));
+}
+
+async function isEngineInstalled(installDirectory: string, requiredFiles: string[]): Promise<boolean> {
+  try {
+    await Promise.all(requiredFiles.map(name => access(join(installDirectory, name))));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureEngineVariant(
+  userDataPath: string,
+  variant: EngineVariant,
+  signal: AbortSignal,
+  onProgress: (progress: AudioTranscriptionProgress) => void,
+): Promise<string> {
   if (process.platform !== 'win32' || process.arch !== 'x64') {
     throw new Error('本地语音识别当前需要 Windows x64 版本');
   }
+  const spec = ENGINE_SPECS[variant];
   const root = join(userDataPath, 'media-tools', 'whisper');
-  const installDirectory = join(root, `whisper-${ENGINE_VERSION}-win-x64`);
+  const installDirectory = join(root, spec.dirName);
   const executable = join(installDirectory, 'whisper-cli.exe');
-  try {
-    await Promise.all(ENGINE_FILES.map(name => access(join(installDirectory, name))));
+  if (await isEngineInstalled(installDirectory, spec.requiredFiles)) {
     return executable;
-  } catch {
-    // The engine is downloaded only when the user first requests a transcript.
   }
 
   await mkdir(root, { recursive: true });
-  const stagingDirectory = join(root, `.staging-${randomUUID()}`);
+  const token = randomUUID();
+  const archivePath = join(root, `.whisper-${variant}-${token}.zip`);
+  const stagingDirectory = join(root, `.staging-${variant}-${token}`);
   await mkdir(stagingDirectory, { recursive: true });
-  const archivePath = join(stagingDirectory, 'whisper.zip');
   try {
-    onProgress({ phase: 'engine', percent: 0, message: '正在下载本地识别引擎' });
-    await downloadFile(ENGINE_URL, archivePath, ENGINE_SHA256, signal, percent => {
-      onProgress({ phase: 'engine', percent, message: '正在下载本地识别引擎' });
+    const downloadingMessage = `正在下载${spec.label}`;
+    onProgress({ phase: 'engine', percent: 0, message: downloadingMessage });
+    await downloadFile(spec.url, archivePath, spec.sha256, signal, percent => {
+      onProgress({ phase: 'engine', percent, message: downloadingMessage });
     });
-    const extractResult = await runCommand('tar', [
-      '-xf', archivePath, '-C', stagingDirectory,
-      ...ENGINE_FILES.map(name => `Release/${name}`),
-    ], signal);
+    onProgress({ phase: 'engine', percent: null, message: `正在解压${spec.label}` });
+    const extractResult = await runCommand('tar', ['-xf', archivePath, '-C', stagingDirectory], signal);
     if (extractResult.code !== 0) throw new Error(`解压识别引擎失败：${extractResult.stderr.slice(-1200)}`);
-    const extractedDirectory = join(stagingDirectory, 'Release');
-    for (const name of ENGINE_FILES) await access(join(extractedDirectory, name));
+
+    const releaseDirectory = join(stagingDirectory, 'Release');
+    const extractedDirectory = existsSync(join(releaseDirectory, 'whisper-cli.exe'))
+      ? releaseDirectory
+      : stagingDirectory;
+    for (const name of spec.requiredFiles) {
+      await access(join(extractedDirectory, name));
+    }
     await rm(installDirectory, { recursive: true, force: true });
     await rename(extractedDirectory, installDirectory);
     return executable;
   } finally {
-    await rm(stagingDirectory, { recursive: true, force: true });
+    await Promise.all([
+      rm(archivePath, { force: true }).catch(() => {}),
+      rm(stagingDirectory, { recursive: true, force: true }).catch(() => {}),
+    ]);
   }
+}
+
+async function ensureEngine(
+  userDataPath: string,
+  devicePreference: AudioCaptionDevicePreference,
+  signal: AbortSignal,
+  onProgress: (progress: AudioTranscriptionProgress) => void,
+): Promise<string> {
+  if (process.platform !== 'win32' || process.arch !== 'x64') {
+    throw new Error('本地语音识别当前需要 Windows x64 版本');
+  }
+  const wantCuda = devicePreference === 'auto' && sessionGpuAvailable !== false && hasNvidiaGpu();
+  if (wantCuda) {
+    try {
+      return await ensureEngineVariant(userDataPath, 'cuda', signal, onProgress);
+    } catch (error) {
+      if (signal.aborted) throw error;
+      sessionGpuAvailable = false;
+      onProgress({ phase: 'engine', percent: 0, message: 'GPU 引擎准备失败，已自动切换 CPU 引擎' });
+      return ensureEngineVariant(userDataPath, 'cpu', signal, onProgress);
+    }
+  }
+  return ensureEngineVariant(userDataPath, 'cpu', signal, onProgress);
 }
 
 async function ensureModel(userDataPath: string, model: AudioTranscriptionModel, signal: AbortSignal, onProgress: (progress: AudioTranscriptionProgress) => void) {
@@ -635,7 +705,7 @@ export async function generateAudioCaptions(
     }
     await mkdir(workingDirectory, { recursive: true });
     onProgress({ phase: 'engine', percent: 0, message: '正在检查本地识别引擎' });
-    const executable = await ensureEngine(userDataPath, signal, onProgress);
+    const executable = await ensureEngine(userDataPath, devicePreference, signal, onProgress);
     const modelPath = await ensureModel(userDataPath, model, signal, onProgress);
     const inputPath = await resolveInputAudio(audioPath, workingDirectory, signal, onProgress);
     signal.throwIfAborted();
@@ -678,8 +748,9 @@ export async function generateAudioCaptions(
         rm(`${outputBase}.srt`, { force: true }).catch(() => {}),
       ]);
       onProgress({ phase: 'recognition', percent: 0, message: 'GPU 不可用，已自动切换 CPU 识别' });
+      const cpuExecutable = await ensureEngineVariant(userDataPath, 'cpu', signal, onProgress);
       result = await runWhisperCli(
-        executable,
+        cpuExecutable,
         [...baseArgs, '-ng'],
         job,
         signal,
