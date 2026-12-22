@@ -1,14 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createWriteStream, readdirSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, readdirSync, statSync } from 'node:fs';
 import {
   access, mkdir, readFile, rename, rm, stat, writeFile,
 } from 'node:fs/promises';
 import { request as httpsRequest } from 'node:https';
-import { extname, join, parse } from 'node:path';
+import { dirname, extname, join, parse } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { isAudioFile } from './media';
 import { resolveBinary } from './mediaTools';
-import type { AudioCaptionData, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from '../src/types';
+import type {
+  AudioCaptionData,
+  AudioCaptionDevicePreference,
+  AudioCaptionFormat,
+  AudioCaptionSpeedMode,
+  AudioCaptionTrackInspection,
+  AudioTranscriptionLanguage,
+  AudioTranscriptionModel,
+  AudioTranscriptionProgress,
+} from '../src/types';
 
 const ENGINE_VERSION = '1.8.3';
 const ENGINE_URL = `https://github.com/ggml-org/whisper.cpp/releases/download/v${ENGINE_VERSION}/whisper-bin-x64.zip`;
@@ -32,6 +41,7 @@ const MODELS: Record<AudioTranscriptionModel, { filename: string; url: string; s
 };
 const DIRECT_AUDIO_EXTENSIONS = new Set(['.flac', '.mp3', '.ogg', '.oga', '.wav']);
 const ENGINE_FILES = ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll', 'ggml-cpu.dll'];
+const GPU_BACKEND_DLLS = ['ggml-cuda.dll', 'ggml-vulkan.dll', 'ggml-sycl.dll', 'ggml-opencl.dll'];
 
 type CaptionModelRecord = { hash: string; model: AudioTranscriptionModel };
 type CaptionProvenance = Partial<Record<AudioCaptionFormat, CaptionModelRecord>>;
@@ -40,6 +50,7 @@ type CaptionProvenanceFile = Record<string, CaptionProvenance>;
 type ActiveJob = { controller: AbortController; child: ChildProcess | null };
 let activeJob: ActiveJob | null = null;
 let provenanceWriteQueue: Promise<void> = Promise.resolve();
+let sessionGpuAvailable: boolean | null = null;
 
 function pathsForAudio(userDataPath: string, audioPath: string) {
   const audioStat = stat(audioPath);
@@ -110,6 +121,88 @@ export function attachAudioCaptionFlags<T extends { path: string; size?: number 
     }
     return { ...item, has_captions: false };
   });
+}
+
+export async function inspectAudioCaptionStatuses(
+  userDataPath: string,
+  paths: string[],
+): Promise<Record<string, AudioCaptionTrackInspection>> {
+  const result: Record<string, AudioCaptionTrackInspection> = {};
+  if (!Array.isArray(paths) || paths.length === 0) return result;
+
+  const captionsDirectory = join(userDataPath, 'audio-captions');
+  const cachedFiles = new Set<string>();
+  try {
+    for (const entry of readdirSync(captionsDirectory)) {
+      const lower = entry.toLowerCase();
+      if (lower.endsWith('.lrc') || lower.endsWith('.srt')) cachedFiles.add(lower);
+    }
+  } catch { /* captions directory may not exist yet */ }
+
+  const provenance = await readCaptionProvenance(userDataPath);
+  const sidecarByDir = new Map<string, { lrc: Set<string>; srt: Set<string> }>();
+  const getSidecars = (dir: string) => {
+    const key = dir.toLowerCase();
+    const existing = sidecarByDir.get(key);
+    if (existing) return existing;
+    const sets = { lrc: new Set<string>(), srt: new Set<string>() };
+    try {
+      for (const entry of readdirSync(dir)) {
+        const ext = extname(entry).toLowerCase();
+        if (ext === '.lrc') sets.lrc.add(entry.slice(0, -4).toLowerCase());
+        else if (ext === '.srt') sets.srt.add(entry.slice(0, -4).toLowerCase());
+      }
+    } catch { /* directory may be offline or inaccessible */ }
+    sidecarByDir.set(key, sets);
+    return sets;
+  };
+
+  for (const audioPath of paths) {
+    if (typeof audioPath !== 'string' || !isAudioFile(audioPath)) continue;
+    const parsed = parse(audioPath);
+    const baseLower = parsed.name.toLowerCase();
+    const dirSidecars = getSidecars(parsed.dir);
+    const sidecarLrcExists = dirSidecars.lrc.has(baseLower);
+    const sidecarSrtExists = dirSidecars.srt.has(baseLower);
+
+    let cachedLrcExists = false;
+    let cachedSrtExists = false;
+    let identity: string | null = null;
+    try {
+      const details = statSync(audioPath);
+      identity = createHash('sha256')
+        .update(`${audioPath.toLowerCase()}\0${details.size}\0${details.mtimeMs}`)
+        .digest('hex');
+      cachedLrcExists = cachedFiles.has(`${identity}.lrc`);
+      cachedSrtExists = cachedFiles.has(`${identity}.srt`);
+    } catch { /* file may be missing or offline */ }
+
+    const hasCaption = sidecarLrcExists || sidecarSrtExists || cachedLrcExists || cachedSrtExists;
+    const lrcLocation: 'sidecar' | 'appdata' | undefined = sidecarLrcExists
+      ? 'sidecar'
+      : cachedLrcExists
+        ? 'appdata'
+        : undefined;
+
+    let model: AudioTranscriptionModel | 'manual' | undefined;
+    if (hasCaption) {
+      const provEntry = identity ? provenance[identity] : undefined;
+      const recorded = provEntry?.lrc?.model ?? provEntry?.srt?.model;
+      model = recorded === 'base' || recorded === 'small' ? recorded : 'manual';
+    }
+
+    result[audioPath] = {
+      path: audioPath,
+      hasCaption,
+      sidecarLrcExists,
+      sidecarSrtExists,
+      cachedLrcExists,
+      cachedSrtExists,
+      lrcLocation,
+      model,
+    };
+  }
+  return result;
 }
 
 function ensureAudioPath(audioPath: string) {
@@ -462,6 +555,54 @@ async function resolveInputAudio(audioPath: string, workingDirectory: string, si
   return convertedPath;
 }
 
+function beamArgsForSpeedMode(speedMode: AudioCaptionSpeedMode): { beamSize: string; bestOf: string } {
+  if (speedMode === 'fast') return { beamSize: '1', bestOf: '1' };
+  if (speedMode === 'accurate') return { beamSize: '5', bestOf: '5' };
+  return { beamSize: '3', bestOf: '3' };
+}
+
+function hasGpuBackendDll(executablePath: string): boolean {
+  const installDir = dirname(executablePath);
+  return GPU_BACKEND_DLLS.some((dll) => existsSync(join(installDir, dll)));
+}
+
+function runWhisperCli(
+  executable: string,
+  args: string[],
+  job: ActiveJob,
+  signal: AbortSignal,
+  label: string,
+  onProgress: (progress: AudioTranscriptionProgress) => void,
+): Promise<{ code: number; stderr: string }> {
+  return new Promise((resolveResult, rejectResult) => {
+    const child = spawn(executable, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    job.child = child;
+    let stderr = '';
+    let pendingText = '';
+    child.stderr?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString();
+      stderr = (stderr + text).slice(-20_000);
+      pendingText = (pendingText + text).slice(-2_000);
+      const progressMatch = /progress\s*=\s*(\d+)%/i.exec(pendingText);
+      if (progressMatch) {
+        onProgress({ phase: 'recognition', percent: Number(progressMatch[1]), message: label });
+        pendingText = pendingText.slice(progressMatch.index + progressMatch[0].length);
+      }
+    });
+    const abort = () => child.kill();
+    signal.addEventListener('abort', abort, { once: true });
+    child.on('error', error => {
+      signal.removeEventListener('abort', abort);
+      rejectResult(error);
+    });
+    child.on('close', code => {
+      signal.removeEventListener('abort', abort);
+      job.child = null;
+      resolveResult({ code: code ?? -1, stderr });
+    });
+  });
+}
+
 export async function generateAudioCaptions(
   userDataPath: string,
   audioPath: string,
@@ -469,10 +610,15 @@ export async function generateAudioCaptions(
   onProgress: (progress: AudioTranscriptionProgress) => void,
   overwriteSidecar = false,
   model: AudioTranscriptionModel = 'base',
+  options?: { speedMode?: AudioCaptionSpeedMode; device?: AudioCaptionDevicePreference },
 ): Promise<AudioCaptionData> {
   if (activeJob) return { success: false, error: '已有音频识别任务正在运行' };
   if (!['zh', 'auto', 'en'].includes(language)) return { success: false, error: '识别语言选项无效' };
   if (!['base', 'small'].includes(model)) return { success: false, error: '识别精度选项无效' };
+  const speedMode: AudioCaptionSpeedMode = options?.speedMode && ['fast', 'balanced', 'accurate'].includes(options.speedMode)
+    ? options.speedMode
+    : 'balanced';
+  const devicePreference: AudioCaptionDevicePreference = options?.device === 'cpu' ? 'cpu' : 'auto';
 
   const job: ActiveJob = { controller: new AbortController(), child: null };
   activeJob = job;
@@ -493,43 +639,57 @@ export async function generateAudioCaptions(
     const modelPath = await ensureModel(userDataPath, model, signal, onProgress);
     const inputPath = await resolveInputAudio(audioPath, workingDirectory, signal, onProgress);
     signal.throwIfAborted();
+
     const outputBase = join(workingDirectory, 'captions');
-    onProgress({ phase: 'recognition', percent: 0, message: '正在本机识别语音' });
-    const result = await new Promise<{ code: number; stderr: string }>((resolveResult, rejectResult) => {
-      const child = spawn(executable, [
-        '-m', modelPath,
-        '-f', inputPath,
-        '-l', language,
-        '-bs', model === 'small' ? '8' : '5',
-        '-bo', model === 'small' ? '8' : '5',
-        '-t', String(Math.max(2, Math.min(8, (Number(process.env.NUMBER_OF_PROCESSORS) || 4) - 1))),
-        '-osrt', '-olrc', '-of', outputBase, '-pp', '-ng',
-      ], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-      job.child = child;
-      let stderr = '';
-      let pendingText = '';
-      child.stderr?.on('data', (chunk: Buffer) => {
-        const text = chunk.toString();
-        stderr = (stderr + text).slice(-20_000);
-        pendingText = (pendingText + text).slice(-2_000);
-        const progressMatch = /progress\s*=\s*(\d+)%/i.exec(pendingText);
-        if (progressMatch) {
-          onProgress({ phase: 'recognition', percent: Number(progressMatch[1]), message: '正在本机识别语音' });
-          pendingText = pendingText.slice(progressMatch.index + progressMatch[0].length);
-        }
-      });
-      const abort = () => child.kill();
-      signal.addEventListener('abort', abort, { once: true });
-      child.on('error', error => {
-        signal.removeEventListener('abort', abort);
-        rejectResult(error);
-      });
-      child.on('close', code => {
-        signal.removeEventListener('abort', abort);
-        job.child = null;
-        resolveResult({ code: code ?? -1, stderr });
-      });
+    const { beamSize, bestOf } = beamArgsForSpeedMode(speedMode);
+    const threadCount = String(Math.max(2, Math.min(12, Math.floor((Number(process.env.NUMBER_OF_PROCESSORS) || 4) * 0.75))));
+    const baseArgs = [
+      '-m', modelPath,
+      '-f', inputPath,
+      '-l', language,
+      '-bs', beamSize,
+      '-bo', bestOf,
+      '-t', threadCount,
+      '-osrt', '-olrc', '-of', outputBase, '-pp',
+    ];
+
+    const tryGpu = devicePreference === 'auto' && sessionGpuAvailable !== false && hasGpuBackendDll(executable);
+    let runtimeDevice: 'gpu' | 'cpu' = tryGpu ? 'gpu' : 'cpu';
+    onProgress({
+      phase: 'recognition',
+      percent: 0,
+      message: runtimeDevice === 'gpu' ? '正在本机识别语音（GPU 加速）' : '正在本机识别语音（CPU）',
     });
+
+    let result = await runWhisperCli(
+      executable,
+      runtimeDevice === 'gpu' ? baseArgs : [...baseArgs, '-ng'],
+      job,
+      signal,
+      runtimeDevice === 'gpu' ? '正在本机识别语音（GPU 加速）' : '正在本机识别语音（CPU）',
+      onProgress,
+    );
+
+    if (runtimeDevice === 'gpu' && result.code !== 0 && !signal.aborted) {
+      sessionGpuAvailable = false;
+      runtimeDevice = 'cpu';
+      await Promise.all([
+        rm(`${outputBase}.lrc`, { force: true }).catch(() => {}),
+        rm(`${outputBase}.srt`, { force: true }).catch(() => {}),
+      ]);
+      onProgress({ phase: 'recognition', percent: 0, message: 'GPU 不可用，已自动切换 CPU 识别' });
+      result = await runWhisperCli(
+        executable,
+        [...baseArgs, '-ng'],
+        job,
+        signal,
+        '正在本机识别语音（CPU）',
+        onProgress,
+      );
+    } else if (runtimeDevice === 'gpu' && result.code === 0) {
+      sessionGpuAvailable = true;
+    }
+
     if (signal.aborted) return { success: false, error: '识别任务已取消' };
     if (result.code !== 0) {
       throw new Error(`语音识别失败${result.stderr ? `：${result.stderr.slice(-1400)}` : ''}`);
@@ -568,6 +728,7 @@ export async function generateAudioCaptions(
       source: lrcLocation === 'sidecar' ? 'sidecar' : 'generated',
       sidecarLrcExists: lrcLocation === 'sidecar',
       lrcLocation,
+      runtimeDevice,
       warning: provenanceWarning,
     };
   } catch (error) {

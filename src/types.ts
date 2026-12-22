@@ -372,6 +372,10 @@ export interface ElectronAPI {
   cancelAudioTranscription: () => Promise<boolean>;
   onAudioTranscriptionProgress: (callback: (progress: AudioTranscriptionProgress) => void) => (() => void) | void;
   startAudioCaptionTask: (request: AudioCaptionTaskRequest) => Promise<{ success: boolean; task?: AudioCaptionTask; error?: string }>;
+  appendAudioCaptionTracks: (tracks: { path: string; name: string }[]) => Promise<{ success: boolean; added?: number; task?: AudioCaptionTask; error?: string }>;
+  removeAudioCaptionTaskItem: (taskId: string, trackPath: string) => Promise<{ success: boolean; task?: AudioCaptionTask | null; error?: string }>;
+  retryAudioCaptionTask: (taskId: string, trackPaths?: string[]) => Promise<{ success: boolean; task?: AudioCaptionTask; error?: string }>;
+  inspectAudioCaptionStatuses: (paths: string[]) => Promise<Record<string, AudioCaptionTrackInspection>>;
   getAudioCaptionTask: () => Promise<AudioCaptionTask | null>;
   cancelAudioCaptionTask: (taskId: string) => Promise<boolean>;
   dismissAudioCaptionTask: (taskId: string) => Promise<boolean>;
@@ -515,6 +519,10 @@ export interface ElectronAPI {
 export type AudioCaptionFormat = 'lrc' | 'srt';
 export type AudioTranscriptionLanguage = 'zh' | 'auto' | 'en';
 export type AudioTranscriptionModel = 'base' | 'small';
+export type AudioCaptionOverwritePolicy = 'skip' | 'upgrade_base' | 'overwrite';
+export type AudioCaptionSpeedMode = 'fast' | 'balanced' | 'accurate';
+export type AudioCaptionDevicePreference = 'auto' | 'cpu';
+
 export interface AudioTranscriptionProgress {
   filePath?: string;
   phase: 'engine' | 'model' | 'conversion' | 'recognition';
@@ -529,8 +537,20 @@ export interface AudioCaptionData {
   source?: 'generated' | 'sidecar' | 'empty';
   sidecarLrcExists?: boolean;
   lrcLocation?: 'sidecar' | 'appdata';
+  runtimeDevice?: 'gpu' | 'cpu';
   warning?: string;
   error?: string;
+}
+
+export interface AudioCaptionTrackInspection {
+  path: string;
+  hasCaption: boolean;
+  sidecarLrcExists: boolean;
+  sidecarSrtExists: boolean;
+  cachedLrcExists: boolean;
+  cachedSrtExists: boolean;
+  lrcLocation?: 'sidecar' | 'appdata';
+  model?: AudioTranscriptionModel | 'manual';
 }
 
 export interface AudioCaptionTaskRequest {
@@ -539,6 +559,9 @@ export interface AudioCaptionTaskRequest {
   language: AudioTranscriptionLanguage;
   model: AudioTranscriptionModel;
   overwriteSidecar?: boolean;
+  overwritePolicy?: AudioCaptionOverwritePolicy;
+  speedMode?: AudioCaptionSpeedMode;
+  device?: AudioCaptionDevicePreference;
 }
 
 export interface AudioCaptionTaskItem {
@@ -546,6 +569,9 @@ export interface AudioCaptionTaskItem {
   name: string;
   status: 'waiting' | 'running' | 'generated' | 'migrated' | 'skipped' | 'failed' | 'canceled';
   lrcLocation?: 'sidecar' | 'appdata';
+  modelUsed?: AudioTranscriptionModel;
+  elapsedMs?: number;
+  skipReason?: string;
   warning?: string;
   error?: string;
 }
@@ -555,6 +581,10 @@ export interface AudioCaptionTask {
   mode: 'single' | 'batch';
   language: AudioTranscriptionLanguage;
   model: AudioTranscriptionModel;
+  overwritePolicy: AudioCaptionOverwritePolicy;
+  speedMode: AudioCaptionSpeedMode;
+  device: AudioCaptionDevicePreference;
+  runtimeDevice?: 'gpu' | 'cpu';
   status: 'running' | 'canceling' | 'completed' | 'partial' | 'failed' | 'canceled';
   items: AudioCaptionTaskItem[];
   currentIndex: number;

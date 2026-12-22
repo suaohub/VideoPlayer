@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type WheelEvent } from 'react';
 import {
-  Clock3, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
+  AudioLines, Clock3, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
   ChevronDown, ChevronUp, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { AudioCaptionData, AudioCaptionFormat, AudioCaptionTask, AudioTranscriptionLanguage, AudioTranscriptionModel, Video } from '../types';
@@ -13,6 +13,7 @@ interface MusicPlayerProps {
   video: Video;
   captionTask: AudioCaptionTask | null;
   onOpenCaptionTask: () => void;
+  onOpenCaptionWorkbench?: () => void;
   playlist: Video[];
   minimized?: boolean;
   compactCorner?: boolean;
@@ -88,6 +89,7 @@ export function MusicPlayer({
   onClose,
   captionTask,
   onOpenCaptionTask,
+  onOpenCaptionWorkbench,
 }: MusicPlayerProps) {
   const [ready, setReady] = useState(false);
   const [message, setMessage] = useState('正在加载音频…');
@@ -261,11 +263,29 @@ export function MusicPlayer({
 
   const submitCaptionTask = async (mode: 'single' | 'batch') => {
     setCaptionMenuOpen(false);
-    if (transcribing || captionEditing) return;
-    const overwriteSidecar = mode === 'single' && Boolean(captionData?.sidecarLrcExists);
-    if (overwriteSidecar && !window.confirm('同一文件夹中已存在同名 LRC。重新生成将覆盖这份歌词，是否继续？')) return;
+    if (captionEditing) return;
     const requestPath = video.path;
     setCaptionStatus('');
+    if (isAudioCaptionTaskActive(captionTask)) {
+      if (captionTask?.status === 'canceling') return;
+      const tracks = mode === 'single' ? [video] : captionBatchTracks;
+      setCaptionSubmitting(true);
+      try {
+        const result = await api.appendAudioCaptionTracks(tracks.map(track => ({ path: track.path, name: track.name })));
+        if (currentPathRef.current === requestPath) {
+          if (!result.success) setCaptionStatus(result.error ?? '无法追加到识别队列');
+          else setCaptionStatus(result.added ? `已追加 ${result.added} 首到当前识别队列。` : '所选音频已在当前队列中。');
+        }
+      } catch (error) {
+        if (currentPathRef.current === requestPath) setCaptionStatus(error instanceof Error ? error.message : String(error));
+      } finally {
+        setCaptionSubmitting(false);
+      }
+      return;
+    }
+    if (captionSubmitting) return;
+    const overwriteSidecar = mode === 'single' && Boolean(captionData?.sidecarLrcExists);
+    if (overwriteSidecar && !window.confirm('同一文件夹中已存在同名 LRC。重新生成将覆盖这份歌词，是否继续？')) return;
     setCaptionSubmitting(true);
     try {
       const tracks = mode === 'single' ? [video] : captionBatchTracks;
@@ -823,22 +843,35 @@ export function MusicPlayer({
                         {captionMenuOpen && (
                           <div className="music-caption-popover" role="menu">
                             <div className="music-popover-section">
-                              <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={() => void submitCaptionTask('single')}>
+                              <button className="music-popover-item" disabled={captionSubmitting || captionTask?.status === 'canceling'} onClick={() => void submitCaptionTask('single')}>
                                 <Sparkles size={14} />
-                                <span>{captionLines.length ? '后台重新识别歌词' : '后台识别当前音频'}</span>
+                                <span>{isAudioCaptionTaskActive(captionTask) ? '将当前音频追加到队列' : captionLines.length ? '后台重新识别歌词' : '后台识别当前音频'}</span>
                               </button>
-                              <button className="music-popover-item" disabled={transcribing || batchTranscribing} onClick={openEditor}>
+                              <button className="music-popover-item" disabled={captionSubmitting} onClick={openEditor}>
                                 <Pencil size={14} />
                                 <span>手动编辑 / 粘贴文本</span>
                               </button>
                               <button
                                 className="music-popover-item"
-                                disabled={transcribing || batchTranscribing || captionBatchTracks.length === 0}
+                                disabled={captionSubmitting || captionTask?.status === 'canceling' || captionBatchTracks.length === 0}
                                 onClick={() => void submitCaptionTask('batch')}
                               >
                                 <ListMusic size={14} />
-                                <span>后台批量识别（{captionBatchTracks.length} 首）</span>
+                                <span>{isAudioCaptionTaskActive(captionTask) ? `追加当前列表到队列（${captionBatchTracks.length} 首）` : `快速批量识别当前列表（${captionBatchTracks.length} 首）`}</span>
                               </button>
+                              {onOpenCaptionWorkbench && (
+                                <button
+                                  className="music-popover-item"
+                                  onClick={() => {
+                                    setCaptionMenuOpen(false);
+                                    void minimizePlayer();
+                                    onOpenCaptionWorkbench();
+                                  }}
+                                >
+                                  <AudioLines size={14} />
+                                  <span>打开音频转文字工作台</span>
+                                </button>
+                              )}
                               {!batchTranscribing && captionData?.lrc && captionData.lrcLocation === 'appdata' && (
                                 <button className="music-popover-item" onClick={() => void moveLyricsBesideAudio()}>
                                   <Save size={14} />

@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowDownUp,
   ArrowUp,
+  AudioLines,
   BookOpen,
   ChevronDown,
   Clapperboard,
@@ -85,6 +86,8 @@ interface LibraryToolbarProps {
   onEnterMergeSelection?: () => void;
   compressActionAvailable?: boolean;
   onEnterCompress?: () => void;
+  audioCaptionWorkbenchAvailable?: boolean;
+  onOpenAudioCaptionWorkbench?: () => void;
 }
 
 export function LibraryToolbar({
@@ -125,6 +128,8 @@ export function LibraryToolbar({
   onEnterMergeSelection,
   compressActionAvailable = false,
   onEnterCompress,
+  audioCaptionWorkbenchAvailable = false,
+  onOpenAudioCaptionWorkbench,
 }: LibraryToolbarProps) {
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -262,6 +267,11 @@ export function LibraryToolbar({
         {compressActionAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && onEnterCompress && (
           <button className="library-batch-button compress-toolbar-button" onClick={onEnterCompress} title="对当前列表视频进行 HEVC 高画质压缩">
             <Minimize2 size={15} strokeWidth={1.9} /><span>视频压缩</span>
+          </button>
+        )}
+        {audioCaptionWorkbenchAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && onOpenAudioCaptionWorkbench && (
+          <button className="library-batch-button" onClick={onOpenAudioCaptionWorkbench} title="打开音频转文字批量工作台">
+            <AudioLines size={15} strokeWidth={1.9} /><span>批量转文字</span>
           </button>
         )}
       </div>

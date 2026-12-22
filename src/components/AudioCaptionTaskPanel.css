@@ -10,9 +10,10 @@
 .caption-task-panel button:disabled { opacity: .5; cursor: default; }
 .caption-task-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line-subtle); }
 .caption-task-panel > header > div { display: flex; align-items: center; gap: 10px; }
+.caption-task-header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .caption-task-panel h2 { margin: 0; font-size: 16px; }
 .caption-task-panel > header p { margin: 4px 0 0; font-size: 11px; color: var(--text-secondary); }
-.caption-task-panel > header > button { padding: 6px; border: 0; }
+.caption-task-panel .caption-task-close-btn { padding: 6px; border: 0; }
 .caption-task-overall { padding: 14px 16px; background: color-mix(in srgb, var(--accent) 5%, var(--surface-1)); font-size: 12px; }
 .caption-task-overall > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .caption-task-overall p { margin: 8px 0 0; color: var(--text-secondary); font-size: 11px; }
@@ -30,6 +31,8 @@
 .caption-task-item.is-generated svg, .caption-task-item.is-migrated svg { color: var(--success, #24a477); }
 .caption-task-item.is-failed svg, .caption-task-item .caption-task-error { color: var(--danger, #e75563); }
 .caption-task-panel footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line-subtle); font-size: 11px; color: var(--text-secondary); }
+.caption-task-footer-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.caption-task-panel button.is-accent { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-default)); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface-1)); }
 .caption-task-spin { animation: caption-task-spin 1s linear infinite; }
 @keyframes caption-task-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .caption-task-spin { animation: none; } }

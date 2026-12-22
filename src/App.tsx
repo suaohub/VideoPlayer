@@ -14,7 +14,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { VideoGrid } from './components/VideoGrid';
 import { MusicPlayer } from './components/MusicPlayer';
 import { AudioCaptionTaskPanel, AudioCaptionTaskStatus } from './components/AudioCaptionTaskPanel';
-import { audioCaptionTaskCounts } from './audioCaptionTasks';
+import { AudioCaptionView } from './components/AudioCaptionView';
+import { audioCaptionTaskCounts, isAudioCaptionTaskActive } from './audioCaptionTasks';
 import type { AudioCaptionTask } from './types';
 import { TextReader } from './components/TextReader';
 import { ComicReader } from './components/ComicReader';
@@ -36,7 +37,7 @@ import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
@@ -301,12 +302,22 @@ function App() {
   const mergeCleanupRef = useRef(false);
   const [mergeCleanupId, setMergeCleanupId] = useState<number | null>(null);
   const closeMergeTask = useCallback(() => setMergeTaskOpen(false), []);
-  const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash' | 'analysis' | 'trim'>('overview');
+  const [activePage, setActivePage] = useState<'overview' | 'library' | 'health' | 'trash' | 'analysis' | 'trim' | 'captions'>('overview');
   const [trimVisited, setTrimVisited] = useState(false);
   const [trimBackgroundStatus, setTrimBackgroundStatus] = useState<TrimBackgroundStatus | null>(null);
+  const [captionsVisited, setCaptionsVisited] = useState(false);
+  const [captionsInitialFolderId, setCaptionsInitialFolderId] = useState<number | null>(null);
   useEffect(() => {
     if (activePage === 'trim') setTrimVisited(true);
+    if (activePage === 'captions') setCaptionsVisited(true);
   }, [activePage]);
+  const openAudioCaptionWorkbench = useCallback((folderId?: number | null) => {
+    setCompressWorkbench(null);
+    setMergeSelectionMode(false);
+    setSidebarFolderTab('source');
+    if (folderId !== undefined) setCaptionsInitialFolderId(folderId);
+    setActivePage('captions');
+  }, []);
   const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
   const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
   const [overviewFavorites, setOverviewFavorites] = useState<Video[]>([]);
@@ -2385,9 +2396,9 @@ function App() {
           refreshing={refreshing}
           sidebarOpen={sidebarOpen}
           onSidebarOpenChange={setSidebarOpen}
-          pageLabel={activePage === 'overview' || activePage === 'analysis' || activePage === 'trim' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
-          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'trim' ? '片头片尾裁剪' : activePage === 'health' ? '诊断' : undefined}
-          hideSecondary={activePage === 'analysis' || activePage === 'trim'}
+          pageLabel={activePage === 'overview' || activePage === 'analysis' || activePage === 'trim' || activePage === 'captions' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
+          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'trim' ? '片头片尾裁剪' : activePage === 'captions' ? '音频转文字' : activePage === 'health' ? '诊断' : undefined}
+          hideSecondary={activePage === 'analysis' || activePage === 'trim' || activePage === 'captions'}
           isOverview
           mediaType={mediaType}
           onMediaTypeChange={changeMediaType}
@@ -2468,6 +2479,18 @@ function App() {
                         : (trimBackgroundStatus.kind === 'trimming' ? '裁剪中' : '识别中')}
                     </span>
                   )}
+                </button>
+                <button className={'sidebar-nav-item' + (activePage === 'captions' ? ' is-active' : '')} onClick={() => openAudioCaptionWorkbench(null)}>
+                  <AudioLines size={17} /><span>音频转文字</span>
+                  {audioCaptionTask && isAudioCaptionTaskActive(audioCaptionTask) && (() => {
+                    const counts = audioCaptionTaskCounts(audioCaptionTask);
+                    return (
+                      <span className="sidebar-nav-status" title={audioCaptionTask.progress?.message ?? '正在批量识别音频'}>
+                        <Loader2 size={11} className="spin" />
+                        {counts.settled}/{audioCaptionTask.items.length}
+                      </span>
+                    );
+                  })()}
                 </button>
               </nav>
               {mediaNavMode === 'sidebar' && (
@@ -2751,7 +2774,7 @@ function App() {
                   setSearch(''); setSidebarFolderTab('source'); setMergeSelectionMode(false);
                 }}
               />
-            ) : activePage === 'trim' ? null : activePage === 'health' ? (
+            ) : activePage === 'trim' || activePage === 'captions' ? null : activePage === 'health' ? (
               <LibraryHealth
                 health={libraryHealth}
                 error={healthError}
@@ -2837,6 +2860,8 @@ function App() {
                   onEnterMergeSelection={enterMergeSelection}
                   compressActionAvailable={mergeEntryVisible && visibleVideos.some((video) => isVideoFile(video.ext))}
                   onEnterCompress={() => openCompressWorkbench(visibleVideos.filter((video) => isVideoFile(video.ext)))}
+                  audioCaptionWorkbenchAvailable={mediaType === 'audio'}
+                  onOpenAudioCaptionWorkbench={() => openAudioCaptionWorkbench(selectedFolderIds.length === 1 ? selectedFolderIds[0] : null)}
                   />
                   <div className="content-heading">
                   <div className="content-heading-copy">
@@ -2940,6 +2965,17 @@ function App() {
                 onRefreshWorkspace={() => { void refreshWorkspace(); }}
               />
             )}
+            {captionsVisited && (
+              <AudioCaptionView
+                folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
+                hidden={activePage !== 'captions' || Boolean(compressWorkbench)}
+                initialFolderId={captionsInitialFolderId}
+                captionTask={audioCaptionTask}
+                onPlayAudio={handlePlay}
+                onNotify={notify}
+                onRefreshWorkspace={() => { void refreshWorkspace(); }}
+              />
+            )}
           </main>
         </div>
       </div>
@@ -2949,6 +2985,7 @@ function App() {
           video={playingAudio}
           captionTask={audioCaptionTask}
           onOpenCaptionTask={() => setCaptionTaskOpen(true)}
+          onOpenCaptionWorkbench={() => openAudioCaptionWorkbench(playingAudio.folder_id ?? null)}
           playlist={audioPlaylistSnapshot}
           minimized={audioMinimized}
           compactCorner={Boolean(readingText || readingComic)}
@@ -2970,6 +3007,9 @@ function App() {
         onClose={() => setCaptionTaskOpen(false)}
         onCancel={() => { void api.cancelAudioCaptionTask(audioCaptionTask.id); }}
         onDismiss={() => { void api.dismissAudioCaptionTask(audioCaptionTask.id); }}
+        onRetry={trackPaths => { void api.retryAudioCaptionTask(audioCaptionTask.id, trackPaths); }}
+        onRemoveItem={trackPath => { void api.removeAudioCaptionTaskItem(audioCaptionTask.id, trackPath); }}
+        onOpenWorkbench={() => { setCaptionTaskOpen(false); openAudioCaptionWorkbench(null); }}
         onReveal={path => { void window.electronAPI?.openVideoDirectory(path); }} />}
 
 

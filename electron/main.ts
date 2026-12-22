@@ -12,10 +12,9 @@ import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, m
 import { comicWorkPath, listComicBook } from './comics';
 import { getComicReadingCache } from './comicReadingCache';
 import { getMusicArtwork } from './musicArtwork';
-import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, saveAudioCaption } from './audioTranscription';
-import type { AudioTranscriptionModel } from '../src/types';
-import type { AudioCaptionTaskRequest } from '../src/types';
-import { startAudioCaptionTask, getAudioCaptionTask, cancelAudioCaptionTask, dismissAudioCaptionTask, stopAudioCaptionTask } from './audioCaptionTasks';
+import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, inspectAudioCaptionStatuses, saveAudioCaption } from './audioTranscription';
+import type { AudioTranscriptionModel, AudioCaptionTask, AudioCaptionTaskRequest } from '../src/types';
+import { appendAudioCaptionTracks, startAudioCaptionTask, getAudioCaptionTask, cancelAudioCaptionTask, dismissAudioCaptionTask, removeAudioCaptionTaskItem, retryAudioCaptionTask, stopAudioCaptionTask } from './audioCaptionTasks';
 import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
@@ -627,12 +626,25 @@ ipcMain.handle('generate-audio-captions', (event, filePath: string, language: 'z
     if (!event.sender.isDestroyed()) event.sender.send('audio-transcription-progress', { ...progress, filePath });
   }, overwriteSidecar, model));
 ipcMain.handle('cancel-audio-transcription', () => cancelAudioTranscription());
+const broadcastAudioCaptionTask = (nextTask: AudioCaptionTask | null) => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.webContents.isDestroyed()) window.webContents.send('audio-caption-task-changed', nextTask);
+  }
+};
+ipcMain.handle('inspect-audio-caption-statuses', (_event, paths: string[]) => (
+  inspectAudioCaptionStatuses(app.getPath('userData'), Array.isArray(paths) ? paths : [])
+));
 ipcMain.handle('start-audio-caption-task', (_event, request: AudioCaptionTaskRequest) => (
-  startAudioCaptionTask(app.getPath('userData'), request, task => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.webContents.isDestroyed()) window.webContents.send('audio-caption-task-changed', task);
-    }
-  })
+  startAudioCaptionTask(app.getPath('userData'), request, broadcastAudioCaptionTask)
+));
+ipcMain.handle('append-audio-caption-tracks', (_event, tracks: { path: string; name: string }[]) => (
+  appendAudioCaptionTracks(tracks)
+));
+ipcMain.handle('remove-audio-caption-task-item', (_event, taskId: string, trackPath: string) => (
+  removeAudioCaptionTaskItem(taskId, trackPath)
+));
+ipcMain.handle('retry-audio-caption-task', (_event, taskId: string, trackPaths?: string[]) => (
+  retryAudioCaptionTask(app.getPath('userData'), taskId, broadcastAudioCaptionTask, trackPaths)
 ));
 ipcMain.handle('get-audio-caption-task', () => getAudioCaptionTask());
 ipcMain.handle('cancel-audio-caption-task', (_event, taskId: string) => cancelAudioCaptionTask(taskId));

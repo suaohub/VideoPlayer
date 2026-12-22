@@ -495,6 +495,35 @@ export const api = {
     if (USE_MOCK) return { success: false, error: '浏览器预览无法运行本地语音识别' };
     return window.electronAPI.startAudioCaptionTask(request);
   },
+  async appendAudioCaptionTracks(tracks: { path: string; name: string }[]): Promise<{ success: boolean; added?: number; task?: AudioCaptionTask; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览无法运行本地语音识别' };
+    return window.electronAPI.appendAudioCaptionTracks(tracks);
+  },
+  async removeAudioCaptionTaskItem(taskId: string, trackPath: string): Promise<{ success: boolean; task?: AudioCaptionTask | null; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览无法操作识别队列' };
+    return window.electronAPI.removeAudioCaptionTaskItem(taskId, trackPath);
+  },
+  async retryAudioCaptionTask(taskId: string, trackPaths?: string[]): Promise<{ success: boolean; task?: AudioCaptionTask; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览无法运行本地语音识别' };
+    return window.electronAPI.retryAudioCaptionTask(taskId, trackPaths);
+  },
+  async inspectAudioCaptionStatuses(paths: string[]): Promise<Record<string, import('./types').AudioCaptionTrackInspection>> {
+    if (USE_MOCK) {
+      const result: Record<string, import('./types').AudioCaptionTrackInspection> = {};
+      for (const path of paths) {
+        result[path] = {
+          path,
+          hasCaption: false,
+          sidecarLrcExists: false,
+          sidecarSrtExists: false,
+          cachedLrcExists: false,
+          cachedSrtExists: false,
+        };
+      }
+      return result;
+    }
+    return window.electronAPI.inspectAudioCaptionStatuses(paths);
+  },
   async getAudioCaptionTask(): Promise<AudioCaptionTask | null> {
     if (USE_MOCK) return null;
     return window.electronAPI.getAudioCaptionTask();
