@@ -591,9 +591,6 @@ export async function scanIntroOutroGroups(
   }
 
   const groups: TrimPatternGroup[] = [];
-  let bothSeq = 0;
-  let introOnlySeq = 0;
-  let outroOnlySeq = 0;
 
   for (const [key, bucket] of compositeBuckets.entries()) {
     if (bucket.indices.length < 2) continue;
@@ -664,22 +661,10 @@ export async function scanIntroOutroGroups(
     const suggestedIntroSec = (bucket.kind === 'both' || bucket.kind === 'intro') ? median(introLens) : 0;
     const suggestedOutroSec = (bucket.kind === 'both' || bucket.kind === 'outro') ? median(outroLens) : 0;
 
-    let label: string;
-    if (bucket.kind === 'both') {
-      bothSeq += 1;
-      label = `片头+片尾 样式 #${bothSeq}`;
-    } else if (bucket.kind === 'intro') {
-      introOnlySeq += 1;
-      label = `片头样式 #${introOnlySeq}`;
-    } else {
-      outroOnlySeq += 1;
-      label = `片尾样式 #${outroOnlySeq}`;
-    }
-
     groups.push({
       id: `trim-group-${key.replace('|', '-')}`,
       kind: bucket.kind,
-      label,
+      label: '',
       confidence,
       suggestedIntroSec,
       suggestedOutroSec,
@@ -687,7 +672,23 @@ export async function scanIntroOutroGroups(
     });
   }
 
-  groups.sort((a, b) => b.items.length - a.items.length || b.confidence - a.confidence);
+  groups.sort((a, b) => b.confidence - a.confidence || b.items.length - a.items.length);
+
+  let bothSeq = 0;
+  let introOnlySeq = 0;
+  let outroOnlySeq = 0;
+  for (const group of groups) {
+    if (group.kind === 'both') {
+      bothSeq += 1;
+      group.label = `片头+片尾 样式 #${bothSeq}`;
+    } else if (group.kind === 'intro') {
+      introOnlySeq += 1;
+      group.label = `片头样式 #${introOnlySeq}`;
+    } else {
+      outroOnlySeq += 1;
+      group.label = `片尾样式 #${outroOnlySeq}`;
+    }
+  }
   const groupedVideos = groups.reduce((sum, g) => sum + g.items.length, 0);
 
   emit('done', 1, 1, '识别完成', { cachedVideos, extractedVideos });
