@@ -375,6 +375,11 @@
   gap: 4px;
 }
 
+.trim-group-card-hints .is-estimate {
+  color: var(--accent);
+  font-weight: 500;
+}
+
 .trim-group-card-hints .is-done {
   color: var(--success);
   font-weight: 600;
@@ -688,7 +693,31 @@
 .trim-batch-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.trim-savings-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trim-savings-pill.is-estimate {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.trim-savings-pill.is-saved {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
 }
 
 /* Members List */

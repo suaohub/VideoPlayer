@@ -3,7 +3,7 @@
 import { app, BrowserWindow, globalShortcut } from 'electron';
 import { spawn, execFile, ChildProcess } from 'child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unlinkSync } from 'fs';
-import { join } from 'path';
+import { join, normalize } from 'path';
 import * as net from 'net';
 import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress, getVideoStatusByPath, toggleFavorite, toggleMarkedForDeletion } from './queries';
 import { setPlaybackIoActive } from './thumbnailQueue';
@@ -79,6 +79,8 @@ let playbackRestoreTarget: number | null = null;
 let playbackRestoreIssued = false;
 let playbackRestoreRequestId: number | null = null;
 let playbackRestoreTimer: NodeJS.Timeout | null = null;
+let playbackPersistSuppressed = false;
+let playbackSuppressedAtPosition: number | null = null;
 // 连续按左右键时不要把一长串 seek 同时写入 mpv。密集 seek 会让音频解码器
 // 反复重置，表现为画面已经恢复但声音要过几秒才回来；把这一小段输入合并
 // 成一次相对跳转可以保留快进步长，同时给解码器一个稳定点。
@@ -88,8 +90,19 @@ let relativeSeekTimer: NodeJS.Timeout | null = null;
 
 const PLAYBACK_RESTORE_TIMEOUT_MS = 10000;
 
+function normalizePathForCompare(filePath: string): string {
+  return normalize(filePath).toLowerCase();
+}
+
+export function suppressCurrentPlaybackPersist(targetPath?: string): void {
+  if (!currentPlaybackPath) return;
+  if (targetPath && normalizePathForCompare(currentPlaybackPath) !== normalizePathForCompare(targetPath)) return;
+  playbackPersistSuppressed = true;
+  playbackSuppressedAtPosition = currentPlaybackPosition;
+}
+
 function persistCurrentPlayback(force = false) {
-  if (!currentPlaybackPath || !playbackIpcConnected || playbackRestorePending) return;
+  if (!currentPlaybackPath || !playbackIpcConnected || playbackRestorePending || playbackPersistSuppressed) return;
   const now = Date.now();
   if (!force && now - lastPlaybackPersistAt < PLAYBACK_PERSIST_INTERVAL_MS) return;
   try {
@@ -165,6 +178,8 @@ function preparePlaybackRestore(filePath: string, expectedProcess: ChildProcess)
   playbackRestorePending = false;
   playbackRestoreIssued = false;
   playbackRestoreRequestId = null;
+  playbackPersistSuppressed = false;
+  playbackSuppressedAtPosition = null;
   try {
     const progress = mpvProcess === expectedProcess && filePath
       ? getPlaybackProgress(filePath)
@@ -210,6 +225,8 @@ function resetCurrentPlayback() {
   playbackRestoreTarget = null;
   playbackRestoreIssued = false;
   playbackRestoreRequestId = null;
+  playbackPersistSuppressed = false;
+  playbackSuppressedAtPosition = null;
 }
 
 function waitForProcessExit(child: ChildProcess, timeoutMs = 1500): Promise<boolean> {
@@ -847,7 +864,7 @@ function handleMpvMessage(msg: any) {
     }
   }
   if (msg.event === 'end-file') {
-    if (msg.reason === 'eof' && currentPlaybackPath) {
+    if (msg.reason === 'eof' && currentPlaybackPath && !playbackPersistSuppressed) {
       try {
         savePlaybackProgress(
           currentPlaybackPath,
@@ -867,10 +884,12 @@ function handleMpvMessage(msg: any) {
         // keep-open=always holds the audio file open at EOF. The React music
         // queue owns advancement, shuffle and repeat for audio playback.
         if (msg.data === true && currentPlaybackPath && isAudioFile(currentPlaybackPath)) {
-          try {
-            savePlaybackProgress(currentPlaybackPath, currentPlaybackDuration ?? currentPlaybackPosition, currentPlaybackDuration, true);
-          } catch (error) {
-            console.warn('[mpv] failed to persist completed audio:', error);
+          if (!playbackPersistSuppressed) {
+            try {
+              savePlaybackProgress(currentPlaybackPath, currentPlaybackDuration ?? currentPlaybackPosition, currentPlaybackDuration, true);
+            } catch (error) {
+              console.warn('[mpv] failed to persist completed audio:', error);
+            }
           }
           mainWindow?.webContents.send('mpv-ended');
         }
@@ -920,6 +939,14 @@ function handleMpvMessage(msg: any) {
                 currentPlaybackPosition = position;
               }
             } else {
+              if (
+                playbackPersistSuppressed
+                && playbackSuppressedAtPosition != null
+                && Math.abs(position - playbackSuppressedAtPosition) >= 1
+              ) {
+                playbackPersistSuppressed = false;
+                playbackSuppressedAtPosition = null;
+              }
               currentPlaybackPosition = position;
               persistCurrentPlayback();
             }

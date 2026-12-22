@@ -873,6 +873,9 @@ export function FileAnalysis({
             topFiles.map((file, index) => {
               const fileKind = analysisKind(file.ext);
               const barWidth = topFiles[0]?.bytes > 0 ? Math.max(4, (file.bytes / topFiles[0].bytes) * 100) : 0;
+              const barTitle = topFiles[0]?.bytes > 0
+                ? `体积占比条：约为榜首大文件的 ${percent(file.bytes, topFiles[0].bytes)}（占当前范围 ${percent(file.bytes, total.bytes)}）`
+                : '体积占比条';
               return (
                 <div key={file.id} className={'analysis-top-row' + (file.marked ? ' is-marked' : '')}>
                   <span className={'analysis-top-rank' + (index < 3 ? ' is-podium' : '')}>
@@ -887,7 +890,7 @@ export function FileAnalysis({
                       {file.marked && <span className="analysis-marked-pill">已标记删除</span>}
                     </div>
                     <span className="analysis-top-path" title={file.path}>{file.path}</span>
-                    <div className="analysis-top-bar" aria-hidden="true">
+                    <div className="analysis-top-bar" title={barTitle} aria-label={barTitle}>
                       <span style={{ width: `${barWidth}%`, background: KIND_COLORS[fileKind] }} />
                     </div>
                   </div>

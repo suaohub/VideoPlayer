@@ -20,7 +20,7 @@ import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolve
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
 import { generateMetadataFullSpeed } from './thumbnailQueue';
-import { waitForPlaybackIdle } from './mpv';
+import { waitForPlaybackIdle, suppressCurrentPlaybackPersist } from './mpv';
 import { getThumbnailFailures, recordThumbnailFailure, clearThumbnailFailure, clearAllThumbnailFailures } from './thumbnailFailures';
 import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolderLocked, isFolderLocked, getVideos, getVideoCount, getSetting, setSetting, deleteFolderCascade, getFolderDeleteTargets, deleteTag, toggleFavorite, getFavoritedCount, batchUnfavorite, toggleMarkedForDeletion, getMarkedForDeletionCount, batchUnmarkForDeletion, exportMarkedForDeletionList, getUnfavoritedFileCandidatesInFolder, deleteVideoRecords, getVideoDeleteTargets, getOrganizeCategories, createOrganizeCategory, renameOrganizeCategory, deleteOrganizeCategory, reorderOrganizeCategories, setOrganizeCategoryEnabled, setVideoOrganizeCategory, batchSetVideoOrganizeCategory, getAllOrganizeCandidates, getOrganizeCandidatesInFolders, getOrCreateOrganizeFolder, updateVideoPath, getPlaybackProgress, getPlaybackProgressForVideo, savePlaybackProgress, savePlaybackProgressForVideo, clearPlaybackProgress, clearPlaybackProgressForVideo, getRecentPlayback, VideoFilter } from './queries';
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
@@ -438,8 +438,14 @@ ipcMain.handle(
 
 ipcMain.handle('clear-playback-progress', async (event, videoIdOrPath: number | string) => {
   try {
-    if (typeof videoIdOrPath === 'number') clearPlaybackProgressForVideo(videoIdOrPath);
-    else clearPlaybackProgress(videoIdOrPath);
+    if (typeof videoIdOrPath === 'number') {
+      const row = getDb().prepare('SELECT path FROM videos WHERE id = ?').get(videoIdOrPath) as { path?: string } | undefined;
+      if (row?.path) suppressCurrentPlaybackPersist(row.path);
+      clearPlaybackProgressForVideo(videoIdOrPath);
+    } else {
+      suppressCurrentPlaybackPersist(videoIdOrPath);
+      clearPlaybackProgress(videoIdOrPath);
+    }
     return { success: true };
   } catch (error) {
     console.error('[clear-playback-progress] failed:', error);
@@ -448,7 +454,10 @@ ipcMain.handle('clear-playback-progress', async (event, videoIdOrPath: number | 
 });
 
 ipcMain.handle('clear-playback-history', async () => {
-  try { return { success: true, ...clearPlaybackHistory() }; }
+  try {
+    suppressCurrentPlaybackPersist();
+    return { success: true, ...clearPlaybackHistory() };
+  }
   catch (error) { return { success: false, error: String(error) }; }
 });
 

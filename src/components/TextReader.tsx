@@ -124,6 +124,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [readMode, setReadMode] = useState<ReadMode>('horizontal');
   const [spread, setSpread] = useState<1 | 2>(1); // 横向双页
+  const [pageStep, setPageStep] = useState(1);    // 每次翻页的步进像素（双页含栏间距）
   const [posOffset, setPosOffset] = useState(0);  // 当前阅读位置的字符偏移（进度/章节高亮/持久化）
 
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -131,6 +132,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const clipRef = useRef<HTMLDivElement>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const pageWidthRef = useRef(1);
+  const lastClipSizeRef = useRef({ w: 0, h: 0 });
   // 待恢复的字符偏移（加载完成/重排后跳转到对应块与页）
   const pendingOffsetRef = useRef<number | null>(null);
   // 跨块后退：落到上一块最后一页
@@ -289,6 +291,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     const w = clip.clientWidth;
     const h = clip.clientHeight;
     if (w <= 0 || h <= 0) return;
+    lastClipSizeRef.current = { w, h };
 
     // 待恢复偏移落在别的块：先切块，本次不排（切块后 effect 会再次调用）
     if (pendingOffsetRef.current != null) {
@@ -327,6 +330,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     let count: number;
     if (readMode === 'vertical') {
       pageWidthRef.current = h;
+      setPageStep(h);
       cols.style.columnWidth = 'auto';
       cols.style.columnCount = '1';
       cols.style.columnGap = '0px';
@@ -334,15 +338,20 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       cols.style.height = 'auto';
       count = Math.max(1, Math.round(cols.scrollHeight / h));
     } else {
-      const gutter = spread === 2 ? Math.min(44, Math.max(28, Math.round(w * 0.035))) : 0;
-      const colW = spread === 2 ? Math.floor((w - gutter) / 2) : w;
-      pageWidthRef.current = w;
-      cols.style.columnCount = '';
-      cols.style.width = 'auto';
+      // 双页多栏布局中，每两栏之间及跨页相邻两栏之间都存在 column-gap，
+      // 因此每次翻页步进必须为 w + gutter，且保证 (w - gutter) 为偶数以避免 0.5px 累积偏移。
+      let gutter = spread === 2 ? Math.min(44, Math.max(28, Math.round(w * 0.035))) : 0;
+      if (spread === 2 && (w - gutter) % 2 !== 0) gutter += 1;
+      const colW = spread === 2 ? Math.max(1, (w - gutter) / 2) : w;
+      const step = w + gutter;
+      pageWidthRef.current = step;
+      setPageStep(step);
+      cols.style.columnCount = spread === 2 ? '2' : '1';
+      cols.style.width = `${w}px`;
       cols.style.columnWidth = `${colW}px`;
       cols.style.columnGap = `${gutter}px`;
       cols.style.height = `${h}px`;
-      count = Math.max(1, Math.ceil(cols.scrollWidth / w));
+      count = Math.max(1, Math.ceil((cols.scrollWidth + gutter - 1) / step));
     }
     setPageCount(count);
 
@@ -374,11 +383,11 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     }
   }, [chunkOf, safeChunk, readMode, spread]);
 
-  // 内容/字号/段距/模式/块变化后重排（page 变化不重排，只走 transform）
+  // 内容/字号/段距/主题/模式/块变化后重排（page 变化不重排，只走 transform）
   useLayoutEffect(() => {
     if (loading) return;
     relayout();
-  }, [content, fontSize, paraGap, readMode, spread, safeChunk, loading, relayout]);
+  }, [content, fontSize, paraGap, theme, readMode, spread, safeChunk, loading, relayout]);
 
   useLayoutEffect(() => {
     if (previousSearchOpenRef.current === searchOpen) return;
@@ -402,15 +411,34 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     return () => observer.disconnect();
   }, []);
 
-  // 窗口尺寸变化后保持当前偏移重排
+  const relayoutRef = useRef(relayout);
+  const currentOffsetRef = useRef(currentOffset);
+  relayoutRef.current = relayout;
+  currentOffsetRef.current = currentOffset;
+
+  // 窗口或阅读裁剪区尺寸变化后保持当前偏移重排（含全屏、搜索栏显隐、主题边距变化）
   useEffect(() => {
+    if (loading) return;
+    const clip = clipRef.current;
     const onResize = () => {
-      pendingOffsetRef.current = currentOffset();
-      relayout();
+      if (!clip || !columnsRef.current) return;
+      const w = clip.clientWidth;
+      const h = clip.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      if (w === lastClipSizeRef.current.w && h === lastClipSizeRef.current.h) return;
+      if (pendingOffsetRef.current == null) {
+        pendingOffsetRef.current = currentOffsetRef.current();
+      }
+      relayoutRef.current();
     };
+    const observer = clip ? new ResizeObserver(onResize) : null;
+    if (clip && observer) observer.observe(clip);
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [relayout, currentOffset]);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', onResize);
+    };
+  }, [loading]);
 
   const lastChunk = chunks.length - 1;
 
@@ -558,6 +586,8 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     });
   };
   const changeTheme = (t: ReaderTheme) => {
+    if (t === theme) return;
+    pendingOffsetRef.current = currentOffset();
     setTheme(t);
     api.setSetting('readerTheme', t);
   };
@@ -642,7 +672,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   }, [chapters, posOffset]);
 
   const gapEm = PARA_GAPS.find((g) => g.key === paraGap)?.em ?? 0.7;
-  const px = -page * pageWidthRef.current;
+  const px = -page * pageStep;
   const columnsTransform =
     readMode === 'scroll' ? 'none'
     : readMode === 'vertical' ? `translateY(${px}px)`

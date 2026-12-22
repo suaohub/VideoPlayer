@@ -361,6 +361,73 @@ export function IntroOutroTrimView({
 
   const selectedSet = useMemo(() => new Set(activeMark?.selectedIds ?? []), [activeMark?.selectedIds]);
 
+  const groupSpaceStats = useMemo(() => {
+    const map: Record<string, {
+      estimatedSavedBytes: number;
+      estimatedOriginalBytes: number;
+      estimatedSelectedCount: number;
+      doneCount: number;
+      trashedCount: number;
+      keptCount: number;
+      actualSavedBytes: number;
+      actualOriginalBytes: number;
+      actualOutputBytes: number;
+    }> = {};
+    for (const group of groups) {
+      let estimatedSavedBytes = 0;
+      let estimatedOriginalBytes = 0;
+      let estimatedSelectedCount = 0;
+      let doneCount = 0;
+      let trashedCount = 0;
+      let keptCount = 0;
+      let actualSavedBytes = 0;
+      let actualOriginalBytes = 0;
+      let actualOutputBytes = 0;
+
+      const mark = groupMarks[group.id];
+      const rep = (mark && group.items.find((i) => i.id === mark.repVideoId)) || group.items[0];
+      const selSet = new Set(mark?.selectedIds ?? []);
+
+      for (const item of group.items) {
+        const res = itemResults[item.id];
+        if (res?.success && !res.skipped) {
+          doneCount += 1;
+          if (res.originalTrashed) trashedCount += 1;
+          else keptCount += 1;
+          if (typeof res.outputSize === 'number') {
+            actualOriginalBytes += res.originalSize;
+            actualOutputBytes += res.outputSize;
+          }
+        }
+        if (mark && rep && selSet.has(item.id)) {
+          const { introCut, outroCut } = computeItemCuts(item, mark, rep);
+          const cutSec = introCut + outroCut;
+          if (cutSec > 0.05 && item.duration > 0 && item.size > 0) {
+            const ratio = Math.min(0.98, cutSec / item.duration);
+            estimatedSavedBytes += Math.round(item.size * ratio);
+            estimatedOriginalBytes += item.size;
+            estimatedSelectedCount += 1;
+          }
+        }
+      }
+
+      actualSavedBytes = Math.max(0, actualOriginalBytes - actualOutputBytes);
+
+      map[group.id] = {
+        estimatedSavedBytes,
+        estimatedOriginalBytes,
+        estimatedSelectedCount,
+        doneCount,
+        trashedCount,
+        keptCount,
+        actualSavedBytes,
+        actualOriginalBytes,
+        actualOutputBytes,
+      };
+    }
+    return map;
+  }, [groups, groupMarks, itemResults, computeItemCuts]);
+
   const handleToggleItemSelect = useCallback((videoId: number) => {
     updateActiveMark((prev) => {
       const exists = prev.selectedIds.includes(videoId);
@@ -455,13 +522,34 @@ export function IntroOutroTrimView({
             onRefreshWorkspace();
           }
 
+          let batchOriginalBytes = 0;
+          let batchOutputBytes = 0;
+          let batchTrashedCount = 0;
+          let batchKeptCount = 0;
+          for (const r of result.results) {
+            if (r.success && !r.skipped && typeof r.outputSize === 'number') {
+              batchOriginalBytes += r.originalSize;
+              batchOutputBytes += r.outputSize;
+              if (r.originalTrashed) batchTrashedCount += 1;
+              else batchKeptCount += 1;
+            }
+          }
+          const batchSavedBytes = Math.max(0, batchOriginalBytes - batchOutputBytes);
+          const savedNotice = batchSavedBytes > 0
+            ? (batchKeptCount === 0
+              ? `，已节省空间 ${formatBytes(batchSavedBytes)}`
+              : batchTrashedCount === 0
+                ? `，成品缩减 ${formatBytes(batchSavedBytes)}（保留原片，清理原片后可释放）`
+                : `，成品缩减 ${formatBytes(batchSavedBytes)}（部分原片已保留）`)
+            : '';
+
           if (result.canceled) {
-            notify(`「${nextTask.groupLabel}」裁剪已停止：已完成 ${result.succeeded} 个，失败 ${result.failed} 个。`, 'info');
+            notify(`「${nextTask.groupLabel}」裁剪已停止：已完成 ${result.succeeded} 个，失败 ${result.failed} 个${savedNotice}。`, 'info');
           } else if (result.failed > 0) {
-            notify(`「${nextTask.groupLabel}」裁剪结束：成功 ${result.succeeded} 个，失败 ${result.failed} 个，跳过 ${result.skipped} 个。`, 'warning');
+            notify(`「${nextTask.groupLabel}」裁剪结束：成功 ${result.succeeded} 个，失败 ${result.failed} 个，跳过 ${result.skipped} 个${savedNotice}。`, 'warning');
           } else {
             notify(
-              `「${nextTask.groupLabel}」裁剪完成：成功 ${result.succeeded} 个${nextTask.trashOriginal ? '，原片已移入回收站，清单已切换为成品路径可直接试播' : '，清单已切换为成品路径可直接试播'}。`,
+              `「${nextTask.groupLabel}」裁剪完成：成功 ${result.succeeded} 个${savedNotice}${nextTask.trashOriginal ? '，原片已移入回收站，清单已切换为成品路径可直接试播' : '，清单已切换为成品路径可直接试播'}。`,
               'success',
             );
           }
@@ -508,12 +596,17 @@ export function IntroOutroTrimView({
       activeMark.enableOutro && activeMark.outroCutSec > 0 ? `裁掉片尾后 ${activeMark.outroCutSec.toFixed(1)}s` : '',
     ].filter(Boolean).join(' + ');
 
+    const estimatedSavedBytes = groupSpaceStats[activeGroup.id]?.estimatedSavedBytes ?? 0;
+    const savingsLine = estimatedSavedBytes > 0
+      ? `\n预估节省空间：约 ${formatBytes(estimatedSavedBytes)}${trashOriginal ? '' : '（保留原片模式下，清理原片后可释放）'}`
+      : '';
+
     const isQueuedBehind = queueWorkerActiveRef.current || trimQueueRef.current.length > 0;
     const confirmed = await confirmDialog({
       title: isQueuedBehind
         ? `将「${activeGroup.label}」(${targets.length} 个视频) 加入裁剪队列？`
         : `批量裁剪「${activeGroup.label}」的 ${targets.length} 个视频？`,
-      message: `${sideSummary}\n裁剪方式：${modeDesc}\n文件处理：${trashDesc}`,
+      message: `${sideSummary}${savingsLine}\n裁剪方式：${modeDesc}\n文件处理：${trashDesc}`,
       tone: trashOriginal ? 'warning' : 'info',
       confirmLabel: isQueuedBehind ? `加入队列 (${targets.length} 个)` : `开始裁剪 (${targets.length} 个)`,
       cancelLabel: '取消',
@@ -561,6 +654,7 @@ export function IntroOutroTrimView({
     trashOriginal,
     confirmDialog,
     computeItemCuts,
+    groupSpaceStats,
     notify,
     drainTrimQueue,
   ]);
@@ -726,7 +820,10 @@ export function IntroOutroTrimView({
                 const isActive = activeGroup?.id === group.id;
                 const isRunningGroup = runningTrimTask?.groupId === group.id;
                 const queuePos = trimQueue.findIndex((t) => t.groupId === group.id);
-                const doneCount = group.items.filter((item) => itemResults[item.id]?.success && !itemResults[item.id]?.skipped).length;
+                const stats = groupSpaceStats[group.id];
+                const doneCount = stats?.doneCount ?? 0;
+                const actualSavedBytes = stats?.actualSavedBytes ?? 0;
+                const estimatedSavedBytes = stats?.estimatedSavedBytes ?? 0;
                 return (
                   <button
                     key={group.id}
@@ -756,7 +853,21 @@ export function IntroOutroTrimView({
                       )}
                       {group.suggestedIntroSec > 0 && <span>预估片头 ~{group.suggestedIntroSec}s</span>}
                       {group.suggestedOutroSec > 0 && <span>预估片尾 ~{group.suggestedOutroSec}s</span>}
-                      {doneCount > 0 && <span className="is-done">已裁 {doneCount}</span>}
+                      {estimatedSavedBytes > 0 && (
+                        <span className="is-estimate" title="按当前勾选视频与裁剪时长比例估算">
+                          预计省 ~{formatBytes(estimatedSavedBytes)}
+                        </span>
+                      )}
+                      {doneCount > 0 && (
+                        <span
+                          className="is-done"
+                          title={stats && stats.actualOriginalBytes > 0
+                            ? `原体积 ${formatBytes(stats.actualOriginalBytes)} → 裁后 ${formatBytes(stats.actualOutputBytes)}`
+                            : undefined}
+                        >
+                          已裁 {doneCount}{actualSavedBytes > 0 ? ` · 已省 ${formatBytes(actualSavedBytes)}` : ''}
+                        </span>
+                      )}
                     </div>
                   </button>
                 );
@@ -1003,6 +1114,36 @@ export function IntroOutroTrimView({
                 </div>
 
                 <div className="trim-batch-actions">
+                  {(() => {
+                    const activeStats = groupSpaceStats[activeGroup.id];
+                    if (!activeStats) return null;
+                    return (
+                      <>
+                        {activeStats.estimatedSavedBytes > 0 && (
+                          <span
+                            className="trim-savings-pill is-estimate"
+                            title={`按 ${activeStats.estimatedSelectedCount} 个已选视频的裁剪时长比例估算（原总计 ${formatBytes(activeStats.estimatedOriginalBytes)}）${trashOriginal ? '' : '；当前保留原片，清理原片后可释放'}`}
+                          >
+                            预计节省 ~{formatBytes(activeStats.estimatedSavedBytes)}
+                          </span>
+                        )}
+                        {activeStats.doneCount > 0 && activeStats.actualSavedBytes > 0 && (
+                          <span
+                            className="trim-savings-pill is-saved"
+                            title={activeStats.actualOriginalBytes > 0
+                              ? `本组已裁 ${activeStats.doneCount} 个视频：${formatBytes(activeStats.actualOriginalBytes)} → ${formatBytes(activeStats.actualOutputBytes)}${activeStats.keptCount === 0 ? '' : activeStats.trashedCount === 0 ? '（保留原片，清理原片后可释放）' : '（部分原片已保留，清理后可释放）'}`
+                              : `本组已裁 ${activeStats.doneCount} 个视频`}
+                          >
+                            {activeStats.keptCount === 0
+                              ? `已节省 ${formatBytes(activeStats.actualSavedBytes)}`
+                              : activeStats.trashedCount === 0
+                                ? `裁后缩减 ${formatBytes(activeStats.actualSavedBytes)}（保留原片）`
+                                : `裁后缩减 ${formatBytes(activeStats.actualSavedBytes)}（部分保留原片）`}
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                   {activeGroupRunning ? (
                     <button
                       type="button"
@@ -1117,10 +1258,21 @@ export function IntroOutroTrimView({
                           {res ? (
                             res.success && !res.skipped ? (
                               <>
-                                <span className="trim-status-pill is-ok" title={`成品路径：${effectivePath} · 耗时 ${(res.elapsedMs / 1000).toFixed(1)}s`}>
-                                  <Check size={12} />
-                                  {res.modeUsed === 'smart' ? '精准裁剪' : '无损完成'} {(res.elapsedMs / 1000).toFixed(1)}s
-                                </span>
+                                {(() => {
+                                  const savedBytes = typeof res.outputSize === 'number'
+                                    ? Math.max(0, res.originalSize - res.outputSize)
+                                    : 0;
+                                  const sizeDetail = typeof res.outputSize === 'number'
+                                    ? ` · ${formatBytes(res.originalSize)} → ${formatBytes(res.outputSize)}`
+                                    : '';
+                                  return (
+                                    <span className="trim-status-pill is-ok" title={`成品路径：${effectivePath}${sizeDetail} · 耗时 ${(res.elapsedMs / 1000).toFixed(1)}s`}>
+                                      <Check size={12} />
+                                      {res.modeUsed === 'smart' ? '精准裁剪' : '无损完成'} {(res.elapsedMs / 1000).toFixed(1)}s
+                                      {savedBytes > 0 ? ` · 省 ${formatBytes(savedBytes)}` : ''}
+                                    </span>
+                                  );
+                                })()}
                                 <button
                                   type="button"
                                   className="trim-trial-play-btn"
