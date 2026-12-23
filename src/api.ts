@@ -528,6 +528,19 @@ export const api = {
     }
     return window.electronAPI.inspectAudioCaptionStatuses(paths);
   },
+  async simplifyAudioCaptions(paths: string[]): Promise<import('./types').AudioCaptionSimplifyResult> {
+    if (USE_MOCK) {
+      return {
+        success: true,
+        scanned: paths.length,
+        convertedTracks: 0,
+        convertedFiles: 0,
+        unchangedTracks: paths.length,
+        failed: 0,
+      };
+    }
+    return window.electronAPI.simplifyAudioCaptions(paths);
+  },
   async getAudioCaptionTask(): Promise<AudioCaptionTask | null> {
     if (USE_MOCK) return null;
     return window.electronAPI.getAudioCaptionTask();

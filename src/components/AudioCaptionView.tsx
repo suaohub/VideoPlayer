@@ -4,6 +4,7 @@ import {
   AudioLines,
   CheckCircle2,
   FolderOpen,
+  Languages,
   Loader2,
   Play,
   Plus,
@@ -120,6 +121,7 @@ export function AudioCaptionView({
   const [overwritePolicy, setOverwritePolicy] = useState<AudioCaptionOverwritePolicy>('skip');
   const [device, setDevice] = useState<AudioCaptionDevicePreference>('auto');
   const [submitting, setSubmitting] = useState(false);
+  const [simplifying, setSimplifying] = useState(false);
 
   const settingsLoadedRef = useRef(false);
   const lastCompletedCountRef = useRef(-1);
@@ -300,6 +302,26 @@ export function AudioCaptionView({
     });
   }, [active, selectedTrackObjects, taskItemByPath]);
 
+  const selectedCaptionedTracks = useMemo(() => (
+    selectedTrackObjects.filter((track) => {
+      const key = audioCaptionPathKey(track.path);
+      if (taskItemByPath.get(key)?.status === 'running') return false;
+      const info = inspections[key];
+      return info ? info.hasCaption : Boolean(track.has_captions);
+    })
+  ), [selectedTrackObjects, inspections, taskItemByPath]);
+
+  const folderCaptionedTracks = useMemo(() => (
+    folderScopedTracks.filter((track) => {
+      const key = audioCaptionPathKey(track.path);
+      if (taskItemByPath.get(key)?.status === 'running') return false;
+      const info = inspections[key];
+      return info ? info.hasCaption : Boolean(track.has_captions);
+    })
+  ), [folderScopedTracks, inspections, taskItemByPath]);
+
+  const simplifyTargetTracks = selectedCaptionedTracks.length > 0 ? selectedCaptionedTracks : folderCaptionedTracks;
+
   const toggleSelectTrack = (trackPath: string, shiftKey: boolean) => {
     const key = audioCaptionPathKey(trackPath);
     if (shiftKey && anchorPathRef.current) {
@@ -449,6 +471,35 @@ export function AudioCaptionView({
     onRefreshWorkspace?.();
   };
 
+  const handleSimplifyExisting = async () => {
+    if (simplifying || simplifyTargetTracks.length === 0) return;
+    setSimplifying(true);
+    try {
+      const result = await api.simplifyAudioCaptions(simplifyTargetTracks.map((t) => t.path));
+      if (!result.success && result.error) {
+        onNotify(result.error, 'danger');
+      } else if (result.convertedTracks > 0) {
+        const extra = result.failed > 0 ? `，另有 ${result.failed} 首处理失败` : '';
+        onNotify(
+          `已将 ${result.convertedTracks} 首音频的 ${result.convertedFiles} 个歌词/字幕文件转为简体中文${extra}。`,
+          result.failed > 0 ? 'warning' : 'success',
+        );
+        void loadAudioLibrary(true);
+        onRefreshWorkspace?.();
+      } else if (result.failed > 0) {
+        onNotify(`转简体失败（${result.failed} 首）：${result.errors?.[0] ?? '请检查文件读写权限'}`, 'danger');
+      } else if (result.unchangedTracks === 0) {
+        onNotify('未找到可转换的歌词或字幕文件，请刷新状态后重试。', 'info');
+      } else {
+        onNotify(`已检查 ${result.unchangedTracks} 首已有歌词的音频，内容均已是简体中文，无需转换。`, 'info');
+      }
+    } catch (error) {
+      onNotify(`批量转简体失败：${error instanceof Error ? error.message : String(error)}`, 'danger');
+    } finally {
+      setSimplifying(false);
+    }
+  };
+
   const currentRunningItem = captionTask && active ? captionTask.items[captionTask.currentIndex] : null;
   const overallPercent = captionTask ? audioCaptionTaskPercent(captionTask) : 0;
 
@@ -491,6 +542,27 @@ export function AudioCaptionView({
           >
             <RefreshCw size={14} className={loading ? 'caption-wb-spin' : undefined} />
             <span>刷新状态</span>
+          </button>
+
+          <button
+            type="button"
+            className="caption-wb-btn"
+            onClick={() => void handleSimplifyExisting()}
+            disabled={simplifying || loading || simplifyTargetTracks.length === 0}
+            title={
+              selectedCaptionedTracks.length > 0
+                ? `将已勾选的 ${selectedCaptionedTracks.length} 首已有歌词/字幕批量转为简体中文（无需重新识别）`
+                : `将当前范围内全部 ${folderCaptionedTracks.length} 首已有歌词/字幕批量转为简体中文（无需重新识别）`
+            }
+          >
+            {simplifying ? <Loader2 size={14} className="caption-wb-spin" /> : <Languages size={14} />}
+            <span>
+              {simplifying
+                ? '正在转简体…'
+                : selectedCaptionedTracks.length > 0
+                  ? `所选转简体 (${selectedCaptionedTracks.length})`
+                  : '已有歌词转简体'}
+            </span>
           </button>
 
           {!active && captionTask && retryableCount > 0 && (

@@ -376,6 +376,7 @@ export interface ElectronAPI {
   removeAudioCaptionTaskItem: (taskId: string, trackPath: string) => Promise<{ success: boolean; task?: AudioCaptionTask | null; error?: string }>;
   retryAudioCaptionTask: (taskId: string, trackPaths?: string[]) => Promise<{ success: boolean; task?: AudioCaptionTask; error?: string }>;
   inspectAudioCaptionStatuses: (paths: string[]) => Promise<Record<string, AudioCaptionTrackInspection>>;
+  simplifyAudioCaptions: (paths: string[]) => Promise<AudioCaptionSimplifyResult>;
   getAudioCaptionTask: () => Promise<AudioCaptionTask | null>;
   cancelAudioCaptionTask: (taskId: string) => Promise<boolean>;
   dismissAudioCaptionTask: (taskId: string) => Promise<boolean>;
@@ -552,6 +553,17 @@ export interface AudioCaptionTrackInspection {
   cachedSrtExists: boolean;
   lrcLocation?: 'sidecar' | 'appdata';
   model?: AudioTranscriptionModel | 'manual';
+}
+
+export interface AudioCaptionSimplifyResult {
+  success: boolean;
+  scanned: number;
+  convertedTracks: number;
+  convertedFiles: number;
+  unchangedTracks: number;
+  failed: number;
+  errors?: string[];
+  error?: string;
 }
 
 export interface AudioCaptionTaskRequest {

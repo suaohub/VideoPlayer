@@ -6,12 +6,14 @@ import {
 import { request as httpsRequest } from 'node:https';
 import { dirname, extname, join, parse } from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
+import OpenCC from 'opencc-js/t2cn';
 import { isAudioFile } from './media';
 import { resolveBinary } from './mediaTools';
 import type {
   AudioCaptionData,
   AudioCaptionDevicePreference,
   AudioCaptionFormat,
+  AudioCaptionSimplifyResult,
   AudioCaptionSpeedMode,
   AudioCaptionTrackInspection,
   AudioTranscriptionLanguage,
@@ -71,6 +73,15 @@ type ActiveJob = { controller: AbortController; child: ChildProcess | null };
 let activeJob: ActiveJob | null = null;
 let provenanceWriteQueue: Promise<void> = Promise.resolve();
 let sessionGpuAvailable: boolean | null = null;
+let traditionalToSimplifiedConverter: ((text: string) => string) | null = null;
+
+function toSimplifiedChinese(text: string): string {
+  if (!text) return text;
+  if (!traditionalToSimplifiedConverter) {
+    traditionalToSimplifiedConverter = OpenCC.Converter({ from: 't', to: 'cn' });
+  }
+  return traditionalToSimplifiedConverter(text);
+}
 
 function pathsForAudio(userDataPath: string, audioPath: string) {
   const audioStat = stat(audioPath);
@@ -223,6 +234,107 @@ export async function inspectAudioCaptionStatuses(
     };
   }
   return result;
+}
+
+export async function simplifyExistingAudioCaptions(
+  userDataPath: string,
+  audioPaths: string[],
+): Promise<AudioCaptionSimplifyResult> {
+  if (!Array.isArray(audioPaths) || audioPaths.length === 0) {
+    return {
+      success: true,
+      scanned: 0,
+      convertedTracks: 0,
+      convertedFiles: 0,
+      unchangedTracks: 0,
+      failed: 0,
+    };
+  }
+
+  const seen = new Set<string>();
+  const uniquePaths: string[] = [];
+  for (const rawPath of audioPaths) {
+    if (typeof rawPath !== 'string' || !isAudioFile(rawPath)) continue;
+    const key = rawPath.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    uniquePaths.push(rawPath);
+  }
+
+  const provenance = await readCaptionProvenance(userDataPath);
+  let convertedTracks = 0;
+  let convertedFiles = 0;
+  let unchangedTracks = 0;
+  let failed = 0;
+  const errors: string[] = [];
+
+  for (const audioPath of uniquePaths) {
+    const parsed = parse(audioPath);
+    const candidates: Array<{ format: AudioCaptionFormat; path: string }> = [
+      { format: 'lrc', path: join(parsed.dir, `${parsed.name}.lrc`) },
+      { format: 'srt', path: join(parsed.dir, `${parsed.name}.srt`) },
+    ];
+
+    let cache: { identity: string; lrc: string; srt: string } | null = null;
+    try {
+      cache = await pathsForAudio(userDataPath, audioPath);
+      candidates.push(
+        { format: 'lrc', path: cache.lrc },
+        { format: 'srt', path: cache.srt },
+      );
+    } catch { /* audio file may be offline; still try sidecar files */ }
+
+    const existingProvenance = cache ? provenance[cache.identity] : undefined;
+    const provenanceUpdates: Partial<Record<AudioCaptionFormat, CaptionModelRecord>> = {};
+    let trackHadCaption = false;
+    let trackConverted = false;
+    let trackFailed = false;
+
+    for (const candidate of candidates) {
+      try {
+        const content = await readOptional(candidate.path);
+        if (content === null) continue;
+        trackHadCaption = true;
+        const converted = toSimplifiedChinese(content);
+        if (converted === content) continue;
+        await writeAtomically(candidate.path, converted);
+        convertedFiles += 1;
+        trackConverted = true;
+        const prevRecord = existingProvenance?.[candidate.format];
+        if (prevRecord && prevRecord.hash === captionHash(content)) {
+          provenanceUpdates[candidate.format] = {
+            hash: captionHash(converted),
+            model: prevRecord.model,
+          };
+        }
+      } catch (error) {
+        trackFailed = true;
+        if (errors.length < 20) {
+          errors.push(`${parsed.base} (${candidate.format.toUpperCase()}): ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+    }
+
+    if (cache && Object.keys(provenanceUpdates).length > 0) {
+      try {
+        await writeCaptionProvenance(userDataPath, cache.identity, provenanceUpdates);
+      } catch { /* provenance update failure should not revert converted files */ }
+    }
+
+    if (trackConverted) convertedTracks += 1;
+    else if (trackHadCaption && !trackFailed) unchangedTracks += 1;
+    if (trackFailed) failed += 1;
+  }
+
+  return {
+    success: failed === 0,
+    scanned: uniquePaths.length,
+    convertedTracks,
+    convertedFiles,
+    unchangedTracks,
+    failed,
+    errors: errors.length > 0 ? errors : undefined,
+  };
 }
 
 function ensureAudioPath(audioPath: string) {
@@ -766,10 +878,13 @@ export async function generateAudioCaptions(
       throw new Error(`语音识别失败${result.stderr ? `：${result.stderr.slice(-1400)}` : ''}`);
     }
 
-    const [lrc, srt] = await Promise.all([
+    const [rawLrc, rawSrt] = await Promise.all([
       readFile(`${outputBase}.lrc`, 'utf8'),
       readFile(`${outputBase}.srt`, 'utf8'),
     ]);
+    const shouldSimplify = language === 'zh' || language === 'auto';
+    const lrc = shouldSimplify ? toSimplifiedChinese(rawLrc) : rawLrc;
+    const srt = shouldSimplify ? toSimplifiedChinese(rawSrt) : rawSrt;
     const cache = await pathsForAudio(userDataPath, audioPath);
     await mkdir(cache.captionsDirectory, { recursive: true });
     let lrcLocation: 'sidecar' | 'appdata';

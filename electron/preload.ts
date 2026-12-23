@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   removeAudioCaptionTaskItem: (taskId: string, trackPath: string) => ipcRenderer.invoke('remove-audio-caption-task-item', taskId, trackPath),
   retryAudioCaptionTask: (taskId: string, trackPaths?: string[]) => ipcRenderer.invoke('retry-audio-caption-task', taskId, trackPaths),
   inspectAudioCaptionStatuses: (paths: string[]) => ipcRenderer.invoke('inspect-audio-caption-statuses', paths),
+  simplifyAudioCaptions: (paths: string[]) => ipcRenderer.invoke('simplify-audio-captions', paths),
   getAudioCaptionTask: () => ipcRenderer.invoke('get-audio-caption-task'),
   cancelAudioCaptionTask: (taskId: string) => ipcRenderer.invoke('cancel-audio-caption-task', taskId),
   dismissAudioCaptionTask: (taskId: string) => ipcRenderer.invoke('dismiss-audio-caption-task', taskId),

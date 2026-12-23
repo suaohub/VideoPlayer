@@ -12,7 +12,7 @@ import { backfillMissingThumbnails, importFiles, importFolder, listComicPages, m
 import { comicWorkPath, listComicBook } from './comics';
 import { getComicReadingCache } from './comicReadingCache';
 import { getMusicArtwork } from './musicArtwork';
-import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, inspectAudioCaptionStatuses, saveAudioCaption } from './audioTranscription';
+import { attachAudioCaptionFlags, cancelAudioTranscription, generateAudioCaptions, getAudioCaptions, inspectAudioCaptionStatuses, saveAudioCaption, simplifyExistingAudioCaptions } from './audioTranscription';
 import type { AudioTranscriptionModel, AudioCaptionTask, AudioCaptionTaskRequest } from '../src/types';
 import { appendAudioCaptionTracks, startAudioCaptionTask, getAudioCaptionTask, cancelAudioCaptionTask, dismissAudioCaptionTask, removeAudioCaptionTaskItem, retryAudioCaptionTask, stopAudioCaptionTask } from './audioCaptionTasks';
 import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
@@ -633,6 +633,9 @@ const broadcastAudioCaptionTask = (nextTask: AudioCaptionTask | null) => {
 };
 ipcMain.handle('inspect-audio-caption-statuses', (_event, paths: string[]) => (
   inspectAudioCaptionStatuses(app.getPath('userData'), Array.isArray(paths) ? paths : [])
+));
+ipcMain.handle('simplify-audio-captions', (_event, paths: string[]) => (
+  simplifyExistingAudioCaptions(app.getPath('userData'), Array.isArray(paths) ? paths : [])
 ));
 ipcMain.handle('start-audio-caption-task', (_event, request: AudioCaptionTaskRequest) => (
   startAudioCaptionTask(app.getPath('userData'), request, broadcastAudioCaptionTask)
