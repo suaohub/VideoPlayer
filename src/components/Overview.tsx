@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { RecentPlayback, Video } from '../types';
 import type { MediaType } from '../types';
-import { isAudioFile } from '../media';
+import { isAudioFile, isComicExt, isTextFile } from '../media';
 import { formatBytes } from '../formatBytes';
 import './Overview.css';
 import { ThemeScene } from './ThemeScene';
@@ -45,6 +45,21 @@ function formatDuration(seconds: number | null | undefined): string {
   const secs = total % 60;
   if (hours > 0) return `${hours}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   return `${minutes}:${secs.toString().padStart(2, '0')}`;
+}
+
+function formatCharCount(chars: number | null | undefined): string {
+  if (!chars || !Number.isFinite(chars) || chars <= 0) return '0 字';
+  const total = Math.round(chars);
+  if (total >= 10_000) return `${(total / 10_000).toFixed(1)} 万字`;
+  return `${total.toLocaleString()} 字`;
+}
+
+const BOOK_COVER_TONES = ['linen', 'sage', 'slate', 'rose', 'indigo', 'sand'] as const;
+
+function bookCoverTone(name: string): (typeof BOOK_COVER_TONES)[number] {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+  return BOOK_COVER_TONES[Math.abs(hash) % BOOK_COVER_TONES.length];
 }
 
 function formatFileSize(bytes: number): string {
@@ -132,6 +147,25 @@ function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean
   const thumbnail = video.thumbnail_path;
   const [imageLoaded, setImageLoaded] = useState(false);
 
+  if (isTextFile(video.path)) {
+    const cleanTitle = video.name.replace(/\.[^.]+$/, '');
+    const tone = bookCoverTone(cleanTitle);
+    return (
+      <div className={`overview-thumb media-cover-book is-tone-${tone}${compact ? ' is-compact' : ''}`}>
+        <span className="media-cover-book-spine" aria-hidden="true" />
+        {compact ? (
+          <BookOpen size={22} strokeWidth={1.6} />
+        ) : (
+          <div className="media-cover-book-body">
+            <span className="media-cover-book-tag">TXT</span>
+            <strong className="media-cover-book-title">{cleanTitle}</strong>
+            <span className="media-cover-book-rule" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (isAudioFile(video.path)) {
     return (
       <div className="overview-thumb overview-thumb-audio">
@@ -157,6 +191,14 @@ function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean
     return <img className={`overview-thumb overview-thumb-visual${imageLoaded ? ' is-loaded' : ''}`} src={thumbnail} alt="" loading="lazy" onLoad={() => setImageLoaded(true)} onError={() => setImageLoaded(true)} />;
   }
 
+  if (isComicExt(video.ext)) {
+    return (
+      <div className="overview-thumb overview-thumb-empty">
+        <BookOpen size={compact ? 22 : 34} strokeWidth={1.5} />
+      </div>
+    );
+  }
+
   return (
     <div className="overview-thumb overview-thumb-empty">
       <Film size={compact ? 22 : 34} strokeWidth={1.5} />
@@ -180,14 +222,17 @@ function MediaCard({
   playlist?: Video[];
 }) {
   const progressValue = progress != null ? Math.min(1, Math.max(0, progress)) : 0;
+  const isText = isTextFile(video.path);
+  const isComic = isComicExt(video.ext);
+  const isReading = isText || isComic;
   return (
-    <button className={`overview-media-card${className ? ` ${className}` : ''}`} onClick={() => onPlay(video, playlist)} title={`播放 ${video.name}`}>
-      <div className={`overview-media-art${isAudioFile(video.path) ? ' overview-media-art-audio' : ''}`}>
+    <button className={`overview-media-card${className ? ` ${className}` : ''}`} onClick={() => onPlay(video, playlist)} title={`${isReading ? '阅读' : '播放'} ${video.name}`}>
+      <div className={`overview-media-art${isAudioFile(video.path) ? ' overview-media-art-audio' : ''}${isText ? ' overview-media-art-book' : ''}`}>
         <Thumbnail video={video} compact />
         {progress == null && getQualityLabel(video) && <span className="overview-media-quality">{getQualityLabel(video)}</span>}
-        {progress == null && video.duration != null && video.duration > 0 && <span className="overview-media-duration">{formatDuration(video.duration)}</span>}
+        {progress == null && !isReading && video.duration != null && video.duration > 0 && <span className="overview-media-duration">{formatDuration(video.duration)}</span>}
         {progress != null && <span className="overview-media-kind">{mediaKind(video)}</span>}
-        <span className="overview-card-play"><Play size={15} fill="currentColor" /></span>
+        <span className="overview-card-play">{isReading ? <BookOpen size={14} strokeWidth={2.2} /> : <Play size={15} fill="currentColor" />}</span>
         {progress != null && progressValue > 0 && (
           <span className="overview-progress-track"><span style={{ width: `${progressValue * 100}%` }} /></span>
         )}
@@ -260,8 +305,63 @@ export function Overview({
   const companionVideos = [...recentAdded, ...favorites]
     .filter((video, index, all) => video.id !== featuredVideo?.id && all.findIndex((item) => item.id === video.id) === index)
     .slice(0, 4);
-  const featuredDetails = featuredVideo ? getMediaDetails(featuredVideo) : [];
+  const featuredIsNovel = featuredVideo ? isTextFile(featuredVideo.path) : false;
+  const featuredIsComic = featuredVideo ? isComicExt(featuredVideo.ext) : false;
+  const featuredIsAudio = featuredVideo ? isAudioFile(featuredVideo.path) : false;
+  const featuredIsReading = featuredIsNovel || featuredIsComic;
+  const featuredDetails = featuredVideo
+    ? featuredIsNovel
+      ? [
+          'TXT 小说',
+          hero?.item.duration && hero.item.duration > 0 ? `约 ${formatCharCount(hero.item.duration)}` : '',
+          formatFileSize(featuredVideo.size),
+        ].filter(Boolean)
+      : featuredIsComic
+        ? [
+            '漫画',
+            hero?.item.duration && hero.item.duration > 0
+              ? `共 ${Math.floor(hero.item.duration)} 页`
+              : featuredVideo.size > 0 ? `${featuredVideo.size} 页` : '',
+          ].filter(Boolean)
+        : getMediaDetails(featuredVideo)
+    : [];
   const featuredQuality = featuredVideo ? getQualityLabel(featuredVideo) : '';
+  const heroLabel = hero
+    ? featuredIsNovel
+      ? `继续阅读 · ${formatRelativeTime(hero.item.last_played_at, '刚刚阅读')}`
+      : featuredIsComic
+        ? `继续漫画 · ${formatRelativeTime(hero.item.last_played_at, '刚刚阅读')}`
+        : featuredIsAudio
+          ? `继续收听 · ${formatRelativeTime(hero.item.last_played_at, '刚刚播放')}`
+          : `继续${mediaKind(hero.item)} · ${formatRelativeTime(hero.item.last_played_at, '刚刚播放')}`
+    : '来自最近添加';
+  const heroSubtitle = hero
+    ? featuredIsReading
+      ? '从上次离开的地方继续阅读'
+      : featuredIsAudio
+        ? '从上次离开的地方继续收听'
+        : '从上次离开的地方继续播放'
+    : featuredIsReading ? '打开这部作品开始阅读' : '打开这部作品';
+  const heroProgressLabel = hero
+    ? featuredIsNovel
+      ? `已读 ${formatCharCount(hero.item.position)}${hero.item.duration && hero.item.duration > 0 ? ` / ${formatCharCount(hero.item.duration)}` : ''}`
+      : featuredIsComic
+        ? (() => {
+          const currentPage = Math.max(1, Math.floor(hero.item.position) + 1);
+          const totalPages = hero.item.duration && hero.item.duration > 0 ? Math.floor(hero.item.duration) : 0;
+          return totalPages > 0
+            ? `已读至第 ${Math.min(currentPage, totalPages)} 页 / 共 ${totalPages} 页`
+            : `已读至第 ${currentPage} 页`;
+        })()
+        : featuredIsAudio
+          ? `已收听 ${formatDuration(hero.item.position)}`
+          : `已观看 ${formatDuration(hero.item.position)}`
+    : '';
+  const heroActionLabel = featuredIsReading
+    ? (hero ? '继续阅读' : '阅读')
+    : featuredIsAudio
+      ? (hero ? '继续收听' : '播放')
+      : '播放';
 
   return (
     <div className="overview-page">
@@ -271,19 +371,19 @@ export function Overview({
       </div>
       <div className="overview-featured-layout">
       {featuredVideo ? (
-        <button className="overview-hero-feature overview-enter-feature" onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)} title={`${hero ? '继续播放' : '播放'} ${featuredVideo.name}`}>
+        <button className="overview-hero-feature overview-enter-feature" onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)} title={`${heroActionLabel} ${featuredVideo.name}`}>
           <ThemeScene palette={themePalette} />
-          <div className="overview-hero-poster"><Thumbnail video={featuredVideo} compact /></div>
+          <div className="overview-hero-poster"><Thumbnail video={featuredVideo} /></div>
           <span className="overview-hero-kicker"><b>01</b><span />{hero ? '接着上次继续' : '本月精选'}</span>
           {featuredQuality && <span className="overview-hero-quality">{featuredQuality}</span>}
           <div className="overview-hero-feature-copy">
-            <span className="overview-hero-feature-label">{hero ? `继续${mediaKind(hero.item)} · ${formatRelativeTime(hero.item.last_played_at)}` : '来自最近添加'}</span>
+            <span className="overview-hero-feature-label">{heroLabel}</span>
             <strong>{featuredVideo.name}</strong>
-            <span>{hero ? '从上次离开的地方继续播放' : '打开这部作品'}</span>
-            {heroProgress != null && <div className="overview-hero-progress"><span className="overview-hero-progress-label">已观看 {formatDuration(hero.item.position)}</span><b>{heroProgress}%</b><span className="overview-hero-progress-track"><i style={{ width: `${heroProgress}%` }} /></span></div>}
+            <span>{heroSubtitle}</span>
+            {heroProgress != null && <div className="overview-hero-progress"><span className="overview-hero-progress-label">{heroProgressLabel}</span><b>{heroProgress}%</b><span className="overview-hero-progress-track"><i style={{ width: `${heroProgress}%` }} /></span></div>}
             {featuredDetails.length > 0 && <div className="overview-hero-meta">{featuredDetails.map((detail) => <span key={detail}>{detail}</span>)}</div>}
           </div>
-          <span className="overview-hero-play"><Play size={20} fill="currentColor" /><span>播放</span></span>
+          <span className="overview-hero-play">{featuredIsReading ? <BookOpen size={15} strokeWidth={2.2} /> : <Play size={20} fill="currentColor" />}<span>{heroActionLabel}</span></span>
         </button>
       ) : (
         <div className="overview-hero-empty overview-enter-feature">
@@ -295,14 +395,17 @@ export function Overview({
 
       <aside className="overview-collection-rail overview-enter-rail" aria-label="片单推荐">
         <div className="overview-rail-heading"><span>CURATED LIST / 02</span><strong>为你选的片单</strong><i /></div>
-        {companionVideos.length > 0 ? companionVideos.map((video, index) => (
-          <button className="overview-pick-card" key={video.id} onClick={() => onPlay(video, companionVideos)} title={`播放 ${video.name}`}>
-            <span className="overview-pick-index">0{index + 1}</span>
-            <div className="overview-pick-art"><Thumbnail video={video} compact /></div>
-            <span className="overview-pick-copy"><strong>{video.name}</strong><small>{[formatDuration(video.duration), getQualityLabel(video) || mediaKind(video)].filter(Boolean).join(' · ')}</small></span>
-            <ChevronRight size={14} />
-          </button>
-        )) : (
+        {companionVideos.length > 0 ? companionVideos.map((video, index) => {
+          const isPickReading = isTextFile(video.path) || isComicExt(video.ext);
+          return (
+            <button className="overview-pick-card" key={video.id} onClick={() => onPlay(video, companionVideos)} title={`${isPickReading ? '阅读' : '播放'} ${video.name}`}>
+              <span className="overview-pick-index">0{index + 1}</span>
+              <div className="overview-pick-art"><Thumbnail video={video} compact /></div>
+              <span className="overview-pick-copy"><strong>{video.name}</strong><small>{[!isPickReading ? formatDuration(video.duration) : '', getQualityLabel(video) || mediaKind(video)].filter(Boolean).join(' · ')}</small></span>
+              <ChevronRight size={14} />
+            </button>
+          );
+        }) : (
           <>
             <div className="overview-rail-stat overview-rail-stat-primary"><Film size={16} /><span>片库内容</span><strong>{totalVideos.toLocaleString()}</strong></div>
             <div className="overview-rail-stat"><Heart size={16} /><span>收藏作品</span><strong>{totalFavorites.toLocaleString()}</strong></div>
@@ -321,7 +424,8 @@ export function Overview({
           <div className="overview-card-row overview-continue-row" ref={continueRowRef}>
             {validContinue.map(({ item, video }) => {
               const progress = item.duration && item.duration > 0 ? item.position / item.duration : 0;
-              return <MediaCard key={`${item.path}-${item.last_played_at}`} video={video} className="overview-continue-card" progress={progress} meta={`${mediaKind(item)} · ${Math.round(Math.min(1, progress) * 100)}% · ${formatRelativeTime(item.last_played_at)}`} onPlay={onPlay} playlist={validContinue.map((entry) => entry.video)} />;
+              const isReadingItem = isTextFile(video.path) || isComicExt(video.ext);
+              return <MediaCard key={`${item.path}-${item.last_played_at}`} video={video} className="overview-continue-card" progress={progress} meta={`${mediaKind(item)} · ${Math.round(Math.min(1, progress) * 100)}% · ${formatRelativeTime(item.last_played_at, isReadingItem ? '刚刚阅读' : '刚刚播放')}`} onPlay={onPlay} playlist={validContinue.map((entry) => entry.video)} />;
             })}
           </div>
         </section>

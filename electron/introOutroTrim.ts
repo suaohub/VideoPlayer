@@ -9,6 +9,7 @@ import { getDb } from './db';
 import { isVideoFile } from './media';
 import { resolveBinary } from './mediaTools';
 import { normalizeThumbnailUrl, thumbnailFilePathFromUrl } from './thumbnail';
+import { requeueThumbnails } from './thumbnailQueue';
 import type {
   TrimBatchItemResult,
   TrimBatchProgress,
@@ -1097,13 +1098,14 @@ export async function executeIntroOutroTrimBatch(
         updateVideoStmt.run(replacedStat.size, verified.duration, Math.floor(replacedStat.mtimeMs), job.videoId);
         clearSequenceCacheForPath(job.path);
 
-        // Remove stale thumbnail file so it regenerates cleanly from the trimmed video
+        // Remove stale thumbnail file and immediately queue regeneration from the trimmed video
         if (oldRow?.thumbnail_path) {
           const thumbDiskPath = thumbnailFilePathFromUrl(oldRow.thumbnail_path);
           if (thumbDiskPath) {
             await unlink(thumbDiskPath).catch(() => {});
           }
         }
+        requeueThumbnails([job.videoId]);
       } else {
         finalPath = await chooseSiblingTrimOutputPath(job.path);
         await rename(tempOut, finalPath);

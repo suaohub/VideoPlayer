@@ -183,6 +183,16 @@ export function enqueueThumbnails(ids: number[], priorityIds: number[] = []) {
   pump();
 }
 
+// 强制将指定视频重新加入缩略图队列（例如裁剪覆盖原片后自动重建缩略图）。
+export function requeueThumbnails(ids: number[]) {
+  const uniqueIds = Array.from(new Set(ids.filter((id) => Number.isInteger(id) && id > 0)));
+  if (uniqueIds.length === 0) return;
+  for (const id of uniqueIds) {
+    blocked.delete(id);
+  }
+  enqueueThumbnails(uniqueIds, uniqueIds);
+}
+
 export function getThumbnailProgress(): ThumbnailProgress {
   return { batchId, done: doneCount, completed: completedCount, failed: failedCount, skipped: skippedCount,
     total: totalCount, active, pending: pending.length, paused: paused || playbackActive, boosted: boostMode,
@@ -290,6 +300,9 @@ async function processOne(id: number, signal: AbortSignal): Promise<ThumbnailOut
       recordThumbnailFailure(row.path, '未能生成有效的缩略图。');
       return 'failed';
     }
+    const freshThumbUrl = thumb.thumbnail_path.startsWith('thumb://')
+      ? `${thumb.thumbnail_path.split(/[?#]/, 1)[0]}?v=${Date.now()}`
+      : thumb.thumbnail_path;
     const updated = db.prepare(`
       UPDATE videos
       SET thumbnail_path = COALESCE(?, thumbnail_path),
@@ -298,12 +311,12 @@ async function processOne(id: number, signal: AbortSignal): Promise<ThumbnailOut
           height = COALESCE(?, height),
           aspect_ratio = COALESCE(?, aspect_ratio)
       WHERE id = ? AND path = ? AND size IS ? AND mtime IS ?
-    `).run(thumb.thumbnail_path, thumb.duration, thumb.width, thumb.height, thumb.aspect_ratio, id, row.path, row.size, row.mtime);
+    `).run(freshThumbUrl, thumb.duration, thumb.width, thumb.height, thumb.aspect_ratio, id, row.path, row.size, row.mtime);
     if (!updated.changes) return 'skipped';
 
     onReady?.({
       id,
-      thumbnail_path: thumb.thumbnail_path,
+      thumbnail_path: freshThumbUrl,
       duration: thumb.duration,
       width: thumb.width,
       height: thumb.height,

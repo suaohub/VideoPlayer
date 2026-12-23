@@ -498,15 +498,6 @@ function App() {
     }
   }, [notify, selectedFolderIds, search, showFavorited, showFavoritedInList, mediaType, sortBy, sortDir]);
 
-  // 设置中心打开时不让后台缩略图事件反复重排整张媒体网格；关闭后只刷新一次。
-  useEffect(() => {
-    settingsOpenRef.current = settingsOpen;
-    if (!settingsOpen && pendingThumbnailRefreshRef.current) {
-      pendingThumbnailRefreshRef.current = false;
-      setThumbProgress(null);
-      void loadVideos();
-    }
-  }, [settingsOpen, loadVideos]);
 
   // 整理预览使用完整的视频记录，不受当前搜索、收藏和目录筛选影响。
   // 视频移动后 source_path 仍保留，因此预览和再次标记始终基于原始文件记录。
@@ -611,6 +602,17 @@ function App() {
       if (requestId === overviewRequestId.current) setOverviewLoading(false);
     }
   }, [isUnmountedPath]);
+
+  // 设置中心打开时不让后台缩略图事件反复重排整张媒体网格；关闭后只刷新一次。
+  useEffect(() => {
+    settingsOpenRef.current = settingsOpen;
+    if (!settingsOpen && pendingThumbnailRefreshRef.current) {
+      pendingThumbnailRefreshRef.current = false;
+      setThumbProgress(null);
+      void loadVideos();
+      void loadOverview();
+    }
+  }, [settingsOpen, loadVideos, loadOverview]);
 
   useEffect(() => {
     let active = true;
@@ -1031,7 +1033,7 @@ function App() {
       if (pendingThumbs.size === 0) return;
       const batch = new Map(pendingThumbs);
       pendingThumbs.clear();
-      startTransition(() => setVideos((prev) => {
+      const patchVideoList = (prev: Video[]): Video[] => {
         let changed = false;
         const next = prev.map((video) => {
           const data = batch.get(video.id);
@@ -1047,7 +1049,29 @@ function App() {
           };
         });
         return changed ? next : prev;
-      }));
+      };
+      startTransition(() => {
+        setVideos(patchVideoList);
+        setOverviewRecentAdded(patchVideoList);
+        setOverviewFavorites(patchVideoList);
+        setOverviewRecentPlayback((prev) => {
+          let changed = false;
+          const next = prev.map((item) => {
+            if (item.id == null) return item;
+            const data = batch.get(item.id);
+            if (!data) return item;
+            changed = true;
+            return {
+              ...item,
+              thumbnail_path: data.thumbnail_path ?? item.thumbnail_path,
+              width: data.width ?? item.width,
+              height: data.height ?? item.height,
+              aspect_ratio: data.aspect_ratio ?? item.aspect_ratio,
+            };
+          });
+          return changed ? next : prev;
+        });
+      });
     };
     const offReady = api.onThumbnailReady((data) => {
       if (settingsOpenRef.current) {
@@ -1069,6 +1093,7 @@ function App() {
         thumbnailSummaryBatchRef.current = data.batchId;
         if (data.failed > 0) notify(`缩略图生成结束：成功 ${data.completed} 个，部分生成失败（${data.failed} 个）。请到健康中心查看失败日志。`, 'warning');
         void loadLibraryHealth();
+        void loadOverview();
       }
       if (settingsOpenRef.current) return;
       // done === total 视为一轮结束，清掉进度条
@@ -1089,7 +1114,7 @@ function App() {
       offReady?.();
       offProgress?.();
     };
-  }, [loadLibraryHealth, notify]);
+  }, [loadLibraryHealth, loadOverview, notify]);
 
   // 删除和整理由主进程执行，显示逐项进度，避免长操作看起来像卡死。
   useEffect(() => {
@@ -3047,14 +3072,20 @@ function App() {
         <TextReader
           video={readingText}
           appTheme={theme}
-          onClose={() => setReadingText(null)}
+          onClose={() => {
+            setReadingText(null);
+            void loadOverview();
+          }}
         />
       )}
 
       {readingComic && (
         <ComicReader
           video={readingComic}
-          onClose={() => setReadingComic(null)}
+          onClose={() => {
+            setReadingComic(null);
+            void loadOverview();
+          }}
         />
       )}
 
