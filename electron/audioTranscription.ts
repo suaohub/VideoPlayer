@@ -78,7 +78,9 @@ let traditionalToSimplifiedConverter: ((text: string) => string) | null = null;
 function toSimplifiedChinese(text: string): string {
   if (!text) return text;
   if (!traditionalToSimplifiedConverter) {
-    traditionalToSimplifiedConverter = OpenCC.Converter({ from: 't', to: 'cn' });
+    const converter: (input: string) => string = OpenCC.Converter({ from: 't', to: 'cn' });
+    traditionalToSimplifiedConverter = converter;
+    return converter(text);
   }
   return traditionalToSimplifiedConverter(text);
 }
