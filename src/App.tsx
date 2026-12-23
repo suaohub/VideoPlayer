@@ -1740,14 +1740,14 @@ function App() {
     return true;
   };
 
-  const handleCreateOrganizeCategory = async (name: string): Promise<boolean> => {
+  const handleCreateOrganizeCategory = async (name: string): Promise<OrganizeCategory | boolean> => {
     const result = await api.createOrganizeCategory(name);
     if (!result.success) {
       notify(`新建分类失败：${result.error ?? '未知错误'}`, 'danger');
       return false;
     }
     await refreshOrganizeCategories();
-    return true;
+    return result.category ?? true;
   };
 
   const handleDeleteOrganizeCategory = async (categoryId: number) => {

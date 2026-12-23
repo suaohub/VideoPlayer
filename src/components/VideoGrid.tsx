@@ -1,7 +1,7 @@
 import { memo, useRef, useState, useEffect, useCallback, useLayoutEffect, useMemo } from 'react';
 import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus, Stamp, Eraser, Minimize2 } from 'lucide-react';
+import { Film, Music2, BookOpen, RefreshCw, FolderOpen, Heart, Plus, Stamp, Eraser, Minimize2, X } from 'lucide-react';
 import { OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
 import { formatBytes } from '../formatBytes';
@@ -738,6 +738,13 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const [newBatchCategoryName, setNewBatchCategoryName] = useState('');
   const [batchActionBusy, setBatchActionBusy] = useState(false);
   const [categoryActionBusy, setCategoryActionBusy] = useState(false);
+  const [tooltipCreateOpen, setTooltipCreateOpen] = useState(false);
+  const [newTooltipCategoryName, setNewTooltipCategoryName] = useState('');
+  const [creatingTooltipCategory, setCreatingTooltipCategory] = useState(false);
+  const tooltipCreateOpenRef = useRef(false);
+  tooltipCreateOpenRef.current = tooltipCreateOpen;
+  const tooltipCreateInputRef = useRef<HTMLInputElement | null>(null);
+  const categoryTooltipElRef = useRef<HTMLDivElement | null>(null);
   const [categoryTooltipTarget, setCategoryTooltipTarget] = useState<{
     video: Video;
     videoId: number;
@@ -932,6 +939,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   }, [stopCategoryTooltipSync]);
 
   const showCategoryTooltip = useCallback((video: Video, element: HTMLDivElement) => {
+    if (tooltipCreateOpenRef.current) return;
     clearCategoryTooltipHideTimer();
     if (!isVideoFile(video.ext)) {
       stopCategoryTooltipSync();
@@ -1055,6 +1063,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   }, [categoryTooltipTarget]);
 
   const scheduleCategoryTooltipHide = useCallback(() => {
+    if (tooltipCreateOpenRef.current) return;
     clearCategoryTooltipHideTimer();
     categoryTooltipHideTimer.current = window.setTimeout(() => {
       categoryTooltipHideTimer.current = null;
@@ -1062,6 +1071,29 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       setCategoryTooltipTarget(null);
     }, 140);
   }, [clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
+
+  useEffect(() => {
+    if (!tooltipCreateOpen) return;
+    window.requestAnimationFrame(() => tooltipCreateInputRef.current?.focus());
+    const handleOutsidePointerDown = (event: PointerEvent) => {
+      const targetNode = event.target as Node | null;
+      if (targetNode && categoryTooltipElRef.current?.contains(targetNode)) return;
+      setTooltipCreateOpen(false);
+      setNewTooltipCategoryName('');
+      clearCategoryTooltipHideTimer();
+      stopCategoryTooltipSync();
+      setCategoryTooltipTarget(null);
+    };
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
+    return () => window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
+  }, [tooltipCreateOpen, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
+
+  useEffect(() => {
+    if (!categoryTooltipTarget) {
+      setTooltipCreateOpen(false);
+      setNewTooltipCategoryName('');
+    }
+  }, [categoryTooltipTarget]);
 
   useEffect(() => () => {
     clearCategoryTooltipHideTimer();
@@ -1612,6 +1644,30 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     if (created !== false) setNewBatchCategoryName('');
   };
 
+  const handleCreateTooltipCategory = async (
+    videoId: number,
+    targetRect: { left: number; top: number; width: number; height: number },
+  ) => {
+    const name = newTooltipCategoryName.trim();
+    if (!name || !onCreateOrganizeCategory || creatingTooltipCategory || categoryActionBusy) return;
+    setCreatingTooltipCategory(true);
+    try {
+      const created = await onCreateOrganizeCategory(name);
+      if (created === false) {
+        tooltipCreateInputRef.current?.focus();
+        return;
+      }
+      setNewTooltipCategoryName('');
+      setTooltipCreateOpen(false);
+      tooltipCreateOpenRef.current = false;
+      if (created && typeof created === 'object' && 'id' in created && typeof (created as { id?: unknown }).id === 'number') {
+        await applyCategoryFromTooltip(videoId, (created as { id: number }).id, targetRect);
+      }
+    } finally {
+      setCreatingTooltipCategory(false);
+    }
+  };
+
   const handleCreateStampCategory = async () => {
     const name = newStampCategoryName.trim();
     if (!name || !onCreateOrganizeCategory) return;
@@ -1732,6 +1788,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               : Math.max(8, categoryTooltipTarget.rect.top - 44);
             return createPortal(
               <div
+                ref={categoryTooltipElRef}
                 className="category-tooltip"
                 style={{
                   position: 'fixed',
@@ -1826,7 +1883,138 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                     {category.name}
                   </button>
                 ))}
-                {activeOrganizeCategories.length === 0 && (
+                {onCreateOrganizeCategory ? (
+                  tooltipCreateOpen ? (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        void handleCreateTooltipCategory(targetVideo.id, categoryTooltipTarget.rect);
+                      }}
+                      style={{
+                        flex: '1 1 100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        minWidth: 0,
+                        marginTop: 2,
+                      }}
+                    >
+                      <input
+                        ref={tooltipCreateInputRef}
+                        value={newTooltipCategoryName}
+                        onChange={(event) => setNewTooltipCategoryName(event.target.value)}
+                        onKeyDown={(event) => {
+                          event.stopPropagation();
+                          if (event.key === 'Escape') {
+                            event.preventDefault();
+                            setTooltipCreateOpen(false);
+                            setNewTooltipCategoryName('');
+                          }
+                        }}
+                        disabled={creatingTooltipCategory}
+                        aria-label="新建整理分类名称"
+                        placeholder="输入分类名，回车创建…"
+                        maxLength={80}
+                        style={{
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                          height: 27,
+                          padding: '0 8px',
+                          border: '1px solid var(--accent)',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--bg-hover)',
+                          color: 'var(--text-primary)',
+                          fontSize: 11,
+                          outline: 'none',
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="category-tooltip-button is-selected"
+                        disabled={creatingTooltipCategory || !newTooltipCategoryName.trim()}
+                        title="创建并应用分类"
+                        aria-label="创建并应用分类"
+                        style={{
+                          flex: '0 0 auto',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 27,
+                          height: 27,
+                          padding: 0,
+                          border: '1px solid var(--accent)',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--accent)',
+                          color: 'var(--accent-contrast)',
+                          cursor: creatingTooltipCategory || !newTooltipCategoryName.trim() ? 'default' : 'pointer',
+                          opacity: creatingTooltipCategory || !newTooltipCategoryName.trim() ? 0.5 : 1,
+                        }}
+                      >
+                        <Plus size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="category-tooltip-button"
+                        disabled={creatingTooltipCategory}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setTooltipCreateOpen(false);
+                          setNewTooltipCategoryName('');
+                        }}
+                        title="取消"
+                        aria-label="取消新建分类"
+                        style={{
+                          flex: '0 0 auto',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          width: 27,
+                          height: 27,
+                          padding: 0,
+                          border: '1px solid var(--line-default)',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--bg-hover)',
+                          color: 'var(--text-secondary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className="category-tooltip-button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        clearCategoryTooltipHideTimer();
+                        setTooltipCreateOpen(true);
+                      }}
+                      disabled={categoryActionBusy}
+                      title="直接新建整理分类"
+                      aria-label="新建分类"
+                      style={{
+                        flex: '0 0 auto',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        height: 27,
+                        padding: '0 9px',
+                        border: '1px dashed var(--line-default)',
+                        borderRadius: 'var(--radius-sm)',
+                        background: 'transparent',
+                        color: 'var(--text-secondary)',
+                        fontSize: 11,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <Plus size={12} />
+                      <span>{activeOrganizeCategories.length === 0 ? '新建分类' : '新建'}</span>
+                    </button>
+                  )
+                ) : activeOrganizeCategories.length === 0 && (
                   <span style={{ color: 'var(--text-secondary)', fontSize: 11, whiteSpace: 'nowrap', padding: '0 4px' }}>
                     请先在设置中创建或启用分类
                   </span>
