@@ -1736,12 +1736,34 @@ function App() {
         ? { ...video, organize_category_id: null }
         : video
     )));
-    setOrganizePreviewVideos((prev) => prev.map((video) => (
-      video.organize_category_id === categoryId
+    setOrganizePreviewVideos((prev) => prev.filter((video) => video.organize_category_id !== categoryId));
+    setOrganizePreviewCategoryId((prev) => (prev === categoryId ? null : prev));
+    setStampCategoryId((prev) => (prev === categoryId ? null : prev));
+    await refreshOrganizeCategories();
+  };
+
+  const handleBatchDeleteOrganizeCategories = async (categoryIds: number[]): Promise<boolean> => {
+    const ids = Array.from(new Set(categoryIds.filter((id) => Number.isInteger(id) && id > 0)));
+    if (ids.length === 0) return false;
+    const result = await api.batchDeleteOrganizeCategories(ids);
+    if (!result.success) {
+      notify(`批量删除分类失败：${result.error ?? '未知错误'}`, 'danger');
+      return false;
+    }
+    const idSet = new Set(ids);
+    setVideos((prev) => prev.map((video) => (
+      video.organize_category_id != null && idSet.has(video.organize_category_id)
         ? { ...video, organize_category_id: null }
         : video
     )));
+    setOrganizePreviewVideos((prev) => prev.filter((video) => (
+      video.organize_category_id != null && !idSet.has(video.organize_category_id)
+    )));
+    setOrganizePreviewCategoryId((prev) => (prev != null && idSet.has(prev) ? null : prev));
+    setStampCategoryId((prev) => (prev != null && idSet.has(prev) ? null : prev));
     await refreshOrganizeCategories();
+    notify(`已删除 ${result.deletedCount ?? ids.length} 个分类标签。`, 'success');
+    return true;
   };
 
   const handleToggleOrganizeCategory = async (categoryId: number, enabled: boolean) => {
@@ -3078,6 +3100,7 @@ function App() {
           organizeCategories={organizeCategories}
           onCreateOrganizeCategory={handleCreateOrganizeCategory}
           onDeleteOrganizeCategory={handleDeleteOrganizeCategory}
+          onBatchDeleteOrganizeCategories={handleBatchDeleteOrganizeCategories}
           onToggleOrganizeCategory={handleToggleOrganizeCategory}
           onReorderOrganizeCategories={handleReorderOrganizeCategories}
           organizeOutputPath={organizeOutputPath}

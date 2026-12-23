@@ -883,6 +883,30 @@ export function deleteOrganizeCategory(categoryId: number) {
   tx();
 }
 
+export function batchDeleteOrganizeCategories(categoryIds: number[]): number {
+  const uniqueIds = Array.from(
+    new Set(categoryIds.filter((id): id is number => Number.isInteger(id) && id > 0))
+  );
+  if (uniqueIds.length === 0) return 0;
+
+  const db = getDb();
+  const CHUNK_SIZE = 500;
+  let totalDeleted = 0;
+
+  const tx = db.transaction(() => {
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(', ');
+      db.prepare(`DELETE FROM video_organize_categories WHERE category_id IN (${placeholders})`).run(...chunk);
+      const result = db.prepare(`DELETE FROM organize_categories WHERE id IN (${placeholders})`).run(...chunk);
+      totalDeleted += result.changes;
+    }
+  });
+
+  tx();
+  return totalDeleted;
+}
+
 export function reorderOrganizeCategories(categoryIds: number[]): void {
   const db = getDb();
   const existingIds = (db.prepare('SELECT id FROM organize_categories ORDER BY enabled DESC, sort_order ASC, id ASC').all() as Array<{ id: number }>).map((row) => row.id);

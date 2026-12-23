@@ -146,6 +146,10 @@ export const api = {
     if (USE_MOCK) return { success: true };
     return window.electronAPI.deleteOrganizeCategory(categoryId);
   },
+  async batchDeleteOrganizeCategories(categoryIds: number[]) {
+    if (USE_MOCK) return { success: true, deletedCount: categoryIds.length };
+    return window.electronAPI.batchDeleteOrganizeCategories(categoryIds);
+  },
   async reorderOrganizeCategories(categoryIds: number[]) {
     if (USE_MOCK) return { success: true };
     return window.electronAPI.reorderOrganizeCategories(categoryIds);

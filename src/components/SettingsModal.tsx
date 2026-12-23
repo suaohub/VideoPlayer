@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Settings, X, Search, FolderPlus, Loader2, Trash2, Image as ImageIcon, FolderKanban, Plus, FolderOpen, EyeOff, SlidersHorizontal, RefreshCw, GripVertical, Film, Zap, Info, type LucideIcon,
+  Settings, X, Search, FolderPlus, Loader2, Trash2, Image as ImageIcon, FolderKanban, Plus, FolderOpen, EyeOff, SlidersHorizontal, RefreshCw, GripVertical, Film, Zap, Info, ListChecks, type LucideIcon,
 } from 'lucide-react';
 import { Folder, ImportProgress, MediaNavMode, OrganizeCategory, Theme } from '../types';
 import { api } from '../api';
@@ -48,6 +48,7 @@ export interface SettingsModalProps {
   organizeCategories: OrganizeCategory[];
   onCreateOrganizeCategory: (name: string) => void;
   onDeleteOrganizeCategory: (categoryId: number) => void;
+  onBatchDeleteOrganizeCategories: (categoryIds: number[]) => void | Promise<boolean | void>;
   onToggleOrganizeCategory: (categoryId: number, enabled: boolean) => void;
   onReorderOrganizeCategories: (categoryIds: number[]) => void;
   organizeOutputPath: string | null;
@@ -97,7 +98,7 @@ export function SettingsModal(props: SettingsModalProps) {
   const {
     onClose, importing, refreshing, hiddenFolders, settingsBackdropBlur,
     organizeCategories,
-    onCreateOrganizeCategory, onDeleteOrganizeCategory, onToggleOrganizeCategory,
+    onCreateOrganizeCategory, onDeleteOrganizeCategory, onBatchDeleteOrganizeCategories, onToggleOrganizeCategory,
     onReorderOrganizeCategories,
     organizeOutputPath, onSelectOrganizeOutputFolder, onClearOrganizeOutputFolder,
     onOrganizeFolder, organizing,
@@ -105,6 +106,11 @@ export function SettingsModal(props: SettingsModalProps) {
   const [newCategoryName, setNewCategoryName] = useState('');
   const [categorySearch, setCategorySearch] = useState('');
   const categorySearchRef = useRef<HTMLInputElement>(null);
+  const [categoryBatchMode, setCategoryBatchMode] = useState(false);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<Set<number>>(new Set());
+  const [batchDeletingCategories, setBatchDeletingCategories] = useState(false);
+  const categorySelectAnchorRef = useRef<number | null>(null);
+  const checkboxShiftKeyRef = useRef(false);
   const [activeSection, setActiveSection] = useState<SettingsSection>('library');
   const [tabOrder, setTabOrder] = useState<SettingsSection[]>(DEFAULT_SETTINGS_TAB_ORDER);
   const [draggingTab, setDraggingTab] = useState<SettingsSection | null>(null);
@@ -188,12 +194,124 @@ export function SettingsModal(props: SettingsModalProps) {
   };
 
   useEffect(() => {
+    const validIds = new Set(organizeCategories.map((item) => item.id));
+    setSelectedCategoryIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<number>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+    if (organizeCategories.length === 0) {
+      setCategoryBatchMode(false);
+      categorySelectAnchorRef.current = null;
+    }
+  }, [organizeCategories]);
+
+  useEffect(() => {
+    if (activeSection !== 'organize' && categoryBatchMode) {
+      setCategoryBatchMode(false);
+      setSelectedCategoryIds(new Set());
+      categorySelectAnchorRef.current = null;
+    }
+  }, [activeSection, categoryBatchMode]);
+
+  const toggleCategoryBatchMode = () => {
+    if (batchDeletingCategories) return;
+    setCategoryBatchMode((prev) => !prev);
+    setSelectedCategoryIds(new Set());
+    categorySelectAnchorRef.current = null;
+    setDraggingCategoryId(null);
+    setDropCategoryId(null);
+  };
+
+  const toggleCategorySelection = (categoryId: number, shiftKey = false) => {
+    if (batchDeletingCategories) return;
+    const anchorId = categorySelectAnchorRef.current;
+    if (shiftKey && anchorId != null) {
+      const anchorIndex = visibleCategories.findIndex((item) => item.id === anchorId);
+      const currentIndex = visibleCategories.findIndex((item) => item.id === categoryId);
+      if (anchorIndex >= 0 && currentIndex >= 0) {
+        const [start, end] = anchorIndex < currentIndex ? [anchorIndex, currentIndex] : [currentIndex, anchorIndex];
+        const rangeIds = visibleCategories.slice(start, end + 1).map((item) => item.id);
+        setSelectedCategoryIds((prev) => new Set([...prev, ...rangeIds]));
+        return;
+      }
+    }
+    setSelectedCategoryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) next.delete(categoryId);
+      else next.add(categoryId);
+      return next;
+    });
+    categorySelectAnchorRef.current = categoryId;
+  };
+
+  const allVisibleSelected = visibleCategories.length > 0
+    && visibleCategories.every((category) => selectedCategoryIds.has(category.id));
+  const selectedCategoryCount = selectedCategoryIds.size;
+
+  const toggleSelectAllVisibleCategories = () => {
+    if (batchDeletingCategories || visibleCategories.length === 0) return;
+    const visibleIds = visibleCategories.map((category) => category.id);
+    setSelectedCategoryIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const id of visibleIds) next.delete(id);
+      } else {
+        for (const id of visibleIds) next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleBatchDeleteSelectedCategories = async () => {
+    if (batchDeletingCategories || selectedCategoryIds.size === 0) return;
+    const ids = Array.from(selectedCategoryIds);
+    const affectedVideoCount = organizeCategories
+      .filter((category) => selectedCategoryIds.has(category.id))
+      .reduce((sum, category) => sum + (category.count ?? 0), 0);
+    const confirmed = await confirmDialog({
+      title: `删除选中的 ${ids.length} 个分类？`,
+      message: affectedVideoCount > 0
+        ? `已标记的 ${affectedVideoCount} 个视频将变为未分类，此操作不会删除硬盘上的视频文件。`
+        : '已标记的视频将变为未分类，此操作不会删除硬盘上的视频文件。',
+      tone: 'danger',
+      confirmLabel: `删除 ${ids.length} 个分类`,
+    });
+    if (!confirmed) return;
+    setBatchDeletingCategories(true);
+    try {
+      const result = await onBatchDeleteOrganizeCategories(ids);
+      if (result !== false) {
+        setSelectedCategoryIds(new Set());
+        categorySelectAnchorRef.current = null;
+        setCategoryBatchMode(false);
+      }
+    } finally {
+      setBatchDeletingCategories(false);
+    }
+  };
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (document.querySelector('.app-dialog-backdrop')) return;
+        if (activeSection === 'organize' && categoryBatchMode && !batchDeletingCategories) {
+          setCategoryBatchMode(false);
+          setSelectedCategoryIds(new Set());
+          categorySelectAnchorRef.current = null;
+          return;
+        }
+        onClose();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, activeSection, categoryBatchMode, batchDeletingCategories]);
 
   const enabledCategoryCount = organizeCategories.filter(category => category.enabled !== 0).length;
   const effectiveBackdropFilter = settingsBackdropBlur > 0 ? `blur(${settingsBackdropBlur}px)` : 'none';
@@ -361,11 +479,24 @@ export function SettingsModal(props: SettingsModalProps) {
                     <div className="organize-card-header">
                       <div>
                         <h4>分类管理</h4>
-                        <span>拖动左侧手柄调整顺序 · 停用后保留已有标记</span>
+                        <span>{categoryBatchMode ? '点击分类勾选（支持 Shift 连续选择）' : '拖动左侧手柄调整顺序 · 停用后保留已有标记'}</span>
                       </div>
-                      <span className="organize-category-search-count" role="status" aria-live="polite" aria-atomic="true">
-                        {categorySearchTerms.length ? `匹配 ${visibleCategories.length} / ${organizeCategories.length}` : `${organizeCategories.length} 个分类`}
-                      </span>
+                      <div className="organize-card-header-right">
+                        <span className="organize-category-search-count" role="status" aria-live="polite" aria-atomic="true">
+                          {categorySearchTerms.length ? `匹配 ${visibleCategories.length} / ${organizeCategories.length}` : `${organizeCategories.length} 个分类`}
+                        </span>
+                        {organizeCategories.length > 0 && (
+                          <button
+                            type="button"
+                            className={`organize-batch-toggle${categoryBatchMode ? ' is-active' : ''}`}
+                            disabled={batchDeletingCategories}
+                            onClick={toggleCategoryBatchMode}
+                          >
+                            <ListChecks size={13} strokeWidth={1.9} />
+                            <span>{categoryBatchMode ? '完成' : '批量删除'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <div className="organize-toolbar">
@@ -433,6 +564,49 @@ export function SettingsModal(props: SettingsModalProps) {
                       </div>
                     </div>
 
+                    {categoryBatchMode && (
+                      <div className="organize-batch-bar" role="region" aria-label="批量删除分类操作栏">
+                        <span className="organize-batch-summary">
+                          已选 <strong>{selectedCategoryCount}</strong> / {organizeCategories.length} 项
+                        </span>
+                        <div className="organize-batch-actions">
+                          <button
+                            type="button"
+                            className="organize-batch-link"
+                            disabled={visibleCategories.length === 0 || batchDeletingCategories}
+                            onClick={toggleSelectAllVisibleCategories}
+                          >
+                            {allVisibleSelected ? '取消全选' : (categorySearchTerms.length ? '全选当前' : '全选')}
+                          </button>
+                          {selectedCategoryCount > 0 && (
+                            <button
+                              type="button"
+                              className="organize-batch-link"
+                              disabled={batchDeletingCategories}
+                              onClick={() => {
+                                setSelectedCategoryIds(new Set());
+                                categorySelectAnchorRef.current = null;
+                              }}
+                            >
+                              清空
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="organize-batch-delete-btn"
+                            disabled={selectedCategoryCount === 0 || batchDeletingCategories}
+                            onClick={() => { void handleBatchDeleteSelectedCategories(); }}
+                          >
+                            {batchDeletingCategories ? (
+                              <><Loader2 size={13} className="spin" />删除中…</>
+                            ) : (
+                              <><Trash2 size={13} />删除所选 ({selectedCategoryCount})</>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="settings-category-list" id="settings-organize-categories">
                       {organizeCategories.length === 0 && (
                         <div className="preferences-inline-empty">还没有预设分类，在上方输入名称即可创建。</div>
@@ -440,84 +614,111 @@ export function SettingsModal(props: SettingsModalProps) {
                       {organizeCategories.length > 0 && visibleCategories.length === 0 && (
                         <div className="organize-category-empty" role="status">没有匹配的分类，试试其他关键词。</div>
                       )}
-                      {visibleCategories.map((category) => (
-                        <div
-                          className={`settings-category-item${category.enabled === 0 ? ' is-disabled' : ''}${draggingCategoryId === category.id ? ' is-dragging' : ''}${dropCategoryId === category.id ? ' is-drop-target' : ''}`}
-                          key={category.id}
-                          onDragOver={(event) => {
-                            event.preventDefault();
-                            event.dataTransfer.dropEffect = 'move';
-                            setDropCategoryId(category.id);
-                          }}
-                          onDragLeave={(event) => {
-                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropCategoryId(null);
-                          }}
-                          onDrop={(event) => {
-                            event.preventDefault();
-                            const fromId = draggingCategoryId ?? Number(event.dataTransfer.getData('text/plain'));
-                            if (Number.isInteger(fromId) && fromId !== category.id) {
-                              const next = [...organizeCategories];
-                              const fromIndex = next.findIndex((item) => item.id === fromId);
-                              const toIndex = next.findIndex((item) => item.id === category.id);
-                              if (fromIndex >= 0 && toIndex >= 0) {
-                                const [moved] = next.splice(fromIndex, 1);
-                                next.splice(toIndex, 0, moved);
-                                onReorderOrganizeCategories(next.map((item) => item.id));
+                      {visibleCategories.map((category) => {
+                        const isSelected = categoryBatchMode && selectedCategoryIds.has(category.id);
+                        return (
+                          <div
+                            className={`settings-category-item${category.enabled === 0 ? ' is-disabled' : ''}${categoryBatchMode ? ' is-batch-mode' : ''}${isSelected ? ' is-selected' : ''}${!categoryBatchMode && draggingCategoryId === category.id ? ' is-dragging' : ''}${!categoryBatchMode && dropCategoryId === category.id ? ' is-drop-target' : ''}`}
+                            key={category.id}
+                            onClick={categoryBatchMode ? (event) => toggleCategorySelection(category.id, event.shiftKey) : undefined}
+                            onDragOver={categoryBatchMode ? undefined : (event) => {
+                              event.preventDefault();
+                              event.dataTransfer.dropEffect = 'move';
+                              setDropCategoryId(category.id);
+                            }}
+                            onDragLeave={categoryBatchMode ? undefined : (event) => {
+                              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropCategoryId(null);
+                            }}
+                            onDrop={categoryBatchMode ? undefined : (event) => {
+                              event.preventDefault();
+                              const fromId = draggingCategoryId ?? Number(event.dataTransfer.getData('text/plain'));
+                              if (Number.isInteger(fromId) && fromId !== category.id) {
+                                const next = [...organizeCategories];
+                                const fromIndex = next.findIndex((item) => item.id === fromId);
+                                const toIndex = next.findIndex((item) => item.id === category.id);
+                                if (fromIndex >= 0 && toIndex >= 0) {
+                                  const [moved] = next.splice(fromIndex, 1);
+                                  next.splice(toIndex, 0, moved);
+                                  onReorderOrganizeCategories(next.map((item) => item.id));
+                                }
                               }
-                            }
-                            setDraggingCategoryId(null);
-                            setDropCategoryId(null);
-                          }}
-                        >
-                          <span
-                            className="settings-category-drag-handle"
-                            draggable
-                            title={`拖动调整「${category.name}」顺序`}
-                            aria-label={`拖动调整「${category.name}」顺序`}
-                            onDragStart={(event) => {
-                              event.stopPropagation();
-                              setDraggingCategoryId(category.id);
-                              event.dataTransfer.effectAllowed = 'move';
-                              event.dataTransfer.setData('text/plain', String(category.id));
-                            }}
-                            onDragEnd={() => { setDraggingCategoryId(null); setDropCategoryId(null); }}
-                          >
-                            <GripVertical size={15} strokeWidth={2} />
-                          </span>
-                          <span className="organize-category-icon"><FolderOpen size={15} strokeWidth={1.8} /></span>
-                          <span className="settings-category-name">{category.name}</span>
-                          <span className="settings-category-count" title={`${category.count ?? 0} 个视频`}>
-                            <Film size={12} strokeWidth={2} />{category.count ?? 0}
-                          </span>
-                          <button
-                            type="button"
-                            className={`preferences-switch${category.enabled === 0 ? '' : ' is-on'}`}
-                            title={category.enabled === 0 ? '启用分类' : '停用分类'}
-                            aria-label={category.enabled === 0 ? `启用分类：${category.name}` : `停用分类：${category.name}`}
-                            aria-pressed={category.enabled !== 0}
-                            onClick={() => onToggleOrganizeCategory(category.id, category.enabled === 0)}
-                          >
-                            <span />
-                          </button>
-                          <button
-                            className="settings-mini-btn settings-mini-btn-danger"
-                            title="删除分类"
-                            aria-label={`删除分类：${category.name}`}
-                            onClick={() => {
-                              void confirmDialog({
-                                title: `删除分类「${category.name}」？`,
-                                message: '已标记的视频将变为未分类，此操作不会删除视频文件。',
-                                tone: 'danger',
-                                confirmLabel: '删除分类',
-                              }).then((confirmed) => {
-                                if (confirmed) onDeleteOrganizeCategory(category.id);
-                              });
+                              setDraggingCategoryId(null);
+                              setDropCategoryId(null);
                             }}
                           >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      ))}
+                            {categoryBatchMode ? (
+                              <input
+                                type="checkbox"
+                                className="settings-category-checkbox"
+                                checked={isSelected}
+                                disabled={batchDeletingCategories}
+                                aria-label={`选择分类：${category.name}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  checkboxShiftKeyRef.current = event.shiftKey;
+                                }}
+                                onChange={() => {
+                                  const shiftKey = checkboxShiftKeyRef.current;
+                                  checkboxShiftKeyRef.current = false;
+                                  toggleCategorySelection(category.id, shiftKey);
+                                }}
+                              />
+                            ) : (
+                              <span
+                                className="settings-category-drag-handle"
+                                draggable
+                                title={`拖动调整「${category.name}」顺序`}
+                                aria-label={`拖动调整「${category.name}」顺序`}
+                                onDragStart={(event) => {
+                                  event.stopPropagation();
+                                  setDraggingCategoryId(category.id);
+                                  event.dataTransfer.effectAllowed = 'move';
+                                  event.dataTransfer.setData('text/plain', String(category.id));
+                                }}
+                                onDragEnd={() => { setDraggingCategoryId(null); setDropCategoryId(null); }}
+                              >
+                                <GripVertical size={15} strokeWidth={2} />
+                              </span>
+                            )}
+                            <span className="organize-category-icon"><FolderOpen size={15} strokeWidth={1.8} /></span>
+                            <span className="settings-category-name">{category.name}</span>
+                            <span className="settings-category-count" title={`${category.count ?? 0} 个视频`}>
+                              <Film size={12} strokeWidth={2} />{category.count ?? 0}
+                            </span>
+                            {!categoryBatchMode && (
+                              <>
+                                <button
+                                  type="button"
+                                  className={`preferences-switch${category.enabled === 0 ? '' : ' is-on'}`}
+                                  title={category.enabled === 0 ? '启用分类' : '停用分类'}
+                                  aria-label={category.enabled === 0 ? `启用分类：${category.name}` : `停用分类：${category.name}`}
+                                  aria-pressed={category.enabled !== 0}
+                                  onClick={() => onToggleOrganizeCategory(category.id, category.enabled === 0)}
+                                >
+                                  <span />
+                                </button>
+                                <button
+                                  className="settings-mini-btn settings-mini-btn-danger"
+                                  title="删除分类"
+                                  aria-label={`删除分类：${category.name}`}
+                                  onClick={() => {
+                                    void confirmDialog({
+                                      title: `删除分类「${category.name}」？`,
+                                      message: '已标记的视频将变为未分类，此操作不会删除视频文件。',
+                                      tone: 'danger',
+                                      confirmLabel: '删除分类',
+                                    }).then((confirmed) => {
+                                      if (confirmed) onDeleteOrganizeCategory(category.id);
+                                    });
+                                  }}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </section>
