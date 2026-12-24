@@ -174,6 +174,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   executeIntroOutroTrimBatch: (request: TrimBatchRequest) => ipcRenderer.invoke('execute-intro-outro-trim-batch', request),
   cancelIntroOutroTrimBatch: () => ipcRenderer.invoke('cancel-intro-outro-trim-batch'),
+  getVideoSkipMarkers: (paths: string[]) => ipcRenderer.invoke('get-video-skip-markers', paths),
+  saveVideoSkipMarkers: (entries: Array<{ path: string; introSec: number; outroSec: number }>) => ipcRenderer.invoke('save-video-skip-markers', entries),
+  clearVideoSkipMarkers: (paths: string[]) => ipcRenderer.invoke('clear-video-skip-markers', paths),
   onIntroOutroTrimProgress: (callback: (progress: TrimBatchProgress) => void) => {
     const listener = (_: Electron.IpcRendererEvent, progress: TrimBatchProgress) => callback(progress);
     ipcRenderer.on('intro-outro-trim-progress', listener);

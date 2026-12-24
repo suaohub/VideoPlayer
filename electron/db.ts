@@ -184,6 +184,16 @@ export function initDatabase(): Database.Database {
     );
   `);
 
+  // 无损播放跳过片头片尾标记（按路径索引，不改动原视频文件以保留云盘秒传哈希）
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS video_skip_markers (
+      path TEXT PRIMARY KEY COLLATE NOCASE,
+      intro_sec REAL NOT NULL DEFAULT 0,
+      outro_sec REAL NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
   // 迁移：为旧数据库添加目录隐藏状态。
   const folderColumns = db.pragma('table_info(folders)') as Array<{ name: string }>;
   if (!folderColumns.some(c => c.name === 'hidden')) {

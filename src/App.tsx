@@ -38,7 +38,7 @@ import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile }
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
 import { ChristmasOverlay, ChristmasSidebarCard, type ChristmasLightMode } from './components/ChristmasInteractive';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Minimize2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Minimize2, Music2, PanelLeftClose, Search, SkipForward, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
@@ -2520,7 +2520,7 @@ function App() {
           sidebarOpen={sidebarOpen}
           onSidebarOpenChange={setSidebarOpen}
           pageLabel={activePage === 'overview' || activePage === 'analysis' || activePage === 'trim' || activePage === 'captions' ? '工作台' : activePage === 'health' ? '健康中心' : activePage === 'trash' ? '回收站' : '媒体库'}
-          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'trim' ? '片头片尾裁剪' : activePage === 'captions' ? '音频转文字' : activePage === 'health' ? '诊断' : undefined}
+          pageCurrent={activePage === 'overview' ? '概览' : activePage === 'analysis' ? '文件分析' : activePage === 'trim' ? '片头片尾跳过' : activePage === 'captions' ? '音频转文字' : activePage === 'health' ? '诊断' : undefined}
           hideSecondary={activePage === 'analysis' || activePage === 'trim' || activePage === 'captions'}
           isOverview
           mediaType={mediaType}
@@ -2593,7 +2593,7 @@ function App() {
                   <HardDrive size={17} /><span>文件分析</span>
                 </button>
                 <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'trim' ? ' is-active' : '')} onClick={() => { hideCompressWorkbench(); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('trim'); }}>
-                  <Scissors size={17} /><span>片头片尾裁剪</span>
+                  <SkipForward size={17} /><span>片头片尾跳过</span>
                   {trimBackgroundStatus && (
                     <span className="sidebar-nav-status" title={trimBackgroundStatus.message}>
                       <Loader2 size={11} className="spin" />

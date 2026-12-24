@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookmarkCheck,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   ExternalLink,
   Film,
@@ -12,6 +14,7 @@ import {
   Play,
   RefreshCw,
   Scissors,
+  SkipForward,
   Sparkles,
   Trash2,
   X,
@@ -31,6 +34,7 @@ import type {
   TrimScanResult,
   TrimSideMode,
   TrimVideoItem,
+  VideoSkipMarker,
 } from '../types';
 import './IntroOutroTrimView.css';
 
@@ -147,6 +151,14 @@ export function IntroOutroTrimView({
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
 
+  // Skip markers & playback auto-skip preferences (non-destructive, preserves original file hash)
+  const [autoSkipIntro, setAutoSkipIntro] = useState(true);
+  const [autoSkipOutro, setAutoSkipOutro] = useState(true);
+  const [savedSkipMarkers, setSavedSkipMarkers] = useState<Record<string, VideoSkipMarker>>({});
+  const [savingSkipMarkers, setSavingSkipMarkers] = useState(false);
+  // 物理裁剪作为可选高级功能默认收纳折叠，不占主界面空间
+  const [trimDrawerOpen, setTrimDrawerOpen] = useState(false);
+
   // Batch trim options & multi-group queue state
   const [cutMode, setCutMode] = useState<TrimCutMode>('copy');
   const [applyOffsets, setApplyOffsets] = useState(true);
@@ -159,6 +171,42 @@ export function IntroOutroTrimView({
   const [itemResults, setItemResults] = useState<Record<number, TrimBatchItemResult>>({});
   const trimming = runningTrimTask !== null;
   const anyTrimBusy = trimming || trimQueue.length > 0;
+
+  useEffect(() => {
+    if (hidden) return;
+    void Promise.all([
+      api.getSetting('autoSkipIntro'),
+      api.getSetting('autoSkipOutro'),
+    ]).then(([introVal, outroVal]) => {
+      setAutoSkipIntro(introVal !== '0');
+      setAutoSkipOutro(outroVal !== '0');
+    }).catch(() => {});
+  }, [hidden]);
+
+  const toggleAutoSkipIntro = useCallback((checked: boolean) => {
+    setAutoSkipIntro(checked);
+    void api.setSetting('autoSkipIntro', checked ? '1' : '0');
+  }, []);
+
+  const toggleAutoSkipOutro = useCallback((checked: boolean) => {
+    setAutoSkipOutro(checked);
+    void api.setSetting('autoSkipOutro', checked ? '1' : '0');
+  }, []);
+
+  const refreshSavedSkipMarkers = useCallback(async (paths: string[]) => {
+    if (paths.length === 0) {
+      setSavedSkipMarkers({});
+      return;
+    }
+    try {
+      const raw = await api.getVideoSkipMarkers(paths);
+      const keyed: Record<string, VideoSkipMarker> = {};
+      for (const [p, marker] of Object.entries(raw)) {
+        keyed[p.toLowerCase()] = marker;
+      }
+      setSavedSkipMarkers(keyed);
+    } catch { /* ignore */ }
+  }, []);
 
   // Flatten root-level and nested folders sorted by path for easy scope selection
   const folderOptions = useMemo(() => {
@@ -303,6 +351,8 @@ export function IntroOutroTrimView({
       const initialMarks = createInitialMarks(result.groups);
       setGroupMarks(initialMarks);
       setActiveGroupId(result.groups[0]?.id ?? null);
+      const allPaths = result.groups.flatMap((g) => g.items.map((item) => item.path));
+      void refreshSavedSkipMarkers(allPaths);
       const cachedCount = result.cachedVideos ?? 0;
       const cacheSummary = cachedCount > 0 ? `（复用缓存 ${cachedCount} 个）` : '';
       if (result.totalGroups === 0) {
@@ -319,7 +369,7 @@ export function IntroOutroTrimView({
       setScanning(false);
       setScanProgress(null);
     }
-  }, [scanning, anyTrimBusy, rootFolderPath, scanSide, windowSec, notify]);
+  }, [scanning, anyTrimBusy, rootFolderPath, scanSide, windowSec, notify, refreshSavedSkipMarkers]);
 
   const handleCancelScan = useCallback(() => {
     void api.cancelIntroOutroScan();
@@ -570,6 +620,75 @@ export function IntroOutroTrimView({
     notify('已将该分组移出裁剪队列。', 'info');
   }, [notify]);
 
+  const handleSaveGroupSkipMarkers = useCallback(async () => {
+    if (!activeGroup || !activeMark || !repVideo || savingSkipMarkers) return;
+    const targets = activeGroup.items.filter((item) => selectedSet.has(item.id));
+    if (targets.length === 0) {
+      notify('请先勾选至少 1 个需要设置跳过的视频。', 'warning');
+      return;
+    }
+    if ((!activeMark.enableIntro || activeMark.introCutSec <= 0.05) && (!activeMark.enableOutro || activeMark.outroCutSec <= 0.05)) {
+      notify('请至少启用并设置片头或片尾的跳过时长。', 'warning');
+      return;
+    }
+    setSavingSkipMarkers(true);
+    try {
+      const entries = targets.map((item) => {
+        const { introCut, outroCut } = computeItemCuts(item, activeMark, repVideo);
+        return { path: item.path, introSec: introCut, outroSec: outroCut };
+      });
+      const res = await api.saveVideoSkipMarkers(entries);
+      if (!res.success) {
+        notify(`保存跳过标记失败：${res.error ?? '未知错误'}`, 'danger');
+        return;
+      }
+      const now = Date.now();
+      setSavedSkipMarkers((prev) => {
+        const next = { ...prev };
+        for (const entry of entries) {
+          const key = entry.path.toLowerCase();
+          if (entry.introSec <= 0.05 && entry.outroSec <= 0.05) {
+            delete next[key];
+          } else {
+            next[key] = {
+              path: entry.path,
+              intro_sec: entry.introSec,
+              outro_sec: entry.outroSec,
+              updated_at: now,
+            };
+          }
+        }
+        return next;
+      });
+      notify(`已为 ${res.savedCount} 个视频保存片头/片尾跳过标记（未修改原视频文件，播放时自动生效）。`, 'success');
+    } finally {
+      setSavingSkipMarkers(false);
+    }
+  }, [activeGroup, activeMark, repVideo, savingSkipMarkers, selectedSet, computeItemCuts, notify]);
+
+  const handleClearGroupSkipMarkers = useCallback(async () => {
+    if (!activeGroup || savingSkipMarkers) return;
+    const targets = activeGroup.items.filter((item) => selectedSet.has(item.id));
+    if (targets.length === 0) return;
+    setSavingSkipMarkers(true);
+    try {
+      const paths = targets.map((item) => item.path);
+      const res = await api.clearVideoSkipMarkers(paths);
+      if (!res.success) {
+        notify(`清除跳过标记失败：${res.error ?? '未知错误'}`, 'danger');
+        return;
+      }
+      setSavedSkipMarkers((prev) => {
+        const next = { ...prev };
+        for (const p of paths) delete next[p.toLowerCase()];
+        return next;
+      });
+      notify(`已清除 ${res.deletedCount} 个视频的片头/片尾跳过标记。`, 'info');
+    } finally {
+      setSavingSkipMarkers(false);
+    }
+  }, [activeGroup, savingSkipMarkers, selectedSet, notify]);
+
   const handleExecuteGroupTrim = useCallback(async () => {
     if (!activeGroup || !activeMark || !repVideo || scanning) return;
     if (runningTrimTask?.groupId === activeGroup.id || trimQueueRef.current.some((t) => t.groupId === activeGroup.id)) {
@@ -678,16 +797,39 @@ export function IntroOutroTrimView({
     && ((activeMark.enableIntro && activeMark.introCutSec > 0.05) || (activeMark.enableOutro && activeMark.outroCutSec > 0.05)),
   );
 
+  const selectedHasSkipMarker = useMemo(() => {
+    if (!activeGroup) return false;
+    return activeGroup.items.some((item) => selectedSet.has(item.id) && Boolean(savedSkipMarkers[item.path.toLowerCase()]));
+  }, [activeGroup, selectedSet, savedSkipMarkers]);
+
   return (
     <div className="trim-view" hidden={hidden}>
       <header className="trim-header">
         <div className="trim-header-title">
           <div className="trim-eyebrow">
-            <Scissors size={14} />
-            <span>SMART INTRO / OUTRO TRIM</span>
+            <SkipForward size={14} />
+            <span>SMART INTRO / OUTRO SKIP</span>
           </div>
-          <h1>片头片尾智能分组裁剪</h1>
-          <p>跨子目录自动归类相同片头与片尾，每组只标 1 个视频即可全组无损快速裁剪。</p>
+          <h1>片头片尾智能跳过</h1>
+          <p>自动识别相同片头与片尾并保存跳过标记，播放时自动跳过——不修改原视频文件，完整保留云盘秒传哈希。</p>
+          <div className="trim-autoskip-bar">
+            <label className="trim-check-opt">
+              <input
+                type="checkbox"
+                checked={autoSkipIntro}
+                onChange={(e) => toggleAutoSkipIntro(e.target.checked)}
+              />
+              <span>播放时自动跳过片头</span>
+            </label>
+            <label className="trim-check-opt">
+              <input
+                type="checkbox"
+                checked={autoSkipOutro}
+                onChange={(e) => toggleAutoSkipOutro(e.target.checked)}
+              />
+              <span>播放时自动跳过片尾（多集自动连播下一集）</span>
+            </label>
+          </div>
         </div>
 
         <div className="trim-scan-controls">
@@ -823,7 +965,7 @@ export function IntroOutroTrimView({
                 const stats = groupSpaceStats[group.id];
                 const doneCount = stats?.doneCount ?? 0;
                 const actualSavedBytes = stats?.actualSavedBytes ?? 0;
-                const estimatedSavedBytes = stats?.estimatedSavedBytes ?? 0;
+                const skipMarkedCount = group.items.filter((item) => Boolean(savedSkipMarkers[item.path.toLowerCase()])).length;
                 return (
                   <button
                     key={group.id}
@@ -853,9 +995,9 @@ export function IntroOutroTrimView({
                       )}
                       {group.suggestedIntroSec > 0 && <span>预估片头 ~{group.suggestedIntroSec}s</span>}
                       {group.suggestedOutroSec > 0 && <span>预估片尾 ~{group.suggestedOutroSec}s</span>}
-                      {estimatedSavedBytes > 0 && (
-                        <span className="is-estimate" title="按当前勾选视频与裁剪时长比例估算">
-                          预计省 ~{formatBytes(estimatedSavedBytes)}
+                      {skipMarkedCount > 0 && (
+                        <span className="is-estimate" title="已保存播放跳过标记（不修改原视频文件）">
+                          已设跳过 {skipMarkedCount}/{group.items.length}
                         </span>
                       )}
                       {doneCount > 0 && (
@@ -980,10 +1122,10 @@ export function IntroOutroTrimView({
                         checked={activeMark.enableIntro}
                         onChange={(e) => updateActiveMark((p) => ({ ...p, enableIntro: e.target.checked }))}
                       />
-                      <strong>裁剪片头（裁掉开头部分）</strong>
+                      <strong>跳过片头（播放时自动跳过开头）</strong>
                     </label>
                     <div className="trim-cut-controls">
-                      <span className="trim-cut-label">裁掉前</span>
+                      <span className="trim-cut-label">跳过前</span>
                       <input
                         type="number"
                         className="trim-sec-input"
@@ -1015,7 +1157,7 @@ export function IntroOutroTrimView({
                         disabled={!activeMark.enableIntro}
                         onClick={() => seekTo(activeMark.introCutSec)}
                       >
-                        跳到切点
+                        跳到此处
                       </button>
                     </div>
                   </div>
@@ -1027,10 +1169,10 @@ export function IntroOutroTrimView({
                         checked={activeMark.enableOutro}
                         onChange={(e) => updateActiveMark((p) => ({ ...p, enableOutro: e.target.checked }))}
                       />
-                      <strong>裁剪片尾（裁掉结尾部分）</strong>
+                      <strong>跳过片尾（到达片尾自动切下一集）</strong>
                     </label>
                     <div className="trim-cut-controls">
-                      <span className="trim-cut-label">裁掉最后</span>
+                      <span className="trim-cut-label">跳过最后</span>
                       <input
                         type="number"
                         className="trim-sec-input"
@@ -1054,7 +1196,7 @@ export function IntroOutroTrimView({
                           outroCutSec: clampCutSec(effectiveDuration - currentTime, Math.max(0, effectiveDuration - 2)),
                         }))}
                       >
-                        从当前画面裁到结尾 (剩 {Math.max(0, effectiveDuration - currentTime).toFixed(1)}s)
+                        从当前画面跳到结尾 (剩 {Math.max(0, effectiveDuration - currentTime).toFixed(1)}s)
                       </button>
                       <button
                         type="button"
@@ -1062,37 +1204,17 @@ export function IntroOutroTrimView({
                         disabled={!activeMark.enableOutro}
                         onClick={() => seekTo(Math.max(0, effectiveDuration - activeMark.outroCutSec))}
                       >
-                        跳到切点
+                        跳到此处
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
 
+              {/* 主操作栏：默认无损保存跳过标记（不改原文件） */}
               <div className="trim-batch-bar">
                 <div className="trim-batch-options">
-                  <div className="trim-seg" role="group" aria-label="裁剪模式">
-                    <button
-                      type="button"
-                      className={cutMode === 'copy' ? 'is-active' : undefined}
-                      disabled={activeGroupLocked}
-                      onClick={() => setCutMode('copy')}
-                      title="纯流拷贝 -c copy，1～3 秒完成，100% 原画质零损"
-                    >
-                      极速纯无损 (-c copy)
-                    </button>
-                    <button
-                      type="button"
-                      className={cutMode === 'smart' ? 'is-active' : undefined}
-                      disabled={activeGroupLocked}
-                      onClick={() => setCutMode('smart')}
-                      title="仅切点附近 1～3 秒局部重编码，其余整段正片无损拼接，帧级精准"
-                    >
-                      精准无损 (Smart Cut)
-                    </button>
-                  </div>
-
-                  <label className="trim-check-opt" title="若同组个别视频片头/片尾存在 1～2 秒偏移，自动微调其切点">
+                  <label className="trim-check-opt" title="若同组个别视频片头/片尾存在 1～2 秒偏移，自动微调其跳过时间点">
                     <input
                       type="checkbox"
                       checked={applyOffsets}
@@ -1101,79 +1223,144 @@ export function IntroOutroTrimView({
                     />
                     <span>自动偏移微调</span>
                   </label>
-
-                  <label className="trim-check-opt" title="裁剪校验通过后，将原文件移入系统回收站并用成品原地替换">
-                    <input
-                      type="checkbox"
-                      checked={trashOriginal}
-                      disabled={activeGroupLocked}
-                      onChange={(e) => setTrashOriginal(e.target.checked)}
-                    />
-                    <span><Trash2 size={12} />原片移入回收站并原地替换</span>
-                  </label>
+                  <span className="trim-safe-hint">仅写入播放跳过规则，原文件字节与哈希 100% 不变</span>
                 </div>
 
                 <div className="trim-batch-actions">
-                  {(() => {
-                    const activeStats = groupSpaceStats[activeGroup.id];
-                    if (!activeStats) return null;
-                    return (
-                      <>
-                        {activeStats.estimatedSavedBytes > 0 && (
-                          <span
-                            className="trim-savings-pill is-estimate"
-                            title={`按 ${activeStats.estimatedSelectedCount} 个已选视频的裁剪时长比例估算（原总计 ${formatBytes(activeStats.estimatedOriginalBytes)}）${trashOriginal ? '' : '；当前保留原片，清理原片后可释放'}`}
-                          >
-                            预计节省 ~{formatBytes(activeStats.estimatedSavedBytes)}
-                          </span>
-                        )}
-                        {activeStats.doneCount > 0 && activeStats.actualSavedBytes > 0 && (
-                          <span
-                            className="trim-savings-pill is-saved"
-                            title={activeStats.actualOriginalBytes > 0
-                              ? `本组已裁 ${activeStats.doneCount} 个视频：${formatBytes(activeStats.actualOriginalBytes)} → ${formatBytes(activeStats.actualOutputBytes)}${activeStats.keptCount === 0 ? '' : activeStats.trashedCount === 0 ? '（保留原片，清理原片后可释放）' : '（部分原片已保留，清理后可释放）'}`
-                              : `本组已裁 ${activeStats.doneCount} 个视频`}
-                          >
-                            {activeStats.keptCount === 0
-                              ? `已节省 ${formatBytes(activeStats.actualSavedBytes)}`
-                              : activeStats.trashedCount === 0
-                                ? `裁后缩减 ${formatBytes(activeStats.actualSavedBytes)}（保留原片）`
-                                : `裁后缩减 ${formatBytes(activeStats.actualSavedBytes)}（部分保留原片）`}
-                          </span>
-                        )}
-                      </>
-                    );
-                  })()}
-                  {activeGroupRunning ? (
+                  {selectedHasSkipMarker && (
                     <button
                       type="button"
-                      className="trim-btn is-danger"
-                      onClick={() => void api.cancelIntroOutroTrimBatch()}
+                      className="trim-ghost-btn"
+                      disabled={savingSkipMarkers}
+                      onClick={() => void handleClearGroupSkipMarkers()}
                     >
-                      <X size={15} />
-                      <span>停止当前组</span>
-                    </button>
-                  ) : activeGroupQueueIndex >= 0 ? (
-                    <button
-                      type="button"
-                      className="trim-btn is-danger"
-                      onClick={() => handleRemoveQueuedGroup(activeGroup.id)}
-                    >
-                      <X size={15} />
-                      <span>取消排队 (#{activeGroupQueueIndex + 1})</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="trim-btn is-primary"
-                      disabled={!canTrimActiveGroup}
-                      onClick={() => void handleExecuteGroupTrim()}
-                    >
-                      <Scissors size={15} />
-                      <span>{anyTrimBusy ? `加入队列 (${selectedSet.size} 个)` : `批量裁剪已选 (${selectedSet.size} 个)`}</span>
+                      清除已选标记
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="trim-btn is-primary"
+                    disabled={!canTrimActiveGroup || savingSkipMarkers}
+                    onClick={() => void handleSaveGroupSkipMarkers()}
+                  >
+                    <BookmarkCheck size={15} />
+                    <span>{savingSkipMarkers ? '保存中…' : `保存跳过标记 (${selectedSet.size} 个)`}</span>
+                  </button>
                 </div>
+              </div>
+
+              {/* 高级工具折叠收纳区：保留物理裁剪能力，默认折叠不占主界面 */}
+              <div className={`trim-advanced-drawer${trimDrawerOpen || anyTrimBusy ? ' is-open' : ''}`}>
+                <button
+                  type="button"
+                  className="trim-advanced-toggle"
+                  aria-expanded={trimDrawerOpen || anyTrimBusy}
+                  onClick={() => setTrimDrawerOpen((open) => !open)}
+                >
+                  <Scissors size={13} />
+                  <span>物理裁剪视频（高级 · 会生成新文件，不再匹配原云盘秒传）</span>
+                  {anyTrimBusy && <span className="trim-advanced-busy-dot">进行中</span>}
+                  <ChevronDown size={14} className={`trim-advanced-chevron${trimDrawerOpen || anyTrimBusy ? ' is-open' : ''}`} />
+                </button>
+
+                {(trimDrawerOpen || anyTrimBusy) && (
+                  <div className="trim-advanced-body">
+                    <div className="trim-batch-options">
+                      <div className="trim-seg" role="group" aria-label="裁剪模式">
+                        <button
+                          type="button"
+                          className={cutMode === 'copy' ? 'is-active' : undefined}
+                          disabled={activeGroupLocked}
+                          onClick={() => setCutMode('copy')}
+                          title="纯流拷贝 -c copy，1～3 秒完成，100% 原画质零损"
+                        >
+                          极速纯无损 (-c copy)
+                        </button>
+                        <button
+                          type="button"
+                          className={cutMode === 'smart' ? 'is-active' : undefined}
+                          disabled={activeGroupLocked}
+                          onClick={() => setCutMode('smart')}
+                          title="仅切点附近 1～3 秒局部重编码，其余整段正片无损拼接，帧级精准"
+                        >
+                          精准无损 (Smart Cut)
+                        </button>
+                      </div>
+
+                      <label className="trim-check-opt" title="裁剪校验通过后，将原文件移入系统回收站并用成品原地替换">
+                        <input
+                          type="checkbox"
+                          checked={trashOriginal}
+                          disabled={activeGroupLocked}
+                          onChange={(e) => setTrashOriginal(e.target.checked)}
+                        />
+                        <span><Trash2 size={12} />原片移入回收站并原地替换</span>
+                      </label>
+                    </div>
+
+                    <div className="trim-batch-actions">
+                      {(() => {
+                        const activeStats = groupSpaceStats[activeGroup.id];
+                        if (!activeStats) return null;
+                        return (
+                          <>
+                            {activeStats.estimatedSavedBytes > 0 && (
+                              <span
+                                className="trim-savings-pill is-estimate"
+                                title={`按 ${activeStats.estimatedSelectedCount} 个已选视频的裁剪时长比例估算（原总计 ${formatBytes(activeStats.estimatedOriginalBytes)}）${trashOriginal ? '' : '；当前保留原片，清理原片后可释放'}`}
+                              >
+                                预计节省 ~{formatBytes(activeStats.estimatedSavedBytes)}
+                              </span>
+                            )}
+                            {activeStats.doneCount > 0 && activeStats.actualSavedBytes > 0 && (
+                              <span
+                                className="trim-savings-pill is-saved"
+                                title={activeStats.actualOriginalBytes > 0
+                                  ? `本组已裁 ${activeStats.doneCount} 个视频：${formatBytes(activeStats.actualOriginalBytes)} → ${formatBytes(activeStats.actualOutputBytes)}${activeStats.keptCount === 0 ? '' : activeStats.trashedCount === 0 ? '（保留原片，清理原片后可释放）' : '（部分原片已保留，清理后可释放）'}`
+                                  : `本组已裁 ${activeStats.doneCount} 个视频`}
+                              >
+                                {activeStats.keptCount === 0
+                                  ? `已节省 ${formatBytes(activeStats.actualSavedBytes)}`
+                                  : activeStats.trashedCount === 0
+                                    ? `裁后缩减 ${formatBytes(activeStats.actualSavedBytes)}（保留原片）`
+                                    : `裁后缩减 ${formatBytes(activeStats.actualSavedBytes)}（部分保留原片）`}
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
+                      {activeGroupRunning ? (
+                        <button
+                          type="button"
+                          className="trim-btn is-danger"
+                          onClick={() => void api.cancelIntroOutroTrimBatch()}
+                        >
+                          <X size={15} />
+                          <span>停止当前组</span>
+                        </button>
+                      ) : activeGroupQueueIndex >= 0 ? (
+                        <button
+                          type="button"
+                          className="trim-btn is-danger"
+                          onClick={() => handleRemoveQueuedGroup(activeGroup.id)}
+                        >
+                          <X size={15} />
+                          <span>取消排队 (#{activeGroupQueueIndex + 1})</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="trim-btn"
+                          disabled={!canTrimActiveGroup}
+                          onClick={() => void handleExecuteGroupTrim()}
+                        >
+                          <Scissors size={15} />
+                          <span>{anyTrimBusy ? `加入裁剪队列 (${selectedSet.size} 个)` : `物理裁剪已选 (${selectedSet.size} 个)`}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {runningTrimTask && trimProgress && (
@@ -1209,11 +1396,12 @@ export function IntroOutroTrimView({
                     const { introCut, outroCut } = computeItemCuts(item, activeMark, repVideo);
                     const res = itemResults[item.id];
                     const effectivePath = (res?.success && !res.skipped && res.outputPath) ? res.outputPath : item.path;
+                    const savedSkip = savedSkipMarkers[effectivePath.toLowerCase()];
                     const relIntro = item.introOffsetSec - repVideo.introOffsetSec;
                     const relOutro = item.outroOffsetSec - repVideo.outroOffsetSec;
 
                     return (
-                      <div key={item.id} className={`trim-member-row${isRep ? ' is-rep' : ''}${res?.success ? ' is-done' : ''}`}>
+                      <div key={item.id} className={`trim-member-row${isRep ? ' is-rep' : ''}${res?.success || savedSkip ? ' is-done' : ''}`}>
                         <input
                           type="checkbox"
                           checked={isChecked}
@@ -1246,10 +1434,10 @@ export function IntroOutroTrimView({
                             <span>{formatClockShort(item.duration)}</span>
                             <span>{formatBytes(item.size)}</span>
                             <span className="trim-member-plan">
-                              {introCut > 0 ? `裁前 ${introCut.toFixed(1)}s` : ''}
+                              {introCut > 0 ? `跳前 ${introCut.toFixed(1)}s` : ''}
                               {introCut > 0 && outroCut > 0 ? ' · ' : ''}
-                              {outroCut > 0 ? `裁后 ${outroCut.toFixed(1)}s` : ''}
-                              {introCut <= 0 && outroCut <= 0 ? '未设置裁剪' : ''}
+                              {outroCut > 0 ? `跳尾 ${outroCut.toFixed(1)}s` : ''}
+                              {introCut <= 0 && outroCut <= 0 ? '未设置跳过' : ''}
                             </span>
                           </div>
                         </div>
@@ -1288,6 +1476,24 @@ export function IntroOutroTrimView({
                             ) : (
                               <span className="trim-status-pill is-err" title={res.error}>失败：{res.error?.slice(0, 24)}</span>
                             )
+                          ) : savedSkip ? (
+                            <>
+                              <span className="trim-status-pill is-ok" title="已保存无损播放跳过标记（原视频文件未修改）">
+                                <SkipForward size={12} />
+                                {savedSkip.intro_sec > 0 ? `跳头 ${savedSkip.intro_sec.toFixed(1)}s` : ''}
+                                {savedSkip.intro_sec > 0 && savedSkip.outro_sec > 0 ? ' · ' : ''}
+                                {savedSkip.outro_sec > 0 ? `跳尾 ${savedSkip.outro_sec.toFixed(1)}s` : ''}
+                              </span>
+                              <button
+                                type="button"
+                                className="trim-trial-play-btn"
+                                onClick={() => void api.playVideo(effectivePath)}
+                                title={`用 mpv 试播验证自动跳过：${effectivePath}`}
+                              >
+                                <Play size={12} />
+                                <span>试播</span>
+                              </button>
+                            </>
                           ) : !isRep ? (
                             <button
                               type="button"

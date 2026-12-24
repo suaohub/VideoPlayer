@@ -720,6 +720,80 @@
   border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
 }
 
+.trim-autoskip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.trim-safe-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Collapsible Advanced Physical Trim Drawer */
+.trim-advanced-drawer {
+  border-radius: 12px;
+  border: 1px dashed var(--line-default);
+  background: color-mix(in srgb, var(--surface-1) 60%, transparent);
+  overflow: hidden;
+}
+
+.trim-advanced-drawer.is-open {
+  border-style: solid;
+}
+
+.trim-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.trim-advanced-toggle:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-hover) 55%, transparent);
+}
+
+.trim-advanced-busy-dot {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.trim-advanced-chevron {
+  margin-left: auto;
+  transition: transform 160ms ease;
+}
+
+.trim-advanced-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.trim-advanced-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line-subtle);
+}
+
 /* Members List */
 .trim-members-card {
   display: flex;

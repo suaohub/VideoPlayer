@@ -438,6 +438,9 @@ export interface ElectronAPI {
   onIntroOutroScanProgress: (cb: (progress: TrimScanProgress) => void) => (() => void) | void;
   executeIntroOutroTrimBatch: (request: TrimBatchRequest) => Promise<TrimBatchResult>;
   cancelIntroOutroTrimBatch: () => Promise<void>;
+  getVideoSkipMarkers: (paths: string[]) => Promise<Record<string, VideoSkipMarker>>;
+  saveVideoSkipMarkers: (entries: Array<{ path: string; introSec: number; outroSec: number }>) => Promise<{ success: boolean; savedCount: number; error?: string }>;
+  clearVideoSkipMarkers: (paths: string[]) => Promise<{ success: boolean; deletedCount: number; error?: string }>;
   onIntroOutroTrimProgress: (cb: (progress: TrimBatchProgress) => void) => (() => void) | void;
   allowComparePaths: (paths: string[]) => Promise<{ success: boolean; count: number }>;
   getFolderTree: (mediaType?: MediaType) => Promise<Folder[]>;
@@ -687,6 +690,13 @@ export interface TrimBackgroundStatus {
   current: number;
   total: number;
   message: string;
+}
+
+export interface VideoSkipMarker {
+  path: string;
+  intro_sec: number;
+  outro_sec: number;
+  updated_at: number;
 }
 
 export interface TrimVideoItem {

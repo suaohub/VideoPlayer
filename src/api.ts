@@ -239,6 +239,20 @@ export const api = {
   async cancelIntroOutroTrimBatch(): Promise<void> {
     if (!USE_MOCK) await window.electronAPI.cancelIntroOutroTrimBatch();
   },
+  async getVideoSkipMarkers(paths: string[]): Promise<Record<string, import('./types').VideoSkipMarker>> {
+    if (USE_MOCK) return {};
+    return window.electronAPI.getVideoSkipMarkers(paths);
+  },
+  async saveVideoSkipMarkers(
+    entries: Array<{ path: string; introSec: number; outroSec: number }>,
+  ): Promise<{ success: boolean; savedCount: number; error?: string }> {
+    if (USE_MOCK) return { success: true, savedCount: entries.length };
+    return window.electronAPI.saveVideoSkipMarkers(entries);
+  },
+  async clearVideoSkipMarkers(paths: string[]): Promise<{ success: boolean; deletedCount: number; error?: string }> {
+    if (USE_MOCK) return { success: true, deletedCount: paths.length };
+    return window.electronAPI.clearVideoSkipMarkers(paths);
+  },
   onIntroOutroTrimProgress(cb: (progress: import('./types').TrimBatchProgress) => void): (() => void) | void {
     if (!USE_MOCK && window.electronAPI?.onIntroOutroTrimProgress) {
       return window.electronAPI.onIntroOutroTrimProgress(cb);

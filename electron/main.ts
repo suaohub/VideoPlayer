@@ -21,7 +21,7 @@ import { getMediaLibraryHealth } from './health';
 import { getCacheUsageSummary, clearCacheCategory } from './cacheManager';
 import type { CacheCategoryKey } from '../src/types';
 import { generateMetadataFullSpeed } from './thumbnailQueue';
-import { waitForPlaybackIdle, suppressCurrentPlaybackPersist, disposeMpvHelpers } from './mpv';
+import { waitForPlaybackIdle, suppressCurrentPlaybackPersist } from './mpv';
 import { getThumbnailFailures, recordThumbnailFailure, clearThumbnailFailure, clearAllThumbnailFailures } from './thumbnailFailures';
 import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolderLocked, isFolderLocked, getVideos, getVideoCount, getSetting, setSetting, deleteFolderCascade, getFolderDeleteTargets, deleteTag, toggleFavorite, getFavoritedCount, batchUnfavorite, toggleMarkedForDeletion, getMarkedForDeletionCount, batchUnmarkForDeletion, exportMarkedForDeletionList, getUnfavoritedFileCandidatesInFolder, deleteVideoRecords, getVideoDeleteTargets, getOrganizeCategories, createOrganizeCategory, renameOrganizeCategory, deleteOrganizeCategory, batchDeleteOrganizeCategories, reorderOrganizeCategories, setOrganizeCategoryEnabled, setVideoOrganizeCategory, batchSetVideoOrganizeCategory, getAllOrganizeCandidates, getOrganizeCandidatesInFolders, getOrCreateOrganizeFolder, updateVideoPath, getPlaybackProgress, getPlaybackProgressForVideo, savePlaybackProgress, savePlaybackProgressForVideo, clearPlaybackProgress, clearPlaybackProgressForVideo, getRecentPlayback, VideoFilter } from './queries';
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
@@ -34,7 +34,7 @@ import { scanDuplicateVideos } from './duplicates';
 import { scanIntroOutroGroups, executeIntroOutroTrimBatch, clearAllSequenceCache } from './introOutroTrim';
 import type { CompressSettings, TrimBatchRequest, TrimScanOptions } from '../src/types';
 import type { MergeOutputSettings } from '../src/mergeOutput';
-import { clearPlaybackHistory, getFileAnalysis, markMergedSourcesForDeletion } from './queries';
+import { clearPlaybackHistory, getFileAnalysis, markMergedSourcesForDeletion, getVideoSkipMarkersByPaths, saveVideoSkipMarkers, clearVideoSkipMarkers } from './queries';
 import { measureFileStorage } from './fileStorage';
 import { deleteDirectoryVerified } from './deleteDirectory';
 import { appendFileSync } from 'node:fs';
@@ -359,7 +359,6 @@ app.on('before-quit', (event) => {
   activeTrimBatch?.abort();
   activeMerge?.controller.abort();
   activeCompress?.abort();
-  disposeMpvHelpers();
   void Promise.allSettled([stopMpv(), stopAudioCaptionTask()]).finally(() => {
     quittingAfterMpvStop = true;
     app.quit();
@@ -1478,6 +1477,33 @@ ipcMain.handle('scan-intro-outro-groups', async (event, options: TrimScanOptions
 
 ipcMain.handle('cancel-intro-outro-trim-batch', () => {
   activeTrimBatch?.abort();
+});
+
+ipcMain.handle('get-video-skip-markers', async (_event, paths: string[]) => {
+  try {
+    return getVideoSkipMarkersByPaths(Array.isArray(paths) ? paths : []);
+  } catch (error) {
+    console.error('[get-video-skip-markers] failed:', error);
+    return {};
+  }
+});
+
+ipcMain.handle('save-video-skip-markers', async (_event, entries: Array<{ path: string; introSec: number; outroSec: number }>) => {
+  try {
+    return { success: true, ...saveVideoSkipMarkers(Array.isArray(entries) ? entries : []) };
+  } catch (error) {
+    console.error('[save-video-skip-markers] failed:', error);
+    return { success: false, savedCount: 0, error: String(error) };
+  }
+});
+
+ipcMain.handle('clear-video-skip-markers', async (_event, paths: string[]) => {
+  try {
+    return { success: true, ...clearVideoSkipMarkers(Array.isArray(paths) ? paths : []) };
+  } catch (error) {
+    console.error('[clear-video-skip-markers] failed:', error);
+    return { success: false, deletedCount: 0, error: String(error) };
+  }
 });
 ipcMain.handle('execute-intro-outro-trim-batch', async (event, request: TrimBatchRequest) => {
   if (activeTrimBatch) {

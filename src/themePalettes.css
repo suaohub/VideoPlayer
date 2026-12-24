@@ -205,11 +205,35 @@
   --palette-hero-wash: 36%;
 }
 
+:root[data-theme='day'][data-palette='firefly'] {
+  --palette-art:
+    radial-gradient(circle at 78% 22%, rgba(248, 216, 107, 0.56), transparent 44%),
+    radial-gradient(circle at 22% 82%, rgba(235, 198, 114, 0.36), transparent 50%),
+    linear-gradient(142deg, #fdfbf2 0%, #f7edd0 54%, #ead7a3 100%);
+}
+
+:root[data-theme='day'][data-palette='aurora'] {
+  --palette-art:
+    radial-gradient(circle at 24% 24%, rgba(92, 242, 214, 0.44), transparent 48%),
+    radial-gradient(circle at 80% 28%, rgba(181, 140, 255, 0.4), transparent 50%),
+    linear-gradient(144deg, #f2fcfb 0%, #d8f3ee 52%, #e0dcfa 100%);
+}
+
+:root[data-theme='day'][data-palette='christmas'] {
+  --palette-art:
+    radial-gradient(circle at 82% 16%, rgba(245, 199, 107, 0.58), transparent 44%),
+    radial-gradient(circle at 18% 84%, rgba(232, 93, 99, 0.32), transparent 48%),
+    radial-gradient(circle at 60% 72%, rgba(62, 148, 108, 0.24), transparent 54%),
+    linear-gradient(140deg, #fffdf8 0%, #f6efe2 52%, #e6efe8 100%);
+}
+
 :root[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='false']::before {
   background:
-    linear-gradient(90deg, var(--surface-0), transparent 62%),
-    linear-gradient(180deg, var(--surface-0) 6%, color-mix(in srgb, var(--surface-0) var(--palette-background-wash), transparent) 68%),
-    var(--palette-art) right bottom / min(1150px, 100%) auto no-repeat;
+    linear-gradient(90deg, var(--surface-0) 0%, color-mix(in srgb, var(--surface-0) 72%, transparent) 38%, transparent 78%),
+    linear-gradient(180deg, var(--surface-0) 6%, color-mix(in srgb, var(--surface-0) var(--palette-background-wash), transparent) 72%),
+    var(--palette-art);
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 
 :root[data-palette='arina'] .app-shell[data-wallpaper-active='false']::before {

@@ -645,6 +645,89 @@ export function clearPlaybackProgressForVideo(videoId: number): void {
   `).run(videoId);
 }
 
+export interface VideoSkipMarkerRow {
+  path: string;
+  intro_sec: number;
+  outro_sec: number;
+  updated_at: number;
+}
+
+export function getVideoSkipMarker(filePath: string): VideoSkipMarkerRow | null {
+  const pathValue = typeof filePath === 'string' ? filePath.trim() : '';
+  if (!pathValue) return null;
+  const row = getDb().prepare(`
+    SELECT path, intro_sec, outro_sec, updated_at
+    FROM video_skip_markers
+    WHERE path = ? COLLATE NOCASE
+  `).get(pathValue) as VideoSkipMarkerRow | undefined;
+  return row ?? null;
+}
+
+export function getVideoSkipMarkersByPaths(paths: string[]): Record<string, VideoSkipMarkerRow> {
+  const result: Record<string, VideoSkipMarkerRow> = {};
+  if (!Array.isArray(paths) || paths.length === 0) return result;
+  const stmt = getDb().prepare(`
+    SELECT path, intro_sec, outro_sec, updated_at
+    FROM video_skip_markers
+    WHERE path = ? COLLATE NOCASE
+  `);
+  for (const rawPath of paths) {
+    const trimmed = typeof rawPath === 'string' ? rawPath.trim() : '';
+    if (!trimmed) continue;
+    const row = stmt.get(trimmed) as VideoSkipMarkerRow | undefined;
+    if (row) result[trimmed] = row;
+  }
+  return result;
+}
+
+export function saveVideoSkipMarkers(
+  entries: Array<{ path: string; introSec: number; outroSec: number }>,
+): { savedCount: number } {
+  if (!Array.isArray(entries) || entries.length === 0) return { savedCount: 0 };
+  const db = getDb();
+  const now = Date.now();
+  const upsert = db.prepare(`
+    INSERT INTO video_skip_markers (path, intro_sec, outro_sec, updated_at)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(path) DO UPDATE SET
+      intro_sec = excluded.intro_sec,
+      outro_sec = excluded.outro_sec,
+      updated_at = excluded.updated_at
+  `);
+  const remove = db.prepare('DELETE FROM video_skip_markers WHERE path = ? COLLATE NOCASE');
+  let savedCount = 0;
+  db.transaction(() => {
+    for (const entry of entries) {
+      const p = typeof entry?.path === 'string' ? entry.path.trim() : '';
+      if (!p) continue;
+      const intro = Number.isFinite(entry.introSec) && entry.introSec > 0.05 ? Number(entry.introSec.toFixed(2)) : 0;
+      const outro = Number.isFinite(entry.outroSec) && entry.outroSec > 0.05 ? Number(entry.outroSec.toFixed(2)) : 0;
+      if (intro <= 0 && outro <= 0) {
+        remove.run(p);
+      } else {
+        upsert.run(p, intro, outro, now);
+        savedCount += 1;
+      }
+    }
+  })();
+  return { savedCount };
+}
+
+export function clearVideoSkipMarkers(paths: string[]): { deletedCount: number } {
+  if (!Array.isArray(paths) || paths.length === 0) return { deletedCount: 0 };
+  const db = getDb();
+  const remove = db.prepare('DELETE FROM video_skip_markers WHERE path = ? COLLATE NOCASE');
+  let deletedCount = 0;
+  db.transaction(() => {
+    for (const rawPath of paths) {
+      const p = typeof rawPath === 'string' ? rawPath.trim() : '';
+      if (!p) continue;
+      deletedCount += remove.run(p).changes;
+    }
+  })();
+  return { deletedCount };
+}
+
 // 切换视频收藏状态
 export function toggleFavorite(videoId: number): { favorited: boolean } {
   const db = getDb();

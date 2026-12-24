@@ -5,7 +5,7 @@ import { spawn, execFile, ChildProcess } from 'child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unlinkSync } from 'fs';
 import { join, normalize } from 'path';
 import * as net from 'net';
-import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress, getVideoStatusByPath, toggleFavorite, toggleMarkedForDeletion } from './queries';
+import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress, getVideoStatusByPath, getVideoSkipMarker, toggleFavorite, toggleMarkedForDeletion } from './queries';
 import { setPlaybackIoActive } from './thumbnailQueue';
 import { isAudioFile } from './media';
 import { ensureMpvInputConfig, buildMpvInputConfig } from './mpvInput';
@@ -15,13 +15,8 @@ import { SHORTCUT_ACTIONS, mpvShortcut, type ShortcutMap } from '../src/shortcut
 declare const __dirname: string;
 
 const DEFAULT_WINDOWS_MPV = 'C:\\Program Files\\MPV Player\\mpv.exe';
-const PLAYER_TOPBAR_HEIGHT = 56;
-// 播放控制完全交给 mpv 原生 OSC，React 不再占用底部控制区。
-const PLAYER_BOTTOMBAR_HEIGHT = 0;
-// mpv 视频区 = 顶栏之下、底部控制栏之上的中间区域
-const RESERVED_VERTICAL = PLAYER_TOPBAR_HEIGHT + PLAYER_BOTTOMBAR_HEIGHT;
-// 唯一 ASCII 标题：用于按标题定位 mpv 窗口（避免编码/PID 问题）
-const MPV_WINDOW_TITLE = 'MediaNestMpvEmbedWindow';
+// mpv 窗口初始标题（启动后切回当前媒体文件名）
+const MPV_WINDOW_TITLE = 'MediaNestMpvWindow';
 // mpv 是独立进程，不能读取 app.asar 内的脚本；安装版必须优先使用
 // electron-builder extraResources 放到 resources/osc.lua 的外部文件。
 const externalOscScript = join(process.resourcesPath, 'osc.lua');
@@ -59,8 +54,6 @@ let ipcSocket: net.Socket | null = null;
 let socketPath = '';
 let requestId = 0;
 let currentPlaylistPaths: string[] = [];
-let mpvPlacementTimer: NodeJS.Timeout | null = null;
-let placementWorker: ChildProcess | null = null;
 let mpvScreenshotBusy = false;
 let playbackOperation: Promise<unknown> = Promise.resolve();
 let currentMpvWindowTitle = MPV_WINDOW_TITLE;
@@ -78,7 +71,11 @@ let playbackRestorePending = false;
 let playbackRestoreTarget: number | null = null;
 let playbackRestoreIssued = false;
 let playbackRestoreRequestId: number | null = null;
+let playbackRestoreReason: 'resume' | 'intro' | null = null;
 let playbackRestoreTimer: NodeJS.Timeout | null = null;
+let currentSkipIntroSec = 0;
+let currentSkipOutroSec = 0;
+let outroSkipTriggeredForPath: string | null = null;
 let playbackPersistSuppressed = false;
 let playbackSuppressedAtPosition: number | null = null;
 // 连续按左右键时不要把一长串 seek 同时写入 mpv。密集 seek 会让音频解码器
@@ -125,6 +122,14 @@ function clearPlaybackRestoreTimer() {
   }
 }
 
+function isAutoSkipIntroEnabled(): boolean {
+  return getSetting('autoSkipIntro') !== '0';
+}
+
+function isAutoSkipOutroEnabled(): boolean {
+  return getSetting('autoSkipOutro') !== '0';
+}
+
 function issuePlaybackRestore(expectedProcess: ChildProcess) {
   if (!playbackRestorePending || playbackRestoreTarget == null || playbackRestoreIssued) return;
   if (mpvProcess !== expectedProcess || !playbackIpcConnected) return;
@@ -138,6 +143,7 @@ function issuePlaybackRestore(expectedProcess: ChildProcess) {
     playbackRestoreTarget = null;
     playbackRestoreIssued = false;
     playbackRestoreRequestId = null;
+    playbackRestoreReason = null;
     currentPlaybackPosition = 0;
     setProperty('pause', 'no');
     return;
@@ -146,12 +152,16 @@ function issuePlaybackRestore(expectedProcess: ChildProcess) {
   const target = currentPlaybackDuration != null && currentPlaybackDuration > 0
     ? Math.min(playbackRestoreTarget, Math.max(0, currentPlaybackDuration - 5))
     : playbackRestoreTarget;
+  const reason = playbackRestoreReason;
   playbackRestoreTarget = target;
   currentPlaybackPosition = target;
   playbackRestoreIssued = true;
-  writeRuntimeLog(`[mpv-resume-seek] target=${target.toFixed(2)} duration=${currentPlaybackDuration ?? 'unknown'}`);
+  writeRuntimeLog(`[mpv-resume-seek] reason=${reason ?? 'resume'} target=${target.toFixed(2)} duration=${currentPlaybackDuration ?? 'unknown'}`);
   // 使用 keyframe 对齐的 absolute 跳转，保证恢复瞬间立即解出有效关键帧，不黑屏。
   playbackRestoreRequestId = sendCommand(['seek', target, 'absolute']);
+  if (reason === 'intro') {
+    sendCommand(['show-text', `⏭ 已自动跳过片头（${Math.round(target)}s）`, 2200]);
+  }
   setProperty('pause', 'no');
 
   clearPlaybackRestoreTimer();
@@ -163,6 +173,7 @@ function issuePlaybackRestore(expectedProcess: ChildProcess) {
     playbackRestoreTarget = null;
     playbackRestoreIssued = false;
     playbackRestoreRequestId = null;
+    playbackRestoreReason = null;
     playbackRestoreTimer = null;
     persistCurrentPlayback(true);
   }, PLAYBACK_RESTORE_TIMEOUT_MS);
@@ -178,26 +189,58 @@ function preparePlaybackRestore(filePath: string, expectedProcess: ChildProcess)
   playbackRestorePending = false;
   playbackRestoreIssued = false;
   playbackRestoreRequestId = null;
+  playbackRestoreReason = null;
+  currentSkipIntroSec = 0;
+  currentSkipOutroSec = 0;
+  outroSkipTriggeredForPath = null;
   playbackPersistSuppressed = false;
   playbackSuppressedAtPosition = null;
   try {
+    const skipMarker = mpvProcess === expectedProcess && filePath && !isAudioFile(filePath)
+      ? getVideoSkipMarker(filePath)
+      : null;
+    currentSkipIntroSec = skipMarker?.intro_sec ?? 0;
+    currentSkipOutroSec = skipMarker?.outro_sec ?? 0;
+
     const progress = mpvProcess === expectedProcess && filePath
       ? getPlaybackProgress(filePath)
       : null;
     const duration = progress?.duration ?? null;
     const position = progress?.position ?? 0;
-    // 接近结尾（最后 5 秒）或已完成的内容一律从头开始，避免切曲后落在 EOF 无画面。
+    const effectiveEndMargin = isAutoSkipOutroEnabled() && currentSkipOutroSec > 0.5
+      ? Math.max(5, currentSkipOutroSec + 2)
+      : 5;
+    // 接近结尾（或已进入片尾区间）或已完成的内容一律从头/片头后开始，避免落入片尾或 EOF 无画面。
     const canResume = Boolean(
       progress
       && !progress.completed
       && position > 5
-      && (!duration || position < duration - 5),
+      && (!duration || position < duration - effectiveEndMargin),
     );
+    const introSkipCandidate = isAutoSkipIntroEnabled()
+      && currentSkipIntroSec > 0.5
+      && (!duration || currentSkipIntroSec < duration - 5);
+
     if (canResume && mpvProcess === expectedProcess) {
-      currentPlaybackPosition = position;
-      playbackRestoreTarget = position;
+      if (introSkipCandidate && position < currentSkipIntroSec) {
+        currentPlaybackPosition = currentSkipIntroSec;
+        playbackRestoreTarget = currentSkipIntroSec;
+        playbackRestorePending = true;
+        playbackRestoreReason = 'intro';
+        writeRuntimeLog(`[mpv-intro-skip-pending] path=${filePath} target=${currentSkipIntroSec.toFixed(2)}`);
+      } else {
+        currentPlaybackPosition = position;
+        playbackRestoreTarget = position;
+        playbackRestorePending = true;
+        playbackRestoreReason = 'resume';
+        writeRuntimeLog(`[mpv-resume-pending] path=${filePath} target=${position.toFixed(2)} duration=${duration ?? 'unknown'}`);
+      }
+    } else if (introSkipCandidate && mpvProcess === expectedProcess) {
+      currentPlaybackPosition = currentSkipIntroSec;
+      playbackRestoreTarget = currentSkipIntroSec;
       playbackRestorePending = true;
-      writeRuntimeLog(`[mpv-resume-pending] path=${filePath} target=${position.toFixed(2)} duration=${duration ?? 'unknown'}`);
+      playbackRestoreReason = 'intro';
+      writeRuntimeLog(`[mpv-intro-skip-pending] path=${filePath} target=${currentSkipIntroSec.toFixed(2)}`);
     }
   } catch (error) {
     console.warn('[mpv] failed to restore playback progress:', error);
@@ -225,6 +268,10 @@ function resetCurrentPlayback() {
   playbackRestoreTarget = null;
   playbackRestoreIssued = false;
   playbackRestoreRequestId = null;
+  playbackRestoreReason = null;
+  currentSkipIntroSec = 0;
+  currentSkipOutroSec = 0;
+  outroSkipTriggeredForPath = null;
   playbackPersistSuppressed = false;
   playbackSuppressedAtPosition = null;
 }
@@ -314,167 +361,8 @@ function writeRuntimeLog(message: string) {
   }
 }
 
-function getMpvBounds() {
-  const mainWindow = getWin()!;
-  const bounds = mainWindow.getContentBounds();
-  const fullscreen = mainWindow.isFullScreen();
-  // 嵌入模式：SetParent 后 mpv 是主窗口的子窗口，坐标相对父窗口客户区，
-  // 所以 x 从 0 开始、y 让出顶栏高度；原生全屏时顶栏已隐藏，播放器从 y=0 开始。
-  return {
-    x: 0,
-    y: fullscreen ? 0 : PLAYER_TOPBAR_HEIGHT,
-    width: Math.max(1, bounds.width),
-    height: Math.max(1, bounds.height - (fullscreen ? PLAYER_BOTTOMBAR_HEIGHT : RESERVED_VERTICAL)),
-  };
-}
-
-// 主窗口原生句柄（HWND），SetParent 的父句柄用
-function getMainWindowHandle() {
-  const mainWindow = getWin();
-  if (!mainWindow) return '0';
-  const buffer = mainWindow.getNativeWindowHandle();
-  try {
-    return buffer.readBigUInt64LE(0).toString();
-  } catch {
-    return buffer.readUInt32LE(0).toString();
-  }
-}
-
 export function syncMpvWindowBounds() {
   // 视频使用 mpv 自己的独立全屏窗口，不再跟随 Electron 内容区定位。
-}
-
-const PLACEMENT_WORKER_SCRIPT = `
-$ErrorActionPreference = 'SilentlyContinue'
-$signature = @'
-using System;
-using System.Runtime.InteropServices;
-public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-public static class WinApi {
-  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-  [DllImport("user32.dll")]
-  public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-  [DllImport("user32.dll")]
-  public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-  [DllImport("user32.dll")]
-  public static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
-  [DllImport("user32.dll", SetLastError=true)]
-  public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-  [DllImport("user32.dll", SetLastError=true)]
-  public static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
-  [DllImport("user32.dll")]
-  public static extern bool GetWindowRect(IntPtr hWnd, ref RECT lpRect);
-  [DllImport("user32.dll")]
-  public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
-  [DllImport("user32.dll")]
-  public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc cb, IntPtr lParam);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)]
-  public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder s, int max);
-
-  public static IntPtr FindWindowByTitle(string title, IntPtr parent) {
-    IntPtr found = IntPtr.Zero;
-    EnumWindowsProc cb = delegate(IntPtr hWnd, IntPtr lParam) {
-      var sb = new System.Text.StringBuilder(256);
-      GetWindowText(hWnd, sb, 256);
-      if (sb.ToString() == title) { found = hWnd; return false; }
-      return true;
-    };
-    EnumWindows(cb, IntPtr.Zero);
-    if (found == IntPtr.Zero && parent != IntPtr.Zero) EnumChildWindows(parent, cb, IntPtr.Zero);
-    return found;
-  }
-}
-'@
-Add-Type -TypeDefinition $signature -ErrorAction SilentlyContinue
-while ($null -ne ($line = [Console]::In.ReadLine())) {
-  if ([string]::IsNullOrWhiteSpace($line)) { continue }
-  try {
-    $req = $line | ConvertFrom-Json
-    $parentHandle = [IntPtr]::new([Int64]$req.parent)
-    $handle = [WinApi]::FindWindowByTitle([string]$req.title, $parentHandle)
-    if ($handle -ne [IntPtr]::Zero) {
-      if ($req.show) {
-        $GWL_STYLE = -16
-        $WS_CHILD = 0x40000000
-        $WS_VISIBLE = 0x10000000
-        $WS_POPUP = -2147483648
-        $WS_CAPTION = 0x00C00000
-        $WS_THICKFRAME = 0x00040000
-        $style = [WinApi]::GetWindowLong($handle, $GWL_STYLE)
-        $style = ($style -bor $WS_CHILD -bor $WS_VISIBLE) -band (-bnot $WS_POPUP) -band (-bnot $WS_CAPTION) -band (-bnot $WS_THICKFRAME)
-        [WinApi]::SetWindowLong($handle, $GWL_STYLE, $style) | Out-Null
-        [WinApi]::SetParent($handle, $parentHandle) | Out-Null
-        [WinApi]::SetWindowPos($handle, [IntPtr]::Zero, [int]$req.x, [int]$req.y, [int]$req.width, [int]$req.height, 0x0014) | Out-Null
-        [WinApi]::ShowWindow($handle, 9) | Out-Null
-      } else {
-        [WinApi]::ShowWindow($handle, 0) | Out-Null
-      }
-    }
-  } catch { }
-}
-`;
-
-function ensurePlacementWorker(): ChildProcess | null {
-  if (process.platform !== 'win32') return null;
-  if (placementWorker && placementWorker.exitCode === null && !placementWorker.killed && placementWorker.stdin?.writable) {
-    return placementWorker;
-  }
-  const worker = spawn('powershell.exe', [
-    '-NoProfile',
-    '-NonInteractive',
-    '-WindowStyle', 'Hidden',
-    '-EncodedCommand',
-    Buffer.from(PLACEMENT_WORKER_SCRIPT, 'utf16le').toString('base64'),
-  ], {
-    windowsHide: true,
-    stdio: ['pipe', 'ignore', 'ignore'],
-  });
-  worker.once('exit', () => {
-    if (placementWorker === worker) placementWorker = null;
-  });
-  worker.once('error', () => {
-    if (placementWorker === worker) placementWorker = null;
-  });
-  placementWorker = worker;
-  return worker;
-}
-
-export function disposeMpvHelpers(): void {
-  const worker = placementWorker;
-  placementWorker = null;
-  if (!worker) return;
-  try { worker.stdin?.end(); } catch { /* ignore */ }
-  try { worker.kill(); } catch { /* ignore */ }
-}
-
-function scheduleMpvWindowPlacement(delay = 80) {
-  if (!mpvProcess || !getWin()) return;
-  if (mpvPlacementTimer) clearTimeout(mpvPlacementTimer);
-  mpvPlacementTimer = setTimeout(() => {
-    mpvPlacementTimer = null;
-    placeMpvWindow(true);
-  }, delay);
-}
-function placeMpvWindow(show: boolean) {
-  const mainWindow = getWin();
-  if (!mpvProcess || !mainWindow || process.platform !== 'win32') return;
-  const bounds = getMpvBounds();
-  const worker = ensurePlacementWorker();
-  if (!worker?.stdin?.writable) return;
-  const payload = JSON.stringify({
-    title: currentMpvWindowTitle,
-    parent: getMainWindowHandle(),
-    show,
-    x: bounds.x,
-    y: bounds.y,
-    width: bounds.width,
-    height: bounds.height,
-  });
-  try {
-    worker.stdin.write(`${payload}\n`);
-  } catch {
-    disposeMpvHelpers();
-  }
 }
 
 export function hideMpvWindow() {
@@ -584,8 +472,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       '--cache-pause-wait=3',
       ...(audioOnly
         ? ['--no-video', '--force-window=no', '--keep-open-pause=no']
-        // 先以普通无边框窗口创建，再由 Windows SetParent 嵌入 Electron。
-        // 不能带 --fullscreen，否则 mpv 会先抢占整块桌面，盖住 React 控制栏。
+        // 使用 mpv 独立全屏窗口直接播放，避免嵌入子窗口的闪烁与 DPI 兼容问题。
         : ['--force-window=immediate', '--fullscreen=yes']),
       // 先只加载当前文件，连接 IPC 后再逐项 append，避免 Windows 版 mpv
       // 将多个命令行文件参数折叠成单条目，导致 OSC 上下曲按钮被禁用。
@@ -627,10 +514,6 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
       mpvProcess = null;
       resetCurrentPlayback();
       setPlaybackIoActive(false);
-      if (mpvPlacementTimer) {
-        clearTimeout(mpvPlacementTimer);
-        mpvPlacementTimer = null;
-      }
       // 全屏退出后立即恢复主窗口焦点
       const mainWindow = getWin();
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -650,10 +533,6 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
         ipcSocket = null;
       }
       unregisterMpvWallpaperShortcut();
-      if (mpvPlacementTimer) {
-        clearTimeout(mpvPlacementTimer);
-        mpvPlacementTimer = null;
-      }
       mpvProcess = null;
       resetCurrentPlayback();
       getWin()?.webContents.send('mpv-stopped');
@@ -831,10 +710,6 @@ function setupIpcListeners(sock: net.Socket, expectedProcess: ChildProcess, expe
     // 进程退出或显式 stop 时由对应路径负责清理；这里只处理仍存活但
     // IPC 已断开的异常状态，避免界面继续显示一个无法控制的播放器。
     if (!isCurrentProcess || expectedProcess.exitCode !== null) return;
-    if (mpvPlacementTimer) {
-      clearTimeout(mpvPlacementTimer);
-      mpvPlacementTimer = null;
-    }
     unregisterMpvWallpaperShortcut();
     mpvProcess = null;
     resetCurrentPlayback();
@@ -964,6 +839,7 @@ function handleMpvMessage(msg: any) {
                 playbackRestoreTarget = null;
                 playbackRestoreIssued = false;
                 playbackRestoreRequestId = null;
+                playbackRestoreReason = null;
                 clearPlaybackRestoreTimer();
                 persistCurrentPlayback(true);
               } else if (!playbackRestoreIssued) {
@@ -980,6 +856,35 @@ function handleMpvMessage(msg: any) {
               }
               currentPlaybackPosition = position;
               persistCurrentPlayback();
+              // 自动跳过片尾：到达片尾起点后标记已看完，多集列表自动切下一集
+              if (
+                currentPlaybackPath
+                && !isAudioFile(currentPlaybackPath)
+                && isAutoSkipOutroEnabled()
+                && currentSkipOutroSec > 0.5
+                && currentPlaybackDuration != null
+                && currentPlaybackDuration > 10
+                && outroSkipTriggeredForPath !== currentPlaybackPath
+              ) {
+                const outroStart = currentPlaybackDuration - currentSkipOutroSec;
+                if (outroStart > Math.max(5, currentSkipIntroSec + 5) && position >= outroStart) {
+                  outroSkipTriggeredForPath = currentPlaybackPath;
+                  writeRuntimeLog(`[mpv-outro-skip] path=${currentPlaybackPath} pos=${position.toFixed(2)} outroStart=${outroStart.toFixed(2)} duration=${currentPlaybackDuration.toFixed(2)}`);
+                  if (!playbackPersistSuppressed) {
+                    try {
+                      savePlaybackProgress(currentPlaybackPath, currentPlaybackDuration, currentPlaybackDuration, true);
+                    } catch (error) {
+                      console.warn('[mpv] failed to mark completed on outro skip:', error);
+                    }
+                  }
+                  if (currentPlaylistPaths.length > 1) {
+                    sendCommand(['show-text', '⏭ 已自动跳过片尾，播放下一集', 2000]);
+                    sendCommand(['script-message-to', 'osc', 'next-item']);
+                  } else {
+                    sendCommand(['show-text', `⏭ 已到达片尾标记（剩余 ${Math.round(currentSkipOutroSec)}s）`, 2400]);
+                  }
+                }
+              }
             }
           }
           mainWindow?.webContents.send('mpv-timeposition', msg.data);
@@ -1189,10 +1094,6 @@ export function applyPlayerShortcuts(bindings: ShortcutMap, previous: ShortcutMa
 
 async function stopMpvInternal() {
   unregisterMpvWallpaperShortcut();
-  if (mpvPlacementTimer) {
-    clearTimeout(mpvPlacementTimer);
-    mpvPlacementTimer = null;
-  }
   // 先保存缓存中的最后位置，再断开 socket/结束进程。
   persistCurrentPlayback(true);
   const processToStop = mpvProcess;

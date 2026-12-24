@@ -1,8 +1,9 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Check, ChevronRight, Eye, EyeOff, FolderOpen, FolderPlus, HardDrive,
   Image as ImageIcon, Info, Loader2, Moon, Plus, RefreshCw, ShieldCheck, Sun, Trash2,
 } from 'lucide-react';
+import { api } from '../api';
 import type { Folder } from '../types';
 import type { SettingsModalProps } from './SettingsModal';
 import { formatBytes } from '../formatBytes';
@@ -29,6 +30,16 @@ export function LibrarySettingsPanel({
     folders: Folder[]; foldersLoading: boolean; foldersError: string | null; onOpenFolder: (folder: Folder) => void;
   }) {
   const [clearingHistory, setClearingHistory] = useState(false);
+  const [autoSkipIntro, setAutoSkipIntro] = useState(true);
+  const [autoSkipOutro, setAutoSkipOutro] = useState(true);
+  useEffect(() => {
+    void Promise.all([api.getSetting('autoSkipIntro'), api.getSetting('autoSkipOutro')])
+      .then(([introVal, outroVal]) => {
+        setAutoSkipIntro(introVal !== '0');
+        setAutoSkipOutro(outroVal !== '0');
+      })
+      .catch(() => {});
+  }, []);
   const roots = folders.filter(folder => folder.parent_id == null || folder.import_root_id === folder.id);
   const progress = importProgress && importProgress.total > 0
     ? Math.min(100, Math.max(0, importProgress.current / importProgress.total * 100)) : 0;
@@ -79,6 +90,34 @@ export function LibrarySettingsPanel({
       <div className="preferences-action-row">
         <div className="preferences-copy"><h4>悬浮视频预览</h4><p>鼠标悬停视频卡片时生成并滑动预览多帧画面；关闭可彻底避免后台截帧开销。</p></div>
         <button className={`preferences-switch${hoverPreviewEnabled ? ' is-on' : ''}`} role="switch" aria-checked={hoverPreviewEnabled} aria-label="悬浮视频预览" onClick={() => onHoverPreviewEnabledChange(!hoverPreviewEnabled)}><span /></button>
+      </div>
+      <div className="preferences-action-row">
+        <div className="preferences-copy"><h4>自动跳过片头 <span className="preferences-badge is-green">不改原文件</span></h4><p>播放已保存片头标记的视频时，自动跳过片头区间，完整保留云盘秒传哈希。</p></div>
+        <button
+          className={`preferences-switch${autoSkipIntro ? ' is-on' : ''}`}
+          role="switch"
+          aria-checked={autoSkipIntro}
+          aria-label="自动跳过片头"
+          onClick={() => {
+            const next = !autoSkipIntro;
+            setAutoSkipIntro(next);
+            void api.setSetting('autoSkipIntro', next ? '1' : '0');
+          }}
+        ><span /></button>
+      </div>
+      <div className="preferences-action-row">
+        <div className="preferences-copy"><h4>自动跳过片尾</h4><p>播放到达已标记的片尾起点时自动标记已看完；多集播放列表自动切换下一集。</p></div>
+        <button
+          className={`preferences-switch${autoSkipOutro ? ' is-on' : ''}`}
+          role="switch"
+          aria-checked={autoSkipOutro}
+          aria-label="自动跳过片尾"
+          onClick={() => {
+            const next = !autoSkipOutro;
+            setAutoSkipOutro(next);
+            void api.setSetting('autoSkipOutro', next ? '1' : '0');
+          }}
+        ><span /></button>
       </div>
     </div>
     <p className="preferences-footnote"><Info size={13} />视频编码信息可在健康中心手动生成；缩略图进度与失败记录也可在那里查看。</p>
