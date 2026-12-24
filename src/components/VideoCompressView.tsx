@@ -17,13 +17,24 @@ import { evaluateCompressibility, formatBitrateMbps, formatCodecDisplay } from '
 import { VideoCompareModal, type CompareItem } from './VideoCompareModal';
 import './VideoCompressView.css';
 
+export interface CompressBackgroundStatus {
+  running: boolean;
+  current: number;
+  total: number;
+  percent: number;
+  activeName?: string;
+}
+
 export interface VideoCompressViewProps {
   /** 候选视频列表（来自当前目录或用户手动传入的单个/多个视频） */
   videos: Video[];
   /** 初始勾选的视频 ID；不传时默认勾选全部传入视频 */
   initialSelectedIds?: number[];
+  /** 切换到其他页面时仅隐藏不卸载，保留后台运行中的压缩进度与队列状态 */
+  hidden?: boolean;
   onClose: () => void;
   onCompleted?: () => void;
+  onBackgroundStatusChange?: (status: CompressBackgroundStatus | null) => void;
   onNotify?: (message: string, tone?: 'info' | 'success' | 'warning' | 'danger') => void;
 }
 
@@ -85,8 +96,10 @@ function phaseText(phase?: CompressProgressInfo['phase']): string {
 export function VideoCompressView({
   videos,
   initialSelectedIds,
+  hidden = false,
   onClose,
   onCompleted,
+  onBackgroundStatusChange,
   onNotify,
 }: VideoCompressViewProps) {
   const [queueVideos, setQueueVideos] = useState<Video[]>(videos);
@@ -445,15 +458,46 @@ export function VideoCompressView({
   }, []);
 
   const handleClose = useCallback(() => {
-    if (running) {
-      onNotify?.('当前有压缩任务正在进行，请先停止任务后再返回。', 'warning');
+    onClose();
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!onBackgroundStatusChange) return;
+    if (!running) {
+      onBackgroundStatusChange(null);
       return;
     }
-    onClose();
-  }, [running, onClose, onNotify]);
+    const total = selectedVideos.length;
+    let settled = 0;
+    for (const v of selectedVideos) {
+      const status = itemStates[v.id]?.status;
+      if (status === 'done' || status === 'skipped' || status === 'error' || status === 'canceled') {
+        settled += 1;
+      }
+    }
+    const activeVideo = activeVideoId != null ? queueVideos.find((v) => v.id === activeVideoId) : undefined;
+    const activeProgress = activeVideoId != null ? (itemStates[activeVideoId]?.progress ?? 0) : 0;
+    const current = total > 0 ? Math.min(total, settled + 1) : 0;
+    const percent = total > 0 ? Math.min(100, Math.round(((settled + activeProgress) / total) * 100)) : 0;
+    onBackgroundStatusChange({
+      running: true,
+      current,
+      total,
+      percent,
+      activeName: activeVideo?.name,
+    });
+  }, [running, selectedVideos, itemStates, activeVideoId, queueVideos, onBackgroundStatusChange]);
+
+  useEffect(() => () => {
+    onBackgroundStatusChange?.(null);
+  }, [onBackgroundStatusChange]);
 
   return (
-    <section className="compress-view" aria-label="视频高画质压缩工作台">
+    <section
+      className="compress-view"
+      aria-label="视频高画质压缩工作台"
+      style={hidden ? { display: 'none' } : undefined}
+    >
       <header className="compress-header">
         <div className="compress-header-left">
           <button type="button" className="compress-back-btn" onClick={handleClose} title="返回媒体库" aria-label="返回媒体库">

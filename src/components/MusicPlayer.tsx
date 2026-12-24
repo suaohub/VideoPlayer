@@ -154,7 +154,6 @@ export function MusicPlayer({
   const selectedCaptionModel = captionData?.transcriptionModels?.[captionFormat];
   const captionModelLabel = selectedCaptionModel === 'small' ? '高精度模型' : selectedCaptionModel === 'base' ? '标准模型' : '本地歌词';
   const captionLines = parseAudioCaptionText(captionFormat, selectedCaptionText);
-  const hasAnyCaption = Boolean(captionData?.lrc?.trim() || captionData?.srt?.trim());
   const transcribing = captionSubmitting || isAudioCaptionTaskActive(captionTask);
   const batchTranscribing = transcribing && captionTask?.mode === 'batch';
   const showLyrics = captionLines.length > 0 || captionEditing || Boolean(captionTask) || Boolean(captionStatus);
@@ -815,10 +814,20 @@ export function MusicPlayer({
                   </div>
 
                   <div className="music-lyric-tools" ref={captionMenuRef}>
-                    {(hasAnyCaption || captionEditing) && (
+                    {captionEditing && (
                       <div className="music-caption-formats" role="tablist" aria-label="字幕格式">
-                        <button role="tab" aria-selected={captionFormat === 'lrc'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('lrc'); setCaptionEditing(false); }}>LRC</button>
-                        <button role="tab" aria-selected={captionFormat === 'srt'} disabled={batchTranscribing} onClick={() => { setCaptionFormat('srt'); setCaptionEditing(false); }}>SRT</button>
+                        <button
+                          role="tab"
+                          aria-selected={captionFormat === 'lrc'}
+                          disabled={batchTranscribing}
+                          onClick={() => { setCaptionFormat('lrc'); setCaptionDraft(captionData?.lrc ?? ''); }}
+                        >LRC</button>
+                        <button
+                          role="tab"
+                          aria-selected={captionFormat === 'srt'}
+                          disabled={batchTranscribing}
+                          onClick={() => { setCaptionFormat('srt'); setCaptionDraft(captionData?.srt ?? ''); }}
+                        >SRT</button>
                       </div>
                     )}
                     {captionEditing ? (

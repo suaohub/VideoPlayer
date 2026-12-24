@@ -26,7 +26,7 @@ import { Overview } from './components/Overview';
 import { FileAnalysis } from './components/FileAnalysis';
 import { formatBytes } from './formatBytes';
 import { VideoMergeView } from './components/VideoMergeView';
-import { VideoCompressView } from './components/VideoCompressView';
+import { VideoCompressView, type CompressBackgroundStatus } from './components/VideoCompressView';
 import { IntroOutroTrimView } from './components/IntroOutroTrimView';
 import type { MergeTaskState } from './components/MergeTaskStatus';
 import { isMergeVideo, mergeVolume, selectedMergeVolume, type MergeRequest } from './mergeGroups';
@@ -37,7 +37,7 @@ import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
-import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
+import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Minimize2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
 // 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
@@ -277,6 +277,16 @@ function App() {
   const [mergeSelectionMode, setMergeSelectionMode] = useState(false);
   const [mergeDraftScope, setMergeDraftScope] = useState<string | null>(null);
   const [compressWorkbench, setCompressWorkbench] = useState<{ videos: Video[]; selectedIds?: number[] } | null>(null);
+  const [compressWorkbenchOpen, setCompressWorkbenchOpen] = useState(false);
+  const [compressBackgroundStatus, setCompressBackgroundStatus] = useState<CompressBackgroundStatus | null>(null);
+  const compressRunningRef = useRef(false);
+  compressRunningRef.current = Boolean(compressBackgroundStatus?.running);
+  const hideCompressWorkbench = useCallback(() => {
+    setCompressWorkbenchOpen(false);
+    if (!compressRunningRef.current) {
+      setCompressWorkbench(null);
+    }
+  }, []);
 
 
 
@@ -312,12 +322,12 @@ function App() {
     if (activePage === 'captions') setCaptionsVisited(true);
   }, [activePage]);
   const openAudioCaptionWorkbench = useCallback((folderId?: number | null) => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setMergeSelectionMode(false);
     setSidebarFolderTab('source');
     if (folderId !== undefined) setCaptionsInitialFolderId(folderId);
     setActivePage('captions');
-  }, []);
+  }, [hideCompressWorkbench]);
   const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
   const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
   const [overviewFavorites, setOverviewFavorites] = useState<Video[]>([]);
@@ -643,7 +653,7 @@ function App() {
 
   // 切换媒体分类：侧栏联动模式下清空目录选择；顶栏筛选模式下保留当前目录以便在目录内切换类型
   const changeMediaType = useCallback((type: MediaType) => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setMergeSelectionMode(false);
     setActivePage('library');
     setSidebarFolderTab('source');
@@ -2053,7 +2063,7 @@ function App() {
         : '浏览本地媒体库中的所有内容';
 
   const openOverview = () => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setMergeSelectionMode(false);
     setActivePage('overview');
     startTransition(() => {
@@ -2071,7 +2081,7 @@ function App() {
     target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
   const openHealth = () => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setActivePage('health');
     startTransition(() => {
       setMediaType('all');
@@ -2082,7 +2092,7 @@ function App() {
     });
   };
   const openLibrary = () => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setMergeSelectionMode(false);
     setActivePage('library');
     startTransition(() => {
@@ -2095,7 +2105,7 @@ function App() {
     });
   };
   const openFavorites = () => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setMergeSelectionMode(false);
     setActivePage('library');
     startTransition(() => {
@@ -2108,7 +2118,7 @@ function App() {
     });
   };
   const openRecycleBin = () => {
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setActivePage('trash');
     startTransition(() => {
       setMediaType('video');
@@ -2163,8 +2173,8 @@ function App() {
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
     setMergeSelectionMode(false);
-    setCompressWorkbench(null);
-  }, [activePage, mediaType, search, showFavorited, selectedFolderIds, sidebarFolderTab]);
+    hideCompressWorkbench();
+  }, [activePage, mediaType, search, showFavorited, selectedFolderIds, sidebarFolderTab, hideCompressWorkbench]);
 
   const enterBatchSelection = () => {
     if (!batchActionAvailable) return;
@@ -2229,6 +2239,16 @@ function App() {
   const queuedMergePaths = useMemo(() => new Set(liveMergeTasks.flatMap(group => group.videos.map(video => mergePathKey(video.path)))), [liveMergeTasks]);
   const activeMergeProgress = liveMergeTasks.find(group => group.status === 'running')?.progress ?? 0;
   const openCompressWorkbench = useCallback((targetVideos: Video[], initialSelectedIds?: number[]) => {
+    if (compressRunningRef.current) {
+      setBatchSelectionMode(false);
+      setStampMode(false);
+      setBatchSelectedIds(new Set());
+      batchSelectionAnchorIdRef.current = null;
+      setMergeSelectionMode(false);
+      setCompressWorkbenchOpen(true);
+      notify('后台已有压缩任务正在进行，已为你切换到当前压缩进度面板。', 'info');
+      return;
+    }
     const candidates = targetVideos.filter((video) => isVideoFile(video.ext));
     if (candidates.length === 0) {
       notify('当前列表没有可压缩的视频。', 'info');
@@ -2243,6 +2263,7 @@ function App() {
       videos: candidates,
       selectedIds: initialSelectedIds,
     });
+    setCompressWorkbenchOpen(true);
   }, [notify]);
 
   const enterMergeSelection = () => {
@@ -2256,7 +2277,7 @@ function App() {
     setStampMode(false);
     setBatchSelectedIds(new Set());
     batchSelectionAnchorIdRef.current = null;
-    setCompressWorkbench(null);
+    hideCompressWorkbench();
     setMergeTaskOpen(false);
     setMergeDraftScope(mergeScopeKey);
     setMergeSelectionMode(true);
@@ -2504,19 +2525,19 @@ function App() {
                     <PanelLeftClose size={15} strokeWidth={1.8} />
                   </button>
                 </div>
-                <button className={`sidebar-nav-item${activePage === 'overview' ? ' is-active' : ''}`} onClick={openOverview}>
+                <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'overview' ? ' is-active' : ''}`} onClick={openOverview}>
                   <Home size={17} /><span>概览</span>
                 </button>
-                <button className={`sidebar-nav-item${activePage === 'library' && !showFavorited ? ' is-active' : ''}`} onClick={openLibrary}>
+                <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && !showFavorited ? ' is-active' : ''}`} onClick={openLibrary}>
                   <LayoutGrid size={17} /><span>媒体库</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewVideoCount : videoCount).toLocaleString()}</span>
                 </button>
-                <button className={`sidebar-nav-item${activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={openFavorites}>
+                <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={openFavorites}>
                   <Heart size={17} fill={showFavorited ? 'currentColor' : 'none'} /><span>收藏</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewFavoriteCount : favoritedCount).toLocaleString()}</span>
                 </button>
-                <button className={'sidebar-nav-item' + (activePage === 'analysis' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('analysis'); }}>
+                <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'analysis' ? ' is-active' : '')} onClick={() => { hideCompressWorkbench(); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('analysis'); }}>
                   <HardDrive size={17} /><span>文件分析</span>
                 </button>
-                <button className={'sidebar-nav-item' + (activePage === 'trim' ? ' is-active' : '')} onClick={() => { setCompressWorkbench(null); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('trim'); }}>
+                <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'trim' ? ' is-active' : '')} onClick={() => { hideCompressWorkbench(); setMergeSelectionMode(false); setSidebarFolderTab('source'); setActivePage('trim'); }}>
                   <Scissors size={17} /><span>片头片尾裁剪</span>
                   {trimBackgroundStatus && (
                     <span className="sidebar-nav-status" title={trimBackgroundStatus.message}>
@@ -2527,7 +2548,7 @@ function App() {
                     </span>
                   )}
                 </button>
-                <button className={'sidebar-nav-item' + (activePage === 'captions' ? ' is-active' : '')} onClick={() => openAudioCaptionWorkbench(null)}>
+                <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'captions' ? ' is-active' : '')} onClick={() => openAudioCaptionWorkbench(null)}>
                   <AudioLines size={17} /><span>音频转文字</span>
                   {audioCaptionTask && isAudioCaptionTaskActive(audioCaptionTask) && (() => {
                     const counts = audioCaptionTaskCounts(audioCaptionTask);
@@ -2539,6 +2560,29 @@ function App() {
                     );
                   })()}
                 </button>
+                {compressWorkbench && (
+                  <button
+                    className={'sidebar-nav-item' + (compressWorkbenchOpen ? ' is-active' : '')}
+                    onClick={() => {
+                      setMergeSelectionMode(false);
+                      setSidebarFolderTab('source');
+                      setCompressWorkbenchOpen(true);
+                    }}
+                  >
+                    <Minimize2 size={17} /><span>高画质压缩</span>
+                    {compressBackgroundStatus?.running && (
+                      <span
+                        className="sidebar-nav-status"
+                        title={compressBackgroundStatus.activeName ? `正在压缩：${compressBackgroundStatus.activeName}` : '高画质压缩进行中'}
+                      >
+                        <Loader2 size={11} className="spin" />
+                        {compressBackgroundStatus.total > 1
+                          ? `${compressBackgroundStatus.current}/${compressBackgroundStatus.total}`
+                          : `${compressBackgroundStatus.percent}%`}
+                      </span>
+                    )}
+                  </button>
+                )}
               </nav>
               {mediaNavMode === 'sidebar' && (
                 <div className="sidebar-media-section">
@@ -2652,7 +2696,7 @@ function App() {
                       folders={activePage === 'overview' ? overviewFolders : visibleFolders}
                       selectedFolderIds={selectedFolderIds}
                       onSelectionChange={(ids) => {
-                        setCompressWorkbench(null);
+                        hideCompressWorkbench();
                         setMergeSelectionMode(false);
                         // 概览页展示的是全类型目录，点击纯音频/漫画/小说目录时自动切为「全部」，避免空列表与侧栏目录消失
                         if (activePage === 'overview' && ids.length > 0 && mediaType !== 'all') {
@@ -2736,19 +2780,30 @@ function App() {
 
           <main className="library-main" style={{ minWidth: CONTENT_MIN_WIDTH }}>
             {mergeEntryVisible && mergeDraftScope === mergeScopeKey && <VideoMergeView
-              key={mergeScopeKey} hidden={!showMergeWorkbench || Boolean(compressWorkbench)} videos={mergeCandidates} onPlay={handlePlay} onMerge={handleMerge}
+              key={mergeScopeKey} hidden={!showMergeWorkbench || compressWorkbenchOpen} videos={mergeCandidates} onPlay={handlePlay} onMerge={handleMerge}
               task={{ state: mergeTaskStatusDismissed ? 'idle' : mergeTaskState, count: liveMergeTasks.length, progress: activeMergeProgress, onOpen: () => setMergeTaskOpen(true), onDismiss: () => setMergeTaskStatusDismissed(true) }}
               queuedPaths={queuedMergePaths} cancelling={mergeCancelling || mergeCleanupId != null}
               onCancel={() => setMergeSelectionMode(false)} onChooseOutput={IS_MOCK ? undefined : api.selectMergeOutputFolder} />}
-            {compressWorkbench ? (
+            {compressWorkbench && (
               <VideoCompressView
                 videos={compressWorkbench.videos}
                 initialSelectedIds={compressWorkbench.selectedIds}
-                onClose={() => setCompressWorkbench(null)}
+                hidden={!compressWorkbenchOpen}
+                onClose={() => {
+                  if (compressRunningRef.current) {
+                    setCompressWorkbenchOpen(false);
+                    notify('压缩任务仍在后台运行，可从左侧「高画质压缩」随时切回查看进度。', 'info');
+                  } else {
+                    setCompressWorkbenchOpen(false);
+                    setCompressWorkbench(null);
+                  }
+                }}
                 onCompleted={() => { void refreshWorkspace(); }}
+                onBackgroundStatusChange={setCompressBackgroundStatus}
                 onNotify={notify}
               />
-            ) : showMergeWorkbench ? null : activePage === 'overview' ? (
+            )}
+            {compressWorkbenchOpen ? null : showMergeWorkbench ? null : activePage === 'overview' ? (
               <Overview
                 themePalette={themePalette}
                 recentAdded={overviewRecentAdded}
@@ -3007,7 +3062,7 @@ function App() {
             {trimVisited && (
               <IntroOutroTrimView
                 folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
-                hidden={activePage !== 'trim' || Boolean(compressWorkbench)}
+                hidden={activePage !== 'trim' || compressWorkbenchOpen}
                 onBackgroundStatusChange={setTrimBackgroundStatus}
                 onRefreshWorkspace={() => { void refreshWorkspace(); }}
               />
@@ -3015,7 +3070,7 @@ function App() {
             {captionsVisited && (
               <AudioCaptionView
                 folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
-                hidden={activePage !== 'captions' || Boolean(compressWorkbench)}
+                hidden={activePage !== 'captions' || compressWorkbenchOpen}
                 initialFolderId={captionsInitialFolderId}
                 captionTask={audioCaptionTask}
                 onPlayAudio={handlePlay}

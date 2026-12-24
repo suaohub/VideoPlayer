@@ -117,6 +117,17 @@ html[data-theme='day'][data-palette='arina'] #boot-splash {
   --splash-accent-2: #e8b074;
 }
 
+html[data-palette='christmas'] #boot-splash {
+  --splash-bg: #081511;
+  --splash-accent: #f5c76b;
+  --splash-accent-2: #e85d63;
+}
+html[data-theme='day'][data-palette='christmas'] #boot-splash {
+  --splash-bg: #fdf9f2;
+  --splash-accent: #b92d34;
+  --splash-accent-2: #d9a03b;
+}
+
 /* ============ Architectural Lighting, Keylight & Precision Axes ============ */
 .splash-atmosphere {
   position: absolute;

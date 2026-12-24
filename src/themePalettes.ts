@@ -7,6 +7,7 @@ export const THEME_PALETTES = [
   { id: 'firefly', name: '夏夜流萤', description: '深靛夏夜 · 萤火微光' },
   { id: 'aurora', name: '极光汐语', description: '冰海青紫 · 极光流纱' },
   { id: 'arina', name: '有菜星光', description: '珍珠柔粉 · 舞台星芒' },
+  { id: 'christmas', name: '圣诞夜语', description: '松林暖金 · 彩灯飞雪' },
 ] as const;
 
 export type ThemePalette = (typeof THEME_PALETTES)[number]['id'];

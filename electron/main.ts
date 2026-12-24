@@ -89,7 +89,7 @@ function sendOperationProgress(kind: 'delete' | 'organize', current: number, tot
 function createWindow() {
   const bootTheme = getSetting('theme') === 'day' ? 'day' : 'night';
   const savedPalette = getSetting('themePalette');
-  const bootPalette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
+  const bootPalette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina', 'christmas'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
   const bootQuery = new URLSearchParams({ theme: bootTheme, palette: bootPalette });
   mainWindow = new BrowserWindow({
     width: 1280,
