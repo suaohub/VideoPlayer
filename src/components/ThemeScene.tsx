@@ -117,31 +117,18 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
         )}
         {palette === 'christmas' && (
           <>
-            <svg className="fg-xmas-garland" viewBox="0 0 1200 54" preserveAspectRatio="none">
-              <path
-                d="M0 4 Q150 32 300 10 Q450 36 600 12 Q750 36 900 10 Q1050 32 1200 4"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.25"
-                opacity="0.34"
-              />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-gold fg-xmas-bulb-1" cx="110" cy="18" r="4.2" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-red fg-xmas-bulb-2" cx="230" cy="20" r="4.0" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-pine fg-xmas-bulb-3" cx="380" cy="24" r="4.2" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-gold fg-xmas-bulb-4" cx="515" cy="22" r="4.4" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-red fg-xmas-bulb-5" cx="685" cy="22" r="4.2" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-gold fg-xmas-bulb-6" cx="820" cy="24" r="4.0" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-pine fg-xmas-bulb-7" cx="970" cy="20" r="4.2" />
-              <circle className="fg-xmas-bulb fg-xmas-bulb-red fg-xmas-bulb-8" cx="1095" cy="17" r="4.0" />
-            </svg>
-            <span className="fg-xmas-snow fg-xmas-snow-1" />
-            <span className="fg-xmas-snow fg-xmas-snow-2" />
-            <span className="fg-xmas-snow fg-xmas-snow-3" />
-            <span className="fg-xmas-snow fg-xmas-snow-4" />
-            <span className="fg-xmas-snow fg-xmas-snow-5" />
-            <span className="fg-xmas-snow fg-xmas-snow-6" />
-            <span className="fg-xmas-snow fg-xmas-snow-7" />
-            <span className="fg-xmas-snow fg-xmas-snow-8" />
+            <span className="fg-xmas-crystal fg-xmas-crystal-1">❄</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-2">❅</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-3">❄</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-4">❆</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-5">❄</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-6">❅</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-7">❄</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-8">❆</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-9 is-blizzard-only">❄</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-10 is-blizzard-only">❅</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-11 is-blizzard-only">❄</span>
+            <span className="fg-xmas-crystal fg-xmas-crystal-12 is-blizzard-only">❆</span>
             <span className="fg-xmas-spark fg-xmas-spark-1" />
             <span className="fg-xmas-spark fg-xmas-spark-2" />
             <span className="fg-xmas-spark fg-xmas-spark-3" />
@@ -340,7 +327,18 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
               fill="currentColor"
               opacity="0.24"
             />
-            <rect x="81" y="188" width="18" height="22" rx="3" fill="currentColor" opacity="0.28" />
+            <rect x="81" y="188" width="18" height="22" rx="3" fill="currentColor" opacity="0.34" />
+            {/* 树下礼物盒 */}
+            <g className="scene-xmas-gifts">
+              <rect x="34" y="184" width="26" height="24" rx="3" fill="#d9424a" opacity="0.9" />
+              <rect x="45" y="184" width="4" height="24" fill="#ffd97a" />
+              <rect x="34" y="194" width="26" height="3.5" fill="#ffd97a" />
+              <rect x="118" y="188" width="28" height="20" rx="3" fill="#e6b249" opacity="0.92" />
+              <rect x="130" y="188" width="4" height="20" fill="#d9424a" />
+              <rect x="118" y="196" width="28" height="3.5" fill="#d9424a" />
+              <rect x="148" y="194" width="18" height="14" rx="2.5" fill="#2c8a62" opacity="0.92" />
+              <rect x="155" y="194" width="3.5" height="14" fill="#ffd97a" />
+            </g>
             <path
               d="M66 88 Q90 102 114 86 M52 132 Q90 152 128 130 M40 174 Q90 194 140 172"
               stroke="currentColor"

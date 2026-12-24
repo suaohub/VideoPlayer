@@ -37,6 +37,7 @@ import { useAppFeedback } from './components/AppFeedback';
 import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile } from './media';
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
+import { ChristmasOverlay, ChristmasSidebarCard, type ChristmasLightMode } from './components/ChristmasInteractive';
 import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Minimize2, Music2, PanelLeftClose, Scissors, Search, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
@@ -188,6 +189,28 @@ function App() {
   // UI 状态
   const [theme, setTheme] = useState<Theme>(() => document.documentElement.dataset.theme === 'day' ? 'day' : 'night');
   const [themePalette, setThemePalette] = useState<ThemePalette>(() => readThemePalette(document.documentElement.dataset.palette));
+  const [xmasLightMode, setXmasLightMode] = useState<ChristmasLightMode>('twinkle');
+  const [xmasSleighRunId, setXmasSleighRunId] = useState(0);
+  const [xmasBurst, setXmasBurst] = useState<{ id: number; x?: number; y?: number } | null>(null);
+  const xmasBurstIdRef = useRef(0);
+  useEffect(() => {
+    if (themePalette === 'christmas') {
+      document.documentElement.dataset.xmasMode = xmasLightMode;
+    } else {
+      delete document.documentElement.dataset.xmasMode;
+    }
+  }, [themePalette, xmasLightMode]);
+  const triggerXmasBurst = useCallback((x?: number, y?: number, wish?: string) => {
+    xmasBurstIdRef.current += 1;
+    setXmasBurst({ id: xmasBurstIdRef.current, x, y });
+    if (wish) notify(wish, 'success');
+  }, [notify]);
+  const cycleXmasLightMode = useCallback(() => {
+    const next: ChristmasLightMode = xmasLightMode === 'twinkle' ? 'hearth' : xmasLightMode === 'hearth' ? 'blizzard' : 'twinkle';
+    setXmasLightMode(next);
+    const label = next === 'twinkle' ? '缤纷彩灯' : next === 'hearth' ? '壁炉暖金' : '圣诞飞雪';
+    notify(`圣诞氛围已切换为「${label}」`, 'info');
+  }, [xmasLightMode, notify]);
   const runThemeTransition = useCallback((apply: () => void) => {
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const viewTransition = (document as Document & {
@@ -220,7 +243,12 @@ function App() {
       document.documentElement.dataset.palette = nextPalette;
       setThemePalette(nextPalette);
     });
-  }, [themePalette, runThemeTransition]);
+    if (nextPalette === 'christmas') {
+      window.setTimeout(() => {
+        triggerXmasBurst(window.innerWidth * 0.5, window.innerHeight * 0.38, '🎄 圣诞夜语已点亮！点左侧迷你圣诞树可摇树放礼花、切灯效、召唤雪橇');
+      }, 220);
+    }
+  }, [themePalette, runThemeTransition, triggerXmasBurst]);
   // 桌面端媒体库默认保留导航侧栏，用户仍可用顶栏按钮收起。
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_MIN_WIDTH);
@@ -2434,6 +2462,14 @@ function App() {
       />
       <ThemeScene palette={themePalette} variant="ambient" />
       <ThemeScene palette={themePalette} variant="foreground" />
+      {themePalette === 'christmas' && (
+        <ChristmasOverlay
+          lightMode={xmasLightMode}
+          sleighRunId={xmasSleighRunId}
+          burstRequest={xmasBurst}
+          onSleighClick={(x, y) => triggerXmasBurst(x, y, '🎅 捉到圣诞老人啦！祝你圣诞快乐、片单满满！')}
+        />
+      )}
       <div className="app-content">
         {IS_MOCK && (
           <div className="mock-banner">
@@ -2733,6 +2769,17 @@ function App() {
                   />
                 )}
               </div>
+              {themePalette === 'christmas' && (
+                <ChristmasSidebarCard
+                  lightMode={xmasLightMode}
+                  onCycleLightMode={cycleXmasLightMode}
+                  onTriggerBurst={(x, y, wish) => triggerXmasBurst(x, y, wish)}
+                  onSummonSleigh={() => {
+                    setXmasSleighRunId((id) => id + 1);
+                    notify('🦌 鲁道夫正拉着圣诞老人雪橇飞来，快点击捕捉彩蛋！', 'info');
+                  }}
+                />
+              )}
               <div className="sidebar-footer">
                 <span>本地媒体库</span><span className="sidebar-footer-dot" /> <span>Windows</span>
                 <div className="sidebar-footer-actions">
