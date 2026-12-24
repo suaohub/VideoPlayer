@@ -1319,8 +1319,27 @@ function App() {
     if (result.success) setIsMaximized(result.maximized);
   };
 
-  const handleClose = () => {
-    api.closeWindow();
+  const handleClose = async () => {
+    const runningTasks: string[] = [];
+    if (compressBackgroundStatus?.running) runningTasks.push('视频高画质压缩');
+    if (liveMergeTasks.length > 0) runningTasks.push('视频合并');
+    if (trimBackgroundStatus?.kind === 'trimming') runningTasks.push('片头片尾批量裁剪');
+    if (audioCaptionTask && isAudioCaptionTaskActive(audioCaptionTask)) runningTasks.push('音频转文字识别');
+    if (organizing) runningTasks.push('文件夹整理');
+
+    if (runningTasks.length > 0) {
+      const confirmed = await confirmDialog({
+        title: '仍有后台任务正在进行',
+        message: `当前正在运行：${runningTasks.join('、')}。\n现在关闭应用会中止未完成的任务，是否确定退出？`,
+        tone: 'warning',
+        confirmLabel: '强制退出',
+        cancelLabel: '继续后台运行',
+      });
+      if (!confirmed) return;
+      await api.closeWindow(true);
+      return;
+    }
+    await api.closeWindow();
   };
 
   // 清空过滤

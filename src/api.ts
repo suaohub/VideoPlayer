@@ -762,6 +762,23 @@ export const api = {
     if (USE_MOCK) return { success: true, count: 0 };
     return window.electronAPI.clearCache();
   },
+  async getCacheUsage(): Promise<import('./types').CacheUsageSummary> {
+    if (USE_MOCK) {
+      return {
+        checkedAt: Date.now(),
+        totalBytes: 0,
+        totalFiles: 0,
+        activeThumbnailsBytes: 0,
+        activeThumbnailsFiles: 0,
+        buckets: [],
+      };
+    }
+    return window.electronAPI.getCacheUsage();
+  },
+  async clearCacheCategory(key: import('./types').CacheCategoryKey): Promise<{ success: boolean; deletedFiles: number; freedBytes: number; error?: string }> {
+    if (USE_MOCK) return { success: true, deletedFiles: 0, freedBytes: 0 };
+    return window.electronAPI.clearCacheCategory(key);
+  },
   async checkRemovableDrives(): Promise<{ drives: string[]; mounted: string[] }> {
     if (USE_MOCK) return { drives: [], mounted: [] };
     return window.electronAPI.checkRemovableDrives();
@@ -855,8 +872,8 @@ export const api = {
   async toggleMaximizeWindow(): Promise<{ success: boolean; maximized: boolean }> {
     return window.electronAPI?.toggleMaximizeWindow?.() ?? { success: false, maximized: false };
   },
-  async closeWindow(): Promise<{ success: boolean }> {
-    return window.electronAPI?.closeWindow?.() ?? { success: false };
+  async closeWindow(force?: boolean): Promise<{ success: boolean }> {
+    return window.electronAPI?.closeWindow?.(force) ?? { success: false };
   },
   async isWindowMaximized(): Promise<boolean> {
     return window.electronAPI?.isWindowMaximized?.() ?? false;

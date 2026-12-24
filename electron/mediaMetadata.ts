@@ -110,7 +110,8 @@ function runProbe(videoPath: string, signal: AbortSignal | undefined, options: P
     };
     const child = spawn(resolveBinary('ffprobe'), [
       '-v', 'error',
-      ...(options.basicOnly ? [] : ['-probesize', '524288', '-analyzeduration', '500000']),
+      '-probesize', '524288',
+      '-analyzeduration', '500000',
       '-threads', '1',
       '-show_entries', options.basicOnly
         ? 'stream=codec_type,width,height:stream_disposition=attached_pic,default:format=duration'

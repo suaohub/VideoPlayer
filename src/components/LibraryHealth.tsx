@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
+import { useAppFeedback } from './AppFeedback';
 import {
   Activity,
   AlertTriangle,
@@ -19,7 +20,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
+import { CacheCategoryKey, CacheUsageSummary, MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
 import './LibraryHealth.css';
 
 interface LibraryHealthProps {
@@ -157,11 +158,57 @@ export function LibraryHealth({
   onLocateFailurePath,
 }: LibraryHealthProps) {
   const hasResult = health != null && !error;
+  const { confirm: confirmDialog, notify } = useAppFeedback();
   const [showFailures, setShowFailures] = useState(false);
   const [failures, setFailures] = useState<Array<{ time: number; path: string; reason: string; detail: string }>>([]);
   const [failureError, setFailureError] = useState('');
   const [metaExiting, setMetaExiting] = useState(false);
   const [thumbExiting, setThumbExiting] = useState(false);
+  const [cacheUsage, setCacheUsage] = useState<CacheUsageSummary | null>(null);
+  const [cacheLoading, setCacheLoading] = useState(false);
+  const [clearingCacheKey, setClearingCacheKey] = useState<CacheCategoryKey | null>(null);
+
+  const loadCacheUsage = useCallback(async () => {
+    setCacheLoading(true);
+    try {
+      const summary = await api.getCacheUsage();
+      setCacheUsage(summary);
+    } catch {
+      /* ignore cache inspection errors */
+    } finally {
+      setCacheLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCacheUsage();
+  }, [loadCacheUsage, health?.checkedAt]);
+
+  const handleClearCacheBucket = useCallback(async (key: CacheCategoryKey, label: string, bytes: number) => {
+    if (clearingCacheKey) return;
+    if (key === 'whisperCache') {
+      const ok = await confirmDialog({
+        title: `清空「${label}」？`,
+        message: `将释放约 ${formatBytes(bytes)} 磁盘空间。清理后再次使用「音频转文字」时会自动重新下载识别引擎与模型。`,
+        tone: 'warning',
+        confirmLabel: '确认清理',
+        cancelLabel: '取消',
+      });
+      if (!ok) return;
+    }
+    setClearingCacheKey(key);
+    try {
+      const res = await api.clearCacheCategory(key);
+      if (!res.success) {
+        notify(`清理失败：${res.error ?? '未知错误'}`, 'danger');
+      } else {
+        notify(`已清理「${label}」：删除 ${res.deletedFiles.toLocaleString()} 个文件，释放 ${formatBytes(res.freedBytes)}`, 'success');
+        await loadCacheUsage();
+      }
+    } finally {
+      setClearingCacheKey(null);
+    }
+  }, [clearingCacheKey, confirmDialog, loadCacheUsage, notify]);
 
   // 成功任务在 3000ms 自动卸载前先播放 350ms 平滑收起淡出动画，避免突然闪灭
   useEffect(() => {
@@ -470,6 +517,54 @@ export function LibraryHealth({
               onAction={structureIssues > 0 ? onRefresh : undefined}
               tone={structureIssues > 0 ? 'warning' : 'neutral'}
             />
+          </div>
+        </section>
+
+        <section className="health-section">
+          <div className="health-section-heading">
+            <h2>缓存空间管理</h2>
+            <span className="health-section-note">
+              {cacheUsage
+                ? `总占用 ${formatBytes(cacheUsage.totalBytes)}（含 ${cacheUsage.activeThumbnailsFiles.toLocaleString()} 张有效缩略图 ${formatBytes(cacheUsage.activeThumbnailsBytes)}，已自动保护）`
+                : cacheLoading ? '正在统计缓存目录…' : '按需清理可再生缓存'}
+            </span>
+          </div>
+          <div className="health-issue-list">
+            {cacheUsage ? (
+              cacheUsage.buckets.map((bucket) => {
+                const isClearing = clearingCacheKey === bucket.key;
+                const actionLabel = bucket.key === 'orphanThumbnails'
+                  ? '清理孤儿缓存'
+                  : bucket.key === 'hoverSprites'
+                    ? '清空雪碧图'
+                    : bucket.key === 'comicCache'
+                      ? '清空漫画缓存'
+                      : '释放模型空间';
+                return (
+                  <IssueCard
+                    key={bucket.key}
+                    icon={<HardDrive size={16} />}
+                    title={bucket.label}
+                    description={bucket.description}
+                    count={bucket.bytes > 0 || bucket.files > 0
+                      ? `${formatBytes(bucket.bytes)} · ${bucket.files.toLocaleString()} 个`
+                      : '0 B'}
+                    action={bucket.bytes > 0 || bucket.files > 0
+                      ? (isClearing ? '清理中…' : actionLabel)
+                      : undefined}
+                    onAction={(bucket.bytes > 0 || bucket.files > 0) && !isClearing
+                      ? () => { void handleClearCacheBucket(bucket.key, bucket.label, bucket.bytes); }
+                      : undefined}
+                    tone={bucket.key === 'orphanThumbnails' && bucket.bytes > 0 ? 'warning' : 'neutral'}
+                  />
+                );
+              })
+            ) : (
+              <div className="health-empty-state is-muted">
+                <HardDrive size={16} />
+                <span>{cacheLoading ? '正在扫描缓存占用…' : '暂无缓存统计数据。'}</span>
+              </div>
+            )}
           </div>
         </section>
 

@@ -262,7 +262,7 @@ export function MusicPlayer({
 
   const submitCaptionTask = async (mode: 'single' | 'batch') => {
     setCaptionMenuOpen(false);
-    if (captionEditing) return;
+    if (captionEditing || captionSubmitting) return;
     const requestPath = video.path;
     setCaptionStatus('');
     if (isAudioCaptionTaskActive(captionTask)) {
@@ -282,7 +282,6 @@ export function MusicPlayer({
       }
       return;
     }
-    if (captionSubmitting) return;
     const overwriteSidecar = mode === 'single' && Boolean(captionData?.sidecarLrcExists);
     if (overwriteSidecar && !window.confirm('同一文件夹中已存在同名 LRC。重新生成将覆盖这份歌词，是否继续？')) return;
     setCaptionSubmitting(true);

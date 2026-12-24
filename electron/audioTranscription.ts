@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createWriteStream, existsSync, readdirSync, statSync } from 'node:fs';
 import {
-  access, mkdir, readFile, rename, rm, stat, writeFile,
+  access, mkdir, readdir, readFile, rename, rm, stat, writeFile,
 } from 'node:fs/promises';
 import { request as httpsRequest } from 'node:https';
 import { dirname, extname, join, parse } from 'node:path';
@@ -166,75 +166,88 @@ export async function inspectAudioCaptionStatuses(
   const captionsDirectory = join(userDataPath, 'audio-captions');
   const cachedFiles = new Set<string>();
   try {
-    for (const entry of readdirSync(captionsDirectory)) {
+    const entries = await readdir(captionsDirectory);
+    for (const entry of entries) {
       const lower = entry.toLowerCase();
       if (lower.endsWith('.lrc') || lower.endsWith('.srt')) cachedFiles.add(lower);
     }
   } catch { /* captions directory may not exist yet */ }
 
   const provenance = await readCaptionProvenance(userDataPath);
-  const sidecarByDir = new Map<string, { lrc: Set<string>; srt: Set<string> }>();
+  const sidecarByDir = new Map<string, Promise<{ lrc: Set<string>; srt: Set<string> }>>();
   const getSidecars = (dir: string) => {
     const key = dir.toLowerCase();
     const existing = sidecarByDir.get(key);
     if (existing) return existing;
-    const sets = { lrc: new Set<string>(), srt: new Set<string>() };
-    try {
-      for (const entry of readdirSync(dir)) {
-        const ext = extname(entry).toLowerCase();
-        if (ext === '.lrc') sets.lrc.add(entry.slice(0, -4).toLowerCase());
-        else if (ext === '.srt') sets.srt.add(entry.slice(0, -4).toLowerCase());
-      }
-    } catch { /* directory may be offline or inaccessible */ }
-    sidecarByDir.set(key, sets);
-    return sets;
+    const pending = (async () => {
+      const sets = { lrc: new Set<string>(), srt: new Set<string>() };
+      try {
+        const entries = await readdir(dir);
+        for (const entry of entries) {
+          const ext = extname(entry).toLowerCase();
+          if (ext === '.lrc') sets.lrc.add(entry.slice(0, -4).toLowerCase());
+          else if (ext === '.srt') sets.srt.add(entry.slice(0, -4).toLowerCase());
+        }
+      } catch { /* directory may be offline or inaccessible */ }
+      return sets;
+    })();
+    sidecarByDir.set(key, pending);
+    return pending;
   };
 
-  for (const audioPath of paths) {
-    if (typeof audioPath !== 'string' || !isAudioFile(audioPath)) continue;
-    const parsed = parse(audioPath);
-    const baseLower = parsed.name.toLowerCase();
-    const dirSidecars = getSidecars(parsed.dir);
-    const sidecarLrcExists = dirSidecars.lrc.has(baseLower);
-    const sidecarSrtExists = dirSidecars.srt.has(baseLower);
+  const validPaths = paths.filter((audioPath) => typeof audioPath === 'string' && isAudioFile(audioPath));
+  const CONCURRENCY = 32;
+  let cursor = 0;
 
-    let cachedLrcExists = false;
-    let cachedSrtExists = false;
-    let identity: string | null = null;
-    try {
-      const details = statSync(audioPath);
-      identity = createHash('sha256')
-        .update(`${audioPath.toLowerCase()}\0${details.size}\0${details.mtimeMs}`)
-        .digest('hex');
-      cachedLrcExists = cachedFiles.has(`${identity}.lrc`);
-      cachedSrtExists = cachedFiles.has(`${identity}.srt`);
-    } catch { /* file may be missing or offline */ }
+  const worker = async () => {
+    while (cursor < validPaths.length) {
+      const audioPath = validPaths[cursor++];
+      const parsed = parse(audioPath);
+      const baseLower = parsed.name.toLowerCase();
+      const dirSidecars = await getSidecars(parsed.dir);
+      const sidecarLrcExists = dirSidecars.lrc.has(baseLower);
+      const sidecarSrtExists = dirSidecars.srt.has(baseLower);
 
-    const hasCaption = sidecarLrcExists || sidecarSrtExists || cachedLrcExists || cachedSrtExists;
-    const lrcLocation: 'sidecar' | 'appdata' | undefined = sidecarLrcExists
-      ? 'sidecar'
-      : cachedLrcExists
-        ? 'appdata'
-        : undefined;
+      let cachedLrcExists = false;
+      let cachedSrtExists = false;
+      let identity: string | null = null;
+      try {
+        const details = await stat(audioPath);
+        identity = createHash('sha256')
+          .update(`${audioPath.toLowerCase()}\0${details.size}\0${details.mtimeMs}`)
+          .digest('hex');
+        cachedLrcExists = cachedFiles.has(`${identity}.lrc`);
+        cachedSrtExists = cachedFiles.has(`${identity}.srt`);
+      } catch { /* file may be missing or offline */ }
 
-    let model: AudioTranscriptionModel | 'manual' | undefined;
-    if (hasCaption) {
-      const provEntry = identity ? provenance[identity] : undefined;
-      const recorded = provEntry?.lrc?.model ?? provEntry?.srt?.model;
-      model = recorded === 'base' || recorded === 'small' ? recorded : 'manual';
+      const hasCaption = sidecarLrcExists || sidecarSrtExists || cachedLrcExists || cachedSrtExists;
+      const lrcLocation: 'sidecar' | 'appdata' | undefined = sidecarLrcExists
+        ? 'sidecar'
+        : cachedLrcExists
+          ? 'appdata'
+          : undefined;
+
+      let model: AudioTranscriptionModel | 'manual' | undefined;
+      if (hasCaption) {
+        const provEntry = identity ? provenance[identity] : undefined;
+        const recorded = provEntry?.lrc?.model ?? provEntry?.srt?.model;
+        model = recorded === 'base' || recorded === 'small' ? recorded : 'manual';
+      }
+
+      result[audioPath] = {
+        path: audioPath,
+        hasCaption,
+        sidecarLrcExists,
+        sidecarSrtExists,
+        cachedLrcExists,
+        cachedSrtExists,
+        lrcLocation,
+        model,
+      };
     }
+  };
 
-    result[audioPath] = {
-      path: audioPath,
-      hasCaption,
-      sidecarLrcExists,
-      sidecarSrtExists,
-      cachedLrcExists,
-      cachedSrtExists,
-      lrcLocation,
-      model,
-    };
-  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, validPaths.length) }, () => worker()));
   return result;
 }
 

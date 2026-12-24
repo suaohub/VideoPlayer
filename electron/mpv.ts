@@ -20,7 +20,6 @@ const PLAYER_TOPBAR_HEIGHT = 56;
 const PLAYER_BOTTOMBAR_HEIGHT = 0;
 // mpv 视频区 = 顶栏之下、底部控制栏之上的中间区域
 const RESERVED_VERTICAL = PLAYER_TOPBAR_HEIGHT + PLAYER_BOTTOMBAR_HEIGHT;
-const MPV_DEBUG_LOG = join(app.getPath('temp'), 'mpv-place-debug.log');
 // 唯一 ASCII 标题：用于按标题定位 mpv 窗口（避免编码/PID 问题）
 const MPV_WINDOW_TITLE = 'MediaNestMpvEmbedWindow';
 // mpv 是独立进程，不能读取 app.asar 内的脚本；安装版必须优先使用
@@ -61,6 +60,7 @@ let socketPath = '';
 let requestId = 0;
 let currentPlaylistPaths: string[] = [];
 let mpvPlacementTimer: NodeJS.Timeout | null = null;
+let placementWorker: ChildProcess | null = null;
 let mpvScreenshotBusy = false;
 let playbackOperation: Promise<unknown> = Promise.resolve();
 let currentMpvWindowTitle = MPV_WINDOW_TITLE;
@@ -344,19 +344,7 @@ export function syncMpvWindowBounds() {
   // 视频使用 mpv 自己的独立全屏窗口，不再跟随 Electron 内容区定位。
 }
 
-function scheduleMpvWindowPlacement(delay = 80) {
-  if (!mpvProcess || !getWin()) return;
-  if (mpvPlacementTimer) clearTimeout(mpvPlacementTimer);
-  mpvPlacementTimer = setTimeout(() => {
-    mpvPlacementTimer = null;
-    placeMpvWindow(true);
-  }, delay);
-}
-function placeMpvWindow(show: boolean) {
-  const mainWindow = getWin();
-  if (!mpvProcess || !mainWindow) return;
-  const bounds = getMpvBounds();
-  const command = `
+const PLACEMENT_WORKER_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
 $signature = @'
 using System;
@@ -380,17 +368,9 @@ public static class WinApi {
   public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
   [DllImport("user32.dll")]
   public static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc cb, IntPtr lParam);
-  [DllImport("user32.dll", SetLastError=true)]
-  public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-  [DllImport("user32.dll")]
-  public static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)]
   public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder s, int max);
 
-  // 按窗口标题找窗口。注意：本机的 MPV Player 是带启动器的发行版，
-  // 启动器会 fork 出真正的 mpv 子进程，窗口挂在子进程上，
-  // 所以不能用我们 spawn 的 PID 去找（那是启动器的 PID）。标题是我们自己设的、唯一。
-  // 先找顶层窗口（reparent 前）；找不到再在指定父窗口下找子窗口（reparent 后缩放重定位用）。
   public static IntPtr FindWindowByTitle(string title, IntPtr parent) {
     IntPtr found = IntPtr.Zero;
     EnumWindowsProc cb = delegate(IntPtr hWnd, IntPtr lParam) {
@@ -406,45 +386,95 @@ public static class WinApi {
 }
 '@
 Add-Type -TypeDefinition $signature -ErrorAction SilentlyContinue
-$log = "${MPV_DEBUG_LOG}"
-$parentHandle = [IntPtr]::new(${getMainWindowHandle()})
-$handle = [WinApi]::FindWindowByTitle('${currentMpvWindowTitle}', $parentHandle)
-Add-Content -Path $log -Value ("[place show=${show}] mpvPid=${mpvProcess.pid} found=" + $handle + " parent=" + $parentHandle)
-if ($handle -ne [IntPtr]::Zero) {
-  if (${show ? '$true' : '$false'}) {
-    $GWL_STYLE = -16
-    $WS_CHILD = 0x40000000
-    $WS_VISIBLE = 0x10000000
-    $WS_POPUP = -2147483648
-    $WS_CAPTION = 0x00C00000
-    $WS_THICKFRAME = 0x00040000
-    $style = [WinApi]::GetWindowLong($handle, $GWL_STYLE)
-    $style = ($style -bor $WS_CHILD -bor $WS_VISIBLE) -band (-bnot $WS_POPUP) -band (-bnot $WS_CAPTION) -band (-bnot $WS_THICKFRAME)
-    [WinApi]::SetWindowLong($handle, $GWL_STYLE, $style) | Out-Null
-    $sp = [WinApi]::SetParent($handle, $parentHandle)
-    # 先完成尺寸和父窗口设置，再显示，避免默认小窗口闪现。
-    [WinApi]::SetWindowPos($handle, [IntPtr]::Zero, ${bounds.x}, ${bounds.y}, ${bounds.width}, ${bounds.height}, 0x0014) | Out-Null
-    [WinApi]::ShowWindow($handle, 9) | Out-Null
-    $r = New-Object RECT
-    [WinApi]::GetWindowRect($handle, [ref]$r) | Out-Null
-    Add-Content -Path $log -Value ("  SetParent ret=" + $sp + " target=${bounds.x},${bounds.y},${bounds.width},${bounds.height} afterRect=" + $r.Left + "," + $r.Top + "," + $r.Right + "," + $r.Bottom)
-  } else {
-    [WinApi]::ShowWindow($handle, 0) | Out-Null
-  }
-} else {
-  Add-Content -Path $log -Value "  SKIP: no mpv window handle yet"
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  if ([string]::IsNullOrWhiteSpace($line)) { continue }
+  try {
+    $req = $line | ConvertFrom-Json
+    $parentHandle = [IntPtr]::new([Int64]$req.parent)
+    $handle = [WinApi]::FindWindowByTitle([string]$req.title, $parentHandle)
+    if ($handle -ne [IntPtr]::Zero) {
+      if ($req.show) {
+        $GWL_STYLE = -16
+        $WS_CHILD = 0x40000000
+        $WS_VISIBLE = 0x10000000
+        $WS_POPUP = -2147483648
+        $WS_CAPTION = 0x00C00000
+        $WS_THICKFRAME = 0x00040000
+        $style = [WinApi]::GetWindowLong($handle, $GWL_STYLE)
+        $style = ($style -bor $WS_CHILD -bor $WS_VISIBLE) -band (-bnot $WS_POPUP) -band (-bnot $WS_CAPTION) -band (-bnot $WS_THICKFRAME)
+        [WinApi]::SetWindowLong($handle, $GWL_STYLE, $style) | Out-Null
+        [WinApi]::SetParent($handle, $parentHandle) | Out-Null
+        [WinApi]::SetWindowPos($handle, [IntPtr]::Zero, [int]$req.x, [int]$req.y, [int]$req.width, [int]$req.height, 0x0014) | Out-Null
+        [WinApi]::ShowWindow($handle, 9) | Out-Null
+      } else {
+        [WinApi]::ShowWindow($handle, 0) | Out-Null
+      }
+    }
+  } catch { }
 }
 `;
-  spawn('powershell.exe', [
+
+function ensurePlacementWorker(): ChildProcess | null {
+  if (process.platform !== 'win32') return null;
+  if (placementWorker && placementWorker.exitCode === null && !placementWorker.killed && placementWorker.stdin?.writable) {
+    return placementWorker;
+  }
+  const worker = spawn('powershell.exe', [
     '-NoProfile',
     '-NonInteractive',
     '-WindowStyle', 'Hidden',
     '-EncodedCommand',
-    Buffer.from(command, 'utf16le').toString('base64'),
+    Buffer.from(PLACEMENT_WORKER_SCRIPT, 'utf16le').toString('base64'),
   ], {
     windowsHide: true,
-    stdio: 'ignore',
-  }).unref();
+    stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  worker.once('exit', () => {
+    if (placementWorker === worker) placementWorker = null;
+  });
+  worker.once('error', () => {
+    if (placementWorker === worker) placementWorker = null;
+  });
+  placementWorker = worker;
+  return worker;
+}
+
+export function disposeMpvHelpers(): void {
+  const worker = placementWorker;
+  placementWorker = null;
+  if (!worker) return;
+  try { worker.stdin?.end(); } catch { /* ignore */ }
+  try { worker.kill(); } catch { /* ignore */ }
+}
+
+function scheduleMpvWindowPlacement(delay = 80) {
+  if (!mpvProcess || !getWin()) return;
+  if (mpvPlacementTimer) clearTimeout(mpvPlacementTimer);
+  mpvPlacementTimer = setTimeout(() => {
+    mpvPlacementTimer = null;
+    placeMpvWindow(true);
+  }, delay);
+}
+function placeMpvWindow(show: boolean) {
+  const mainWindow = getWin();
+  if (!mpvProcess || !mainWindow || process.platform !== 'win32') return;
+  const bounds = getMpvBounds();
+  const worker = ensurePlacementWorker();
+  if (!worker?.stdin?.writable) return;
+  const payload = JSON.stringify({
+    title: currentMpvWindowTitle,
+    parent: getMainWindowHandle(),
+    show,
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+  });
+  try {
+    worker.stdin.write(`${payload}\n`);
+  } catch {
+    disposeMpvHelpers();
+  }
 }
 
 export function hideMpvWindow() {

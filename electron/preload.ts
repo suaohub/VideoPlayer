@@ -184,6 +184,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getVideos: (filter: VideoFilter) => ipcRenderer.invoke('get-videos', filter),
   getVideoCount: (mediaType?: string) => ipcRenderer.invoke('get-video-count', mediaType),
   getLibraryHealth: () => ipcRenderer.invoke('get-library-health'),
+  getCacheUsage: () => ipcRenderer.invoke('get-cache-usage'),
+  clearCacheCategory: (key: import('../src/types').CacheCategoryKey) => ipcRenderer.invoke('clear-cache-category', key),
   generateMetadataFullSpeed: () => ipcRenderer.invoke('generate-metadata-full-speed'),
   onMetadataGenerationProgress: (callback: (data: any) => void) => {
     const listener = (_: Electron.IpcRendererEvent, data: any) => callback(data);
@@ -217,7 +219,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setTitlebarOverlay: (opts: { color: string; symbolColor: string }) => ipcRenderer.invoke('set-titlebar-overlay', opts),
   minimizeWindow: () => ipcRenderer.invoke('window-minimize'),
   toggleMaximizeWindow: () => ipcRenderer.invoke('window-toggle-maximize'),
-  closeWindow: () => ipcRenderer.invoke('window-close'),
+  closeWindow: (force?: boolean) => ipcRenderer.invoke('window-close', force),
   isWindowMaximized: () => ipcRenderer.invoke('window-is-maximized'),
   onWindowMaximized: (callback: () => void) => {
     const listener = () => callback();

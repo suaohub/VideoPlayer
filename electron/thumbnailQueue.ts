@@ -48,9 +48,9 @@ export function setThumbnailListeners(ready: ReadyListener, progress: ProgressLi
 }
 
 // 缩略图属于后台任务，不能与 mpv 播放争抢磁盘、CPU 和解码器。
-// 单个 ffmpeg 任务仍然受控，避免把播放和磁盘 IO 压满；在常见 8 核机器上
-// 从 2 路提高到 4 路，首屏批量出图速度明显更快，低配机器仍保持 2 路。
-const CONCURRENCY = Math.min(4, Math.max(2, Math.floor((os.cpus().length || 4) / 2)));
+// 单帧截图已改为轻量 CPU 关键帧快截（不占 NVDEC 会话且每进程限 2 线程），
+// 默认并发可放宽到 2~6 路，大目录出图速度显著提升。
+const CONCURRENCY = Math.min(6, Math.max(2, Math.floor((os.cpus().length || 4) / 2)));
 let boostMode = false;
 
 export function setThumbnailGenerationBoost(value: boolean) {
@@ -205,7 +205,7 @@ function emitProgress() {
 
 function pump() {
   if (paused || playbackActive) return;
-  const concurrency = boostMode ? Math.min(8, Math.max(1, os.cpus().length || CONCURRENCY)) : CONCURRENCY;
+  const concurrency = boostMode ? Math.min(10, Math.max(4, os.cpus().length || CONCURRENCY)) : CONCURRENCY;
   while (!paused && !playbackActive && active < concurrency && pending.length > 0) {
     const id = pending.shift()!;
     const controller = new AbortController();

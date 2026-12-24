@@ -17,7 +17,6 @@ let _hwaccel: string | null | undefined = undefined; // undefined = 尚未检测
 let _hwaccelPromise: Promise<string | null> | null = null;
 // scale_cuda 是否可用只需要验证一次。某些 ffmpeg 构建虽然声明支持 CUDA，
 // 但实际运行时并没有对应滤镜；不缓存这个结果会让每个视频都多跑一次失败的 ffmpeg。
-let _cudaPipelineSupported: boolean | undefined;
 let _cudaDecodeSupported: boolean | undefined;
 
 function detectHwAccelSync(): string | null {
@@ -278,7 +277,6 @@ export async function generateThumbnailAsync(
 
   const ffmpeg = resolveBinary('ffmpeg');
   const ss = options.timestamp ?? chooseThumbnailTimestamp(videoPath, metadata.duration);
-  const hwaccel = await detectHwAccelAsync();
 
   const attempts: string[] = [];
   let colorFallbackAttempted = false;
@@ -287,14 +285,22 @@ export async function generateThumbnailAsync(
     fs.renameSync(outputPath, finalPath);
     return toThumbUrl(finalPath);
   };
-  async function run(hwArgs: string[], vf: string, seekSeconds = ss, attemptTimeoutMs = 18000): Promise<{ ok: boolean; stderr: string }> {
+  async function run(
+    hwArgs: string[],
+    vf: string,
+    seekSeconds = ss,
+    attemptTimeoutMs = 18000,
+    extraInputArgs: string[] = [],
+  ): Promise<{ ok: boolean; stderr: string }> {
     options.signal?.throwIfAborted();
     options.onDiagnostic?.(`FFmpeg: ${ffmpeg}\n截帧: ${seekSeconds}s\n当前尝试: ${hwArgs.join(' ') || 'CPU'}; 滤镜: ${vf}\n${attempts.join('\n')}`);
     const { code, stderr } = await runProcess(ffmpeg, [
       '-hide_banner', '-loglevel', 'error', '-nostdin',
       ...hwArgs, '-y',
+      ...extraInputArgs,
       '-ss', String(seekSeconds), '-i', videoPath,
       '-map', '0:v:0', '-an', '-sn', '-dn',
+      '-threads', '2',
       '-frames:v', '1', '-vf', vf, '-q:v', '3', outputPath,
     ], attemptTimeoutMs, options.signal);
     if (options.signal?.aborted) {
@@ -309,48 +315,34 @@ export async function generateThumbnailAsync(
       // Override only the thumbnail's frame metadata before CPU scaling.
       if (!colorFallbackAttempted && /prim:reserved|trc:reserved|csp:reserved/i.test(stderr)) {
         colorFallbackAttempted = true;
-        return run([], 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=480:-1', seekSeconds, 8000);
+        return run([], 'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=480:-1', seekSeconds, 8000, ['-noaccurate_seek']);
       }
     }
     return { ok: success, stderr };
   }
 
   try {
-    if (hwaccel === 'cuda') {
-      // ① 完整 CUDA 管线：NVDEC → 帧留在 GPU → scale_cuda → hwdownload
-      if (_cudaPipelineSupported !== false) {
-        const res = await run(['-hwaccel', 'cuda', '-hwaccel_output_format', 'cuda'], 'scale_cuda=480:-1,hwdownload,format=nv12', ss, 5000);
-        if (res.ok) {
-          _cudaPipelineSupported = true;
-          _cudaDecodeSupported = true;
-          return publish();
-        }
-        if (/No such filter|scale_cuda|Device creation failed|Cannot load nvcuda/i.test(res.stderr)) {
-          _cudaPipelineSupported = false;
-        }
+    // ① 优先 CPU 关键帧快截：单帧缩略图无需初始化 CUDA 上下文（单次冷启耗时 250~600ms 且受 NVDEC 并发限制），
+    //    配合 -noaccurate_seek 直接落到最近关键帧，单图耗时可压缩到 60~120ms。
+    if ((await run([], 'scale=480:-1', ss, 6000, ['-noaccurate_seek'])).ok) return publish();
+    // ② 精确帧定位兜底（部分流媒体容器在 -noaccurate_seek 下关键帧索引缺失）
+    if ((await run([], 'scale=480:-1', ss, 7000)).ok) return publish();
+    // ③ 关键帧 / 首帧兜底：避免容器时长不准或固定截帧点落在损坏 GOP 时批量失败
+    if (ss > 0.2 && (await run([], 'scale=480:-1', 0, 5000, ['-noaccurate_seek'])).ok) return publish();
+    // ④ 仅在 CPU 软解失败时再回退硬件解码
+    const hwaccel = await detectHwAccelAsync();
+    if (hwaccel === 'cuda' && _cudaDecodeSupported !== false) {
+      const res = await run(['-hwaccel', 'cuda'], 'scale=480:-1', ss, 5000);
+      if (res.ok) {
+        _cudaDecodeSupported = true;
+        return publish();
       }
-      // ② NVDEC + CPU scale（不支持 scale_cuda 的格式/编解码器）
-      if (_cudaDecodeSupported !== false) {
-        const res = await run(['-hwaccel', 'cuda'], 'scale=480:-1', ss, 5000);
-        if (res.ok) {
-          _cudaDecodeSupported = true;
-          return publish();
-        }
-        if (/Device creation failed|Cannot load nvcuda|No CUDA/i.test(res.stderr)) {
-          _cudaDecodeSupported = false;
-        }
+      if (/Device creation failed|Cannot load nvcuda|No CUDA/i.test(res.stderr)) {
+        _cudaDecodeSupported = false;
       }
-    } else if (hwaccel) {
-      if ((await run(['-hwaccel', hwaccel], 'scale=480:-1', ss, 5000)).ok) return publish();
-      console.warn(`[thumbnail] GPU(${hwaccel}) failed, retrying CPU:`, path.basename(videoPath));
     }
-
-    // ③ CPU 兜底（原截帧点）
-    // Reserve time for software and first-frame fallback within the shared 30-second budget.
-    if ((await run([], 'scale=480:-1', ss, 8000)).ok) return publish();
-    // ④ 关键帧 / 首帧兜底：避免容器时长不准或固定截帧点落在损坏 GOP 时批量失败、手动随机点却成功
-    if (ss > 0.2 && (await run([], 'scale=480:-1', 0, 6000)).ok) return publish();
     if (hwaccel === 'cuda' && (await run(['-hwaccel', 'd3d11va'], 'scale=480:-1', ss, 5000)).ok) return publish();
+    if (hwaccel && hwaccel !== 'cuda' && (await run(['-hwaccel', hwaccel], 'scale=480:-1', ss, 5000)).ok) return publish();
 
     console.warn('[thumbnail] ffmpeg failed:', videoPath);
     throw new Error(`FFmpeg: ${ffmpeg}\n输出: ${finalPath}\n截帧: ${ss}s\n${attempts.join('\n')}`);

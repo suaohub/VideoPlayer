@@ -49,8 +49,10 @@ interface VideoGridProps {
 
 const GAP = 12;
 const CONTENT_PADDING = 16;
-// 视口外上下各预渲染这么多像素，防止快速滚动时空白闪烁
-const OVERSCAN = 640;
+// 视口外上下各预渲染这么多像素，配合滚动分桶兼顾流畅度与低图片解码内存峰值
+const OVERSCAN = 320;
+const SCROLL_BUCKET = 160;
+const SPATIAL_BUCKET_SIZE = 512;
 const VERTICAL_REPEAT_DELAY = 420;
 const VERTICAL_REPEAT_INTERVAL = 190;
 const EMPTY_HIDDEN_IDS = new Set<number>();
@@ -227,6 +229,15 @@ interface VideoCardProps {
 
 type HoverSpriteEntry = { url: string; frameCount: number; duration: number };
 const hoverPreviewCache = new Map<number, HoverSpriteEntry>();
+const HOVER_PREVIEW_CACHE_LIMIT = 240;
+function cacheHoverPreview(videoId: number, entry: HoverSpriteEntry) {
+  if (hoverPreviewCache.has(videoId)) hoverPreviewCache.delete(videoId);
+  hoverPreviewCache.set(videoId, entry);
+  if (hoverPreviewCache.size > HOVER_PREVIEW_CACHE_LIMIT) {
+    const oldest = hoverPreviewCache.keys().next().value;
+    if (oldest !== undefined) hoverPreviewCache.delete(oldest);
+  }
+}
 const hoverPreviewFailedAt = new Map<number, number>();
 const HOVER_RETRY_COOLDOWN_MS = 15000;
 
@@ -354,7 +365,7 @@ const VideoCard = memo(function VideoCard({ video, animationDelay, x, y, width, 
               frameCount: res.frameCount,
               duration: res.duration ?? video.duration ?? 0,
             };
-            hoverPreviewCache.set(video.id, entry);
+            cacheHoverPreview(video.id, entry);
             hoverPreviewFailedAt.delete(video.id);
             spriteRef.current = entry;
             setSprite(entry);
@@ -1160,20 +1171,30 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const handleStampVideoRef = useRef(handleStampVideo);
   handleStampVideoRef.current = handleStampVideo;
 
-  // Tooltip 使用 fixed + body portal，但卡片会随内部滚动移动，因此需要同步更新位置。
+  // Tooltip 使用 fixed + body portal；普通浏览滚动时立即收起以避免每帧强制回流和毛玻璃重绘，
+  // 仅在展开「新建分类」输入框时跟随定位。
   useEffect(() => {
     if (!categoryTooltipTarget) return;
-    const onViewportChange = () => refreshCategoryTooltipPosition();
-    const el = containerRef.current;
-    window.addEventListener('resize', onViewportChange);
-    window.addEventListener('scroll', onViewportChange, true);
-    el?.addEventListener('scroll', onViewportChange, { passive: true });
-    return () => {
-      window.removeEventListener('resize', onViewportChange);
-      window.removeEventListener('scroll', onViewportChange, true);
-      el?.removeEventListener('scroll', onViewportChange);
+    const onResize = () => refreshCategoryTooltipPosition();
+    const onScroll = () => {
+      if (tooltipCreateOpenRef.current) {
+        refreshCategoryTooltipPosition();
+        return;
+      }
+      clearCategoryTooltipHideTimer();
+      stopCategoryTooltipSync();
+      setCategoryTooltipTarget(null);
     };
-  }, [categoryTooltipTarget, refreshCategoryTooltipPosition]);
+    const el = containerRef.current;
+    window.addEventListener('resize', onResize);
+    window.addEventListener('scroll', onScroll, true);
+    el?.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('scroll', onScroll, true);
+      el?.removeEventListener('scroll', onScroll);
+    };
+  }, [categoryTooltipTarget, refreshCategoryTooltipPosition, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
 
   // 文件离开当前筛选结果后，清掉残留选择，避免对不可见文件执行批量操作。
   useEffect(() => {
@@ -1219,17 +1240,22 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     setScrollTop(0);
   }, [contentTransitionKey, viewMode]);
 
-  // 追踪 scroll 位置（用于虚拟化窗口计算）
+  // 追踪 scroll 位置（按 SCROLL_BUCKET 分桶更新，显著减少滚动期无效重渲染）
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const onScroll = () => {
-      // 滚轮事件可能一帧内触发多次，只在下一帧提交一次虚拟化窗口更新。
-      // 这样滚动手感保持原生惯性，React 也不会被高频 setState 拖慢。
       if (scrollFrame.current != null) return;
       scrollFrame.current = requestAnimationFrame(() => {
         scrollFrame.current = null;
-        setScrollTop(el.scrollTop);
+        const rawTop = el.scrollTop;
+        const atBottom = rawTop + el.clientHeight >= el.scrollHeight - 4;
+        const bucketTop = rawTop <= 0
+          ? 0
+          : atBottom
+            ? rawTop
+            : Math.floor(rawTop / SCROLL_BUCKET) * SCROLL_BUCKET;
+        setScrollTop((prev) => (prev === bucketTop ? prev : bucketTop));
       });
     };
     el.addEventListener('scroll', onScroll, { passive: true });
@@ -1287,6 +1313,26 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     [videos, containerWidth, cardSize, viewMode]
   );
 
+  // 空间分桶索引：避免瀑布流滚动时 O(N) 扫描全量卡片
+  const spatialBuckets = useMemo(() => {
+    if (viewMode === 'list') return null;
+    const buckets = new Map<number, number[]>();
+    for (let i = 0; i < layouts.length; i++) {
+      const L = layouts[i];
+      const startBucket = Math.floor(L.y / SPATIAL_BUCKET_SIZE);
+      const endBucket = Math.floor((L.y + L.height) / SPATIAL_BUCKET_SIZE);
+      for (let b = startBucket; b <= endBucket; b++) {
+        let list = buckets.get(b);
+        if (!list) {
+          list = [];
+          buckets.set(b, list);
+        }
+        list.push(i);
+      }
+    }
+    return buckets;
+  }, [layouts, viewMode]);
+
   // 虚拟化：只渲染视口 ± OVERSCAN 范围内的卡片（外加当前焦点卡片）
   const visibleIndices = useMemo(() => {
     const top = scrollTop - CONTENT_PADDING - OVERSCAN;
@@ -1297,11 +1343,20 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       for (let index = start; index < end; index++) set.add(index);
       return set;
     }
-    layouts.forEach((L, i) => {
-      if (L.y + L.height >= top && L.y <= bottom) set.add(i);
-    });
+    if (!spatialBuckets) return set;
+    const startBucket = Math.floor(Math.max(0, top) / SPATIAL_BUCKET_SIZE);
+    const endBucket = Math.floor(Math.max(0, bottom) / SPATIAL_BUCKET_SIZE);
+    for (let b = startBucket; b <= endBucket; b++) {
+      const bucket = spatialBuckets.get(b);
+      if (!bucket) continue;
+      for (let k = 0; k < bucket.length; k++) {
+        const i = bucket[k];
+        const L = layouts[i];
+        if (L.y + L.height >= top && L.y <= bottom) set.add(i);
+      }
+    }
     return set;
-  }, [layouts, scrollTop, viewportHeight, viewMode]);
+  }, [layouts, spatialBuckets, scrollTop, viewportHeight, viewMode]);
 
   const renderedLayouts = useMemo(() => {
     const rendered: Array<{ layout: CardLayout; index: number }> = [];
@@ -1681,14 +1736,23 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   };
 
   // 停用分类保留历史标记，但不参与新的快速分类和批量分类操作。
-  const activeOrganizeCategories = organizeCategories.filter((category) => category.enabled !== 0);
+  const activeOrganizeCategories = useMemo(
+    () => organizeCategories.filter((category) => category.enabled !== 0),
+    [organizeCategories],
+  );
   activeOrganizeCategoriesRef.current = activeOrganizeCategories;
-  const visibleCategoryButtons = activeOrganizeCategories.slice(0, 3);
-  const extraCategories = activeOrganizeCategories.slice(3);
-  const stampVisibleCategories = activeOrganizeCategories.slice(0, 6);
-  const stampExtraCategories = activeOrganizeCategories.slice(6);
-  const armedStampCategory = activeOrganizeCategories.find((category) => category.id === stampCategoryId) ?? null;
-  const hasSelectedVideo = videos.some((video) => selectedIds.has(video.id) && isVideoFile(video.ext));
+  const visibleCategoryButtons = useMemo(() => activeOrganizeCategories.slice(0, 3), [activeOrganizeCategories]);
+  const extraCategories = useMemo(() => activeOrganizeCategories.slice(3), [activeOrganizeCategories]);
+  const stampVisibleCategories = useMemo(() => activeOrganizeCategories.slice(0, 6), [activeOrganizeCategories]);
+  const stampExtraCategories = useMemo(() => activeOrganizeCategories.slice(6), [activeOrganizeCategories]);
+  const armedStampCategory = useMemo(
+    () => activeOrganizeCategories.find((category) => category.id === stampCategoryId) ?? null,
+    [activeOrganizeCategories, stampCategoryId],
+  );
+  const hasSelectedVideo = useMemo(
+    () => selectedIds.size > 0 && videos.some((video) => selectedIds.has(video.id) && isVideoFile(video.ext)),
+    [videos, selectedIds],
+  );
 
   return (
     <div

@@ -248,6 +248,25 @@ export interface VideoFilter {
   limit?: number;
 }
 
+export type CacheCategoryKey = 'orphanThumbnails' | 'hoverSprites' | 'comicCache' | 'whisperCache';
+
+export interface CacheBucketInfo {
+  key: CacheCategoryKey;
+  label: string;
+  description: string;
+  files: number;
+  bytes: number;
+}
+
+export interface CacheUsageSummary {
+  checkedAt: number;
+  totalBytes: number;
+  totalFiles: number;
+  activeThumbnailsBytes: number;
+  activeThumbnailsFiles: number;
+  buckets: CacheBucketInfo[];
+}
+
 // 媒体库健康扫描结果（只读诊断，不会自动修改文件或数据库）
 export interface MediaLibraryHealth {
   checkedAt: number;
@@ -428,6 +447,8 @@ export interface ElectronAPI {
   getVideos: (filter: VideoFilter) => Promise<Video[]>;
   getVideoCount: (mediaType?: MediaType) => Promise<number>;
   getLibraryHealth: () => Promise<MediaLibraryHealth>;
+  getCacheUsage: () => Promise<CacheUsageSummary>;
+  clearCacheCategory: (key: CacheCategoryKey) => Promise<{ success: boolean; deletedFiles: number; freedBytes: number; error?: string }>;
   generateMetadataFullSpeed: () => Promise<{ total: number }>;
   onMetadataGenerationProgress: (cb: (data: MetadataGenerationProgress) => void) => (() => void) | void;
   generateThumbnails: (boost?: boolean) => Promise<{ success: boolean; progress: ThumbnailProgress }>;
@@ -508,7 +529,7 @@ export interface ElectronAPI {
   setTitlebarOverlay: (opts: { color: string; symbolColor: string }) => Promise<void>;
   minimizeWindow: () => Promise<{ success: boolean }>;
   toggleMaximizeWindow: () => Promise<{ success: boolean; maximized: boolean }>;
-  closeWindow: () => Promise<{ success: boolean }>;
+  closeWindow: (force?: boolean) => Promise<{ success: boolean }>;
   isWindowMaximized: () => Promise<boolean>;
   onWindowMaximized: (cb: () => void) => (() => void) | void;
   onWindowUnmaximized: (cb: () => void) => (() => void) | void;

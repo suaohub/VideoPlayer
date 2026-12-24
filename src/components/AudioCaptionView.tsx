@@ -124,13 +124,11 @@ export function AudioCaptionView({
   const [simplifying, setSimplifying] = useState(false);
 
   const settingsLoadedRef = useRef(false);
-  const lastCompletedCountRef = useRef(-1);
+  const lastCompletedKeyRef = useRef('');
 
-  // 响应外部传入的初始目录
+  // 响应外部传入的初始目录（含切回 null 时的全库视图）
   useEffect(() => {
-    if (initialFolderId != null) {
-      setSelectedFolderId(initialFolderId);
-    }
+    setSelectedFolderId(initialFolderId ?? 'all');
   }, [initialFolderId]);
 
   // 读取持久化配置
@@ -190,15 +188,32 @@ export function AudioCaptionView({
     }
   }, [hidden, loadAudioLibrary]);
 
-  // 任务每完成一首时自动静默刷新巡检状态
+  const refreshTrackInspections = useCallback(async (targetPaths: string[]) => {
+    if (targetPaths.length === 0) return;
+    try {
+      const rawStatuses = await api.inspectAudioCaptionStatuses(targetPaths);
+      setInspections((prev) => {
+        const next = { ...prev };
+        for (const [rawPath, info] of Object.entries(rawStatuses)) {
+          next[audioCaptionPathKey(rawPath)] = info;
+        }
+        return next;
+      });
+    } catch { /* ignore transient inspection errors */ }
+  }, []);
+
+  // 任务每完成一首时仅局部刷新已完成条目的巡检状态，避免每首都全量重扫音频库
   const taskCounts = useMemo(() => (captionTask ? audioCaptionTaskCounts(captionTask) : null), [captionTask]);
   useEffect(() => {
-    if (!captionTask || !taskCounts) return;
-    if (taskCounts.completed > 0 && taskCounts.completed !== lastCompletedCountRef.current) {
-      lastCompletedCountRef.current = taskCounts.completed;
-      void loadAudioLibrary(true);
-    }
-  }, [captionTask, taskCounts, loadAudioLibrary]);
+    if (!captionTask || !taskCounts || taskCounts.completed <= 0) return;
+    const key = `${captionTask.id}:${taskCounts.completed}`;
+    if (key === lastCompletedKeyRef.current) return;
+    lastCompletedKeyRef.current = key;
+    const completedPaths = captionTask.items
+      .filter((item) => item.status === 'generated' || item.status === 'migrated')
+      .map((item) => item.path);
+    void refreshTrackInspections(completedPaths);
+  }, [captionTask, taskCounts, refreshTrackInspections]);
 
   const taskItemByPath = useMemo(() => {
     const map = new Map<string, AudioCaptionTaskItem>();

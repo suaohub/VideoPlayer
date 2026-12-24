@@ -18,8 +18,10 @@ import { appendAudioCaptionTracks, startAudioCaptionTask, getAudioCaptionTask, c
 import { thumbnailFilePathFromUrl, getThumbnailDir, buildThumbnailAsync, resolveBinary } from './thumbnail';
 import { setThumbnailListeners, setThumbnailGenerationPaused, setThumbnailGenerationBoost, getThumbnailProgress } from './thumbnailQueue';
 import { getMediaLibraryHealth } from './health';
+import { getCacheUsageSummary, clearCacheCategory } from './cacheManager';
+import type { CacheCategoryKey } from '../src/types';
 import { generateMetadataFullSpeed } from './thumbnailQueue';
-import { waitForPlaybackIdle, suppressCurrentPlaybackPersist } from './mpv';
+import { waitForPlaybackIdle, suppressCurrentPlaybackPersist, disposeMpvHelpers } from './mpv';
 import { getThumbnailFailures, recordThumbnailFailure, clearThumbnailFailure, clearAllThumbnailFailures } from './thumbnailFailures';
 import { getAllTags, getFolderTree, getHiddenFolders, setFolderHidden, setFolderLocked, isFolderLocked, getVideos, getVideoCount, getSetting, setSetting, deleteFolderCascade, getFolderDeleteTargets, deleteTag, toggleFavorite, getFavoritedCount, batchUnfavorite, toggleMarkedForDeletion, getMarkedForDeletionCount, batchUnmarkForDeletion, exportMarkedForDeletionList, getUnfavoritedFileCandidatesInFolder, deleteVideoRecords, getVideoDeleteTargets, getOrganizeCategories, createOrganizeCategory, renameOrganizeCategory, deleteOrganizeCategory, batchDeleteOrganizeCategories, reorderOrganizeCategories, setOrganizeCategoryEnabled, setVideoOrganizeCategory, batchSetVideoOrganizeCategory, getAllOrganizeCandidates, getOrganizeCandidatesInFolders, getOrCreateOrganizeFolder, updateVideoPath, getPlaybackProgress, getPlaybackProgressForVideo, savePlaybackProgress, savePlaybackProgressForVideo, clearPlaybackProgress, clearPlaybackProgressForVideo, getRecentPlayback, VideoFilter } from './queries';
 import { isAudioFile, isVideoFile, MediaType, comicFilePathFromUrl, VIDEO_MIME } from './media';
@@ -81,6 +83,20 @@ let mainWindow: BrowserWindow | null = null;
 let refreshingImportedFolders = false;
 let quittingAfterMpvStop = false;
 let stopBeforeQuitStarted = false;
+let allowCloseWithActiveTasks = false;
+let closeConfirmDialogOpen = false;
+
+function getActiveBackgroundTaskNames(): string[] {
+  const tasks: string[] = [];
+  if (activeCompress) tasks.push('视频高画质压缩');
+  if (activeMerge) tasks.push('视频合并');
+  if (activeTrimBatch) tasks.push('片头片尾批量裁剪');
+  const captionTask = getAudioCaptionTask();
+  if (captionTask && (captionTask.status === 'running' || captionTask.status === 'canceling')) {
+    tasks.push('音频转文字识别');
+  }
+  return tasks;
+}
 
 function sendOperationProgress(kind: 'delete' | 'organize', current: number, total: number, detail?: string) {
   mainWindow?.webContents.send('operation-progress', { kind, current, total, detail });
@@ -115,6 +131,32 @@ function createWindow() {
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { query: { theme: bootTheme, palette: bootPalette } });
   }
+
+  mainWindow.on('close', (event) => {
+    if (allowCloseWithActiveTasks || quittingAfterMpvStop) return;
+    const activeTasks = getActiveBackgroundTaskNames();
+    if (activeTasks.length === 0) return;
+    event.preventDefault();
+    if (closeConfirmDialogOpen || !mainWindow) return;
+    closeConfirmDialogOpen = true;
+    void dialog.showMessageBox(mainWindow, {
+      type: 'warning',
+      title: '仍有后台任务正在进行',
+      message: `当前正在运行：${activeTasks.join('、')}`,
+      detail: '现在退出应用会中止未完成的后台任务，建议等待完成或先最小化到任务栏。确定要强制退出吗？',
+      buttons: ['继续在后台运行', '强制退出'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }).then(({ response }) => {
+      if (response === 1) {
+        allowCloseWithActiveTasks = true;
+        mainWindow?.close();
+      }
+    }).finally(() => {
+      closeConfirmDialogOpen = false;
+    });
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -315,6 +357,9 @@ app.on('before-quit', (event) => {
   stopBeforeQuitStarted = true;
   activeTrimScan?.abort();
   activeTrimBatch?.abort();
+  activeMerge?.controller.abort();
+  activeCompress?.abort();
+  disposeMpvHelpers();
   void Promise.allSettled([stopMpv(), stopAudioCaptionTask()]).finally(() => {
     quittingAfterMpvStop = true;
     app.quit();
@@ -1522,6 +1567,24 @@ ipcMain.handle('get-library-health', async () => {
   }
 });
 
+ipcMain.handle('get-cache-usage', async () => {
+  try {
+    return await getCacheUsageSummary();
+  } catch (error) {
+    console.error('[get-cache-usage] failed:', error);
+    throw error;
+  }
+});
+
+ipcMain.handle('clear-cache-category', async (_event, key: CacheCategoryKey) => {
+  try {
+    return await clearCacheCategory(key);
+  } catch (error) {
+    console.error('[clear-cache-category] failed:', error);
+    return { success: false, deletedFiles: 0, freedBytes: 0, error: String(error) };
+  }
+});
+
 ipcMain.handle('generate-metadata-full-speed', (event) => {
   const sender = event.sender;
   const batch = generateMetadataFullSpeed((progress) => {
@@ -1654,7 +1717,8 @@ ipcMain.handle('window-toggle-maximize', async () => {
   return { success: true, maximized: mainWindow.isMaximized() };
 });
 
-ipcMain.handle('window-close', async () => {
+ipcMain.handle('window-close', async (_event, force?: boolean) => {
+  if (force) allowCloseWithActiveTasks = true;
   mainWindow?.close();
   return { success: true };
 });
