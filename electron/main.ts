@@ -102,11 +102,24 @@ function sendOperationProgress(kind: 'delete' | 'organize', current: number, tot
   mainWindow?.webContents.send('operation-progress', { kind, current, total, detail });
 }
 
+const BOOT_WINDOW_BACKGROUNDS: Record<string, { night: string; day: string }> = {
+  classic: { night: '#080b12', day: '#f5f7fb' },
+  sakura: { night: '#130b14', day: '#fdf5f8' },
+  snow: { night: '#09111c', day: '#f2f8fe' },
+  maple: { night: '#150c0a', day: '#fdf6f0' },
+  rain: { night: '#091416', day: '#f1f8f8' },
+  firefly: { night: '#0a0f1c', day: '#faf7ed' },
+  aurora: { night: '#07101b', day: '#f1fbfa' },
+  arina: { night: '#140b16', day: '#fef7fa' },
+  christmas: { night: '#081511', day: '#fdf9f2' },
+};
+
 function createWindow() {
   const bootTheme = getSetting('theme') === 'day' ? 'day' : 'night';
   const savedPalette = getSetting('themePalette');
   const bootPalette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina', 'christmas'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
   const bootQuery = new URLSearchParams({ theme: bootTheme, palette: bootPalette });
+  const bootBackground = BOOT_WINDOW_BACKGROUNDS[bootPalette]?.[bootTheme] ?? (bootTheme === 'day' ? '#f5f7fb' : '#080b12');
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 720,
@@ -115,7 +128,7 @@ function createWindow() {
     title: 'MediaNest — Local Media Library',
     autoHideMenuBar: true,
     hasShadow: true,
-    backgroundColor: bootTheme === 'day' ? '#f5f7fb' : '#080b12',
+    backgroundColor: bootBackground,
     icon: join(app.getAppPath(), 'assets', 'icon.ico'),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),

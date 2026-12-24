@@ -24,79 +24,191 @@
   <body>
     <div id="root" aria-hidden="true" inert></div>
     <div id="boot-splash" data-stage="preferences" role="status" aria-live="polite">
-      <!-- Architectural Lighting & Precision Axes (0 blur filter, pure GPU gradients) -->
+      <!-- Act I: Deep Cinema Sanctuary & Volumetric Projector Atmosphere (pure GPU gradients, 0 blur filter) -->
       <div class="splash-atmosphere" aria-hidden="true">
-        <div class="splash-keylight"></div>
-        <div class="splash-orb splash-orb-primary"></div>
-        <div class="splash-orb splash-orb-secondary"></div>
-        <div class="splash-axis splash-axis-h"></div>
-        <div class="splash-axis splash-axis-v"></div>
-        <div class="splash-horizon"></div>
+        <div class="splash-aurora-wash"></div>
+        <div class="splash-projector-cone"></div>
+        <div class="splash-vignette"></div>
+
+        <!-- Floating projector dust motes -->
+        <span class="splash-dust splash-dust-1"></span>
+        <span class="splash-dust splash-dust-2"></span>
+        <span class="splash-dust splash-dust-3"></span>
+        <span class="splash-dust splash-dust-4"></span>
+        <span class="splash-dust splash-dust-5"></span>
+        <span class="splash-dust splash-dust-6"></span>
+
+        <!-- Theme-aware atmosphere easter eggs (CSS-gated by data-palette) -->
+        <span class="splash-xmas-snow splash-xmas-snow-1">❄</span>
+        <span class="splash-xmas-snow splash-xmas-snow-2">❅</span>
+        <span class="splash-xmas-snow splash-xmas-snow-3">❄</span>
+        <span class="splash-xmas-snow splash-xmas-snow-4">❆</span>
+        <span class="splash-xmas-snow splash-xmas-snow-5">❅</span>
+        <span class="splash-xmas-snow splash-xmas-snow-6">❄</span>
+
+        <span class="splash-sakura-petal splash-sakura-petal-1"></span>
+        <span class="splash-sakura-petal splash-sakura-petal-2"></span>
+        <span class="splash-sakura-petal splash-sakura-petal-3"></span>
+        <span class="splash-sakura-petal splash-sakura-petal-4"></span>
+        <span class="splash-sakura-petal splash-sakura-petal-5"></span>
+
+        <span class="splash-firefly-orb splash-firefly-orb-1"></span>
+        <span class="splash-firefly-orb splash-firefly-orb-2"></span>
+        <span class="splash-firefly-orb splash-firefly-orb-3"></span>
+        <span class="splash-firefly-orb splash-firefly-orb-4"></span>
+        <span class="splash-firefly-orb splash-firefly-orb-5"></span>
       </div>
 
-      <!-- Top & Bottom Enterprise Telemetry Strips -->
+      <!-- 2.39:1 Cinema Letterbox Curtains & Viewfinder Telemetry -->
       <div class="splash-frame" aria-hidden="true">
-        <div class="splash-meta is-top">
-          <span class="splash-meta-brand">
-            <i class="splash-live-dot"></i>
-            <span>MEDIANEST STUDIO</span>
-          </span>
-          <span class="splash-meta-code">
-            <span class="splash-meta-label">BOOT SEQUENCE</span>
-            <strong class="splash-stage-code">01 / 03</strong>
-          </span>
+        <div class="splash-curtain splash-curtain-top">
+          <div class="splash-meta">
+            <span class="splash-meta-brand">
+              <i class="splash-live-dot"></i>
+              <span>MEDIANEST · CINEMA CORE</span>
+            </span>
+            <span class="splash-meta-code">
+              <span class="splash-meta-label">SCENE</span>
+              <strong class="splash-stage-code">01 / 03</strong>
+            </span>
+          </div>
+          <div class="splash-film-edge"></div>
         </div>
 
-        <div class="splash-meta is-bottom">
-          <span class="splash-meta-tag">LOCAL MEDIA ARCHITECTURE</span>
-          <span class="splash-meta-tag">HARDWARE ACCELERATED · PRIVATE &amp; OFFLINE</span>
+        <span class="splash-corner is-tl"></span>
+        <span class="splash-corner is-tr"></span>
+        <span class="splash-corner is-bl"></span>
+        <span class="splash-corner is-br"></span>
+
+        <div class="splash-curtain splash-curtain-bottom">
+          <div class="splash-film-edge"></div>
+          <div class="splash-meta">
+            <span class="splash-meta-tag">VIDEO · AUDIO · NOVEL · COMIC</span>
+            <span class="splash-meta-tag">PRIVATE · OFFLINE · LOCAL FIRST</span>
+          </div>
         </div>
       </div>
 
-      <!-- Flagship Monolith Split Stage -->
+      <!-- Act II & III: Precision Optical Aperture Stage -->
       <main class="splash-stage">
-        <div class="splash-monolith">
-          <div class="splash-visual">
-            <div class="splash-emblem-halo" aria-hidden="true"></div>
-            <div class="splash-emblem-bezel" aria-hidden="true">
-              <div class="splash-emblem-sweep"></div>
-            </div>
-            <div class="splash-mark">
-              <img src="../assets/medianest-mark.svg" alt="MediaNest" />
-              <div class="splash-mark-sheen" aria-hidden="true"></div>
-            </div>
+        <div class="splash-aperture-rig">
+          <!-- Anamorphic Lens Flare & Starburst anchored strictly to optical center -->
+          <div class="splash-flare-core" aria-hidden="true"></div>
+          <div class="splash-flare-beam" aria-hidden="true"></div>
+          <div class="splash-starburst" aria-hidden="true">
+            <span class="splash-star-ray is-h"></span>
+            <span class="splash-star-ray is-v"></span>
           </div>
 
-          <section class="splash-copy" aria-label="MediaNest 正在启动">
-            <div class="splash-eyebrow" aria-hidden="true">
-              <span class="splash-eyebrow-badge">PRO MEDIA SUITE</span>
-              <span class="splash-eyebrow-rule"></span>
-            </div>
+          <!-- Ambient optical halo & ready focus-lock pulse -->
+          <div class="splash-lens-bloom" aria-hidden="true"></div>
+          <div class="splash-lock-ring" aria-hidden="true"></div>
 
-            <div class="splash-title-mask">
-              <h1 class="splash-title">Media<span>Nest</span></h1>
-            </div>
+          <!-- Outer graduated cinema lens barrel (outer handles enter/exit, inner rotor handles continuous spin) -->
+          <svg class="splash-lens-dial" viewBox="0 0 280 280" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="splash-arc-grad-a" x1="30" y1="30" x2="250" y2="250" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" class="splash-stop-a" stop-opacity="0" />
+                <stop offset="50%" class="splash-stop-b" stop-opacity="0.96" />
+                <stop offset="100%" class="splash-stop-a" stop-opacity="0" />
+              </linearGradient>
+              <linearGradient id="splash-arc-grad-b" x1="250" y1="30" x2="30" y2="250" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" class="splash-stop-b" stop-opacity="0" />
+                <stop offset="50%" class="splash-stop-a" stop-opacity="0.88" />
+                <stop offset="100%" class="splash-stop-b" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+            <g class="splash-lens-rotor">
+              <circle cx="140" cy="140" r="132" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.5 7.72" opacity="0.48" />
+              <circle cx="140" cy="140" r="118" stroke="currentColor" stroke-width="0.9" opacity="0.22" />
+              <path
+                d="M140 2 V16 M140 264 V278 M2 140 H16 M264 140 H278 M42.4 42.4 L51 51 M237.6 42.4 L229 51 M237.6 237.6 L229 229 M42.4 237.6 L51 229"
+                stroke="currentColor"
+                stroke-width="1.35"
+                stroke-linecap="round"
+                opacity="0.62"
+              />
+              <path d="M58 44 A126 126 0 0 1 222 44" stroke="url(#splash-arc-grad-a)" stroke-width="2.4" stroke-linecap="round" />
+              <path d="M222 236 A126 126 0 0 1 58 236" stroke="url(#splash-arc-grad-b)" stroke-width="1.8" stroke-linecap="round" opacity="0.82" />
+            </g>
+          </svg>
 
-            <p class="splash-tagline">本地高规格影音、图文与收藏工作站</p>
+          <!-- Precision 6-blade interlocking mechanical camera shutter iris -->
+          <svg class="splash-iris-blades" viewBox="0 0 220 220" fill="none" aria-hidden="true">
+            <g class="splash-iris-rotor">
+              <path class="splash-iris-blade" d="M193.1 62 A96 96 0 0 1 185.6 169.1 L149.8 157.5 Q166 130 171.1 99.2 Z" />
+              <path class="splash-iris-blade" d="M193.1 62 A96 96 0 0 1 185.6 169.1 L149.8 157.5 Q166 130 171.1 99.2 Z" transform="rotate(60 110 110)" />
+              <path class="splash-iris-blade" d="M193.1 62 A96 96 0 0 1 185.6 169.1 L149.8 157.5 Q166 130 171.1 99.2 Z" transform="rotate(120 110 110)" />
+              <path class="splash-iris-blade" d="M193.1 62 A96 96 0 0 1 185.6 169.1 L149.8 157.5 Q166 130 171.1 99.2 Z" transform="rotate(180 110 110)" />
+              <path class="splash-iris-blade" d="M193.1 62 A96 96 0 0 1 185.6 169.1 L149.8 157.5 Q166 130 171.1 99.2 Z" transform="rotate(240 110 110)" />
+              <path class="splash-iris-blade" d="M193.1 62 A96 96 0 0 1 185.6 169.1 L149.8 157.5 Q166 130 171.1 99.2 Z" transform="rotate(300 110 110)" />
+            </g>
+          </svg>
 
-            <div class="splash-pillars" aria-hidden="true">
-              <span class="splash-pillar">视频</span>
-              <i class="splash-pillar-sep"></i>
-              <span class="splash-pillar">音频</span>
-              <i class="splash-pillar-sep"></i>
-              <span class="splash-pillar">小说</span>
-              <i class="splash-pillar-sep"></i>
-              <span class="splash-pillar">漫画</span>
-            </div>
-          </section>
+          <!-- 4 orbital media constellation beacons (Video / Audio / Novel / Comic) -->
+          <div class="splash-orbit-track" aria-hidden="true">
+            <span class="splash-orbit-node is-n1"></span>
+            <span class="splash-orbit-node is-n2"></span>
+            <span class="splash-orbit-node is-n3"></span>
+            <span class="splash-orbit-node is-n4"></span>
+          </div>
+
+          <!-- Center Emblem + Self-Drawing Luminous Ribbon "M" Light Trace -->
+          <div class="splash-mark">
+            <img src="../assets/medianest-mark.svg" alt="MediaNest" />
+            <svg class="splash-mark-trace" viewBox="0 0 256 256" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="splash-trace-grad" x1="60" y1="68" x2="196" y2="188" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#ffd59e" />
+                  <stop offset="50%" stop-color="#ffffff" />
+                  <stop offset="100%" class="splash-stop-b" />
+                </linearGradient>
+              </defs>
+              <path
+                class="splash-trace-glow"
+                d="M76 172 L76 84 L128 142 L180 84 L180 172"
+                pathLength="100"
+                stroke="url(#splash-trace-grad)"
+                stroke-width="22"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                class="splash-trace-core"
+                d="M76 172 L76 84 L128 142 L180 84 L180 172"
+                pathLength="100"
+                stroke="#ffffff"
+                stroke-width="7.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle class="splash-trace-spark" cx="128" cy="177" r="10" fill="#fff3dc" />
+              <circle class="splash-trace-ripple" cx="128" cy="177" r="12" stroke="#ffe1b0" stroke-width="3" />
+            </svg>
+            <div class="splash-mark-sheen" aria-hidden="true"></div>
+          </div>
         </div>
 
-        <!-- Full-Width Precision Progress Timeline -->
+        <!-- Cinematic Wordmark & Living Acoustic Tagline -->
+        <section class="splash-copy" aria-label="MediaNest 正在启动">
+          <div class="splash-title-mask">
+            <h1 class="splash-title">Media<span>Nest</span></h1>
+          </div>
+          <div class="splash-tagline-row">
+            <span class="splash-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            <p class="splash-tagline">私人影音 · 声境 · 漫读空间</p>
+            <span class="splash-eq is-mirror" aria-hidden="true"><i></i><i></i><i></i></span>
+          </div>
+        </section>
+
+        <!-- Precision Optical NLE Timeline Progress -->
         <div class="splash-loading">
           <div class="splash-progress" aria-hidden="true">
-            <span class="splash-progress-fill"></span>
+            <span class="splash-progress-fill">
+              <i class="splash-progress-head"></i>
+            </span>
           </div>
-
+          <div class="splash-timeline-ticks" aria-hidden="true"></div>
           <div class="splash-loading-footer">
             <div class="splash-status">
               <span class="splash-status-text">正在读取你的偏好设置</span>
