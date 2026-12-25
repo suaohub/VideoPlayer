@@ -1,0 +1,845 @@
+/* iOS 风格第二阶段：收紧顶栏节奏，让搜索、分段切换和操作按钮形成一条稳定的控制带。 */
+.app-topbar,
+.toolbar,
+.content-toolbar {
+  min-height: 56px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--line-subtle) 72%, transparent);
+}
+
+/* 顶栏由内部控制行负责留白，外层不再叠加一圈内边距。 */
+.app-topbar {
+  min-height: 0;
+  padding: 0;
+}
+
+.primary-toolbar-row {
+  min-height: 40px;
+  padding: 4px 16px;
+  gap: 7px;
+}
+
+.secondary-toolbar-row {
+  min-height: 36px;
+  padding: 3px 16px 5px;
+  gap: 6px;
+}
+
+.sidebar-trigger,
+.toolbar-icon-button,
+.toolbar-quiet-button {
+  min-height: 30px;
+  height: 30px;
+}
+
+.sidebar-trigger,
+.toolbar-icon-button {
+  width: 30px;
+  flex-basis: 30px;
+}
+
+.search-field {
+  height: 32px;
+  min-width: 140px;
+  border-radius: 999px;
+  padding-inline: 10px;
+}
+
+.media-tabs {
+  border: 0;
+  border-radius: 999px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--bg-hover) 78%, transparent);
+}
+
+.media-tab {
+  min-height: 27px;
+  border-radius: 999px;
+}
+
+/* 媒体类型和目录页签共用紧凑分段控件的底色、边框与圆角。 */
+.library-content-toolbar .media-tabs,
+.sidebar-folder-tabs {
+  position: relative;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--line-subtle) 72%, transparent);
+  background: color-mix(in srgb, var(--bg-hover) 86%, transparent);
+  box-shadow: none;
+}
+
+.library-content-toolbar .media-tab-slider,
+.sidebar-folder-tab-slider {
+  position: absolute;
+  z-index: 0;
+  top: 3px;
+  bottom: 3px;
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(.2, .8, .2, 1), width 180ms ease;
+}
+
+.library-content-toolbar .media-tab-slider {
+  left: 0;
+}
+
+.sidebar-folder-tab-slider {
+  left: 3px;
+  width: calc(50% - 4px);
+  transform: translateX(0);
+}
+
+.sidebar-folder-tabs[data-active-tab='preview'] .sidebar-folder-tab-slider {
+  transform: translateX(calc(100% + 2px));
+}
+
+.library-content-toolbar .media-tab-slider,
+.sidebar-folder-tab-slider {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--surface-elevated) 92%, white 8%);
+  box-shadow: none;
+}
+
+.library-content-toolbar .media-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 24px;
+  padding-inline: 9px;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  transition: color 150ms ease, background-color 150ms ease,
+    transform 150ms ease;
+}
+
+.library-content-toolbar .media-tab:hover {
+  color: var(--text-primary);
+  background: transparent;
+}
+
+.library-content-toolbar .media-tab.is-active {
+  color: var(--text-primary);
+  font-weight: 650;
+  background: transparent;
+  box-shadow: none;
+}
+
+.library-content-toolbar .media-tab.is-active::after {
+  display: none;
+}
+
+.library-content-toolbar .media-tab svg {
+  width: 14px;
+  height: 14px;
+}
+
+.import-button {
+  min-height: 30px;
+  padding-inline: 12px;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.toolbar-icon-button:active,
+.toolbar-quiet-button:active,
+.sidebar-trigger:active,
+.import-button:active,
+.settings-btn:active {
+  transform: scale(.97);
+}
+
+/* 最大化或全屏时扩大顶栏，让标题与操作控件保持舒适的垂直空间。 */
+.app-topbar.is-expanded {
+  min-height: 72px !important;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.app-topbar.is-expanded .primary-toolbar-row {
+  min-height: 56px !important;
+  padding-top: 11px;
+  padding-bottom: 11px;
+}
+
+/* 全屏会隐藏 Windows 原生标题栏，用同等高度补偿顶部视觉空间。 */
+.app-topbar.is-fullscreen {
+  min-height: 0 !important;
+  padding-top: 38px;
+  padding-bottom: 8px;
+}
+
+.app-topbar.is-fullscreen .primary-toolbar-row {
+  min-height: 40px !important;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* iOS 风格第三阶段：侧栏用轻量选中底色与系统列表节奏承载主导航。 */
+.library-sidebar {
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(1.12);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+}
+
+.sidebar-nav {
+  gap: 2px;
+  padding: 12px 10px 9px;
+}
+
+.sidebar-nav-item {
+  min-height: 34px;
+  gap: 9px;
+  border-radius: 9px;
+  transition: color 100ms ease, background-color 100ms ease, border-color 100ms ease;
+}
+
+.sidebar-nav-item:hover {
+  background: color-mix(in srgb, var(--bg-hover) 82%, transparent);
+}
+
+.sidebar-nav-item.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.sidebar-nav-item.is-active svg,
+.sidebar-nav-item.is-active .sidebar-nav-count {
+  color: var(--accent);
+}
+
+.sidebar-nav-item:active,
+.sidebar-folder-tab:active,
+.sidebar-collapse-button:active {
+  transform: none;
+}
+
+.sidebar-folder-section {
+  padding-inline: 9px;
+}
+
+.sidebar-section-heading {
+  letter-spacing: .01em;
+  text-transform: none;
+}
+
+.sidebar-footer {
+  min-height: 34px;
+}
+
+.folder-tree-item {
+  transition: color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+
+.folder-tree-item:hover {
+  background: color-mix(in srgb, var(--bg-hover) 82%, transparent);
+}
+
+.folder-tree-item.is-selected {
+  background: var(--accent-soft);
+}
+
+.video-card,
+.media-card,
+.overview-media-card {
+  border-radius: 15px;
+  border-color: color-mix(in srgb, var(--line-default) 60%, transparent);
+}
+
+/* 媒体库卡片数量较多时，不为每张卡片创建独立的背景模糊层，避免切换媒体库瞬间压满 GPU。 */
+.video-card.glass,
+.media-card.glass,
+.overview-media-card.glass {
+  background: color-mix(in srgb, var(--bg-card) 96%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.video-card::after,
+.media-card::after {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-border) 50%, transparent);
+}
+
+/* iOS 风格收尾：轻量层级、连续滚动和克制的触感反馈。 */
+.app-topbar,
+.library-sidebar,
+.library-main,
+.content-heading,
+.video-grid,
+.folder-tree,
+.organize-preview-tree {
+  scrollbar-width: none;
+}
+
+/* 壁纸可见度收尾：内容表面保持可读，同时让底层壁纸真正透出来。 */
+.app-topbar {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-topbar .primary-toolbar-row,
+.app-topbar .secondary-toolbar-row {
+  background: transparent !important;
+}
+
+.app-topbar .search-field {
+  border-color: color-mix(in srgb, var(--line-strong) 72%, transparent) !important;
+  background: color-mix(in srgb, var(--bg-toolbar) 22%, transparent) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 10%, transparent) !important;
+}
+
+.library-sidebar {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.library-main {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.content-heading {
+  background: transparent !important;
+}
+
+.app-topbar::-webkit-scrollbar,
+.library-sidebar::-webkit-scrollbar,
+.library-main::-webkit-scrollbar,
+.content-heading::-webkit-scrollbar,
+.video-grid::-webkit-scrollbar,
+.folder-tree::-webkit-scrollbar,
+.organize-preview-tree::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.sidebar-nav-item,
+.sidebar-folder-tab,
+.folder-tree-item,
+.media-tab,
+.toolbar-icon-button,
+.toolbar-quiet-button,
+.sidebar-trigger,
+.import-button,
+.video-card,
+.media-card,
+.overview-media-card {
+  transition-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+.video-card:hover,
+.media-card:hover,
+.overview-media-card:hover {
+  box-shadow: 0 7px 20px color-mix(in srgb, var(--text-primary) 11%, transparent);
+}
+
+.content-heading {
+  min-height: 72px;
+  padding-top: 14px;
+  padding-bottom: 12px;
+}
+
+.content-eyebrow,
+.sidebar-eyebrow {
+  letter-spacing: .08em;
+  font-weight: 600;
+}
+
+.content-heading h1 {
+  letter-spacing: -.015em;
+}
+
+.content-heading p {
+  color: var(--text-tertiary);
+}
+
+.library-main > div[style*='overflow-y'] {
+  padding-top: 18px !important;
+  padding-right: 24px !important;
+  padding-bottom: 24px !important;
+  padding-left: 24px !important;
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+}
+
+.sidebar-folder-section > .folder-tree,
+.organize-preview-tree {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-main > div[style*='overflow-y'],
+  .sidebar-folder-section > .folder-tree,
+  .organize-preview-tree {
+    scroll-behavior: auto;
+  }
+}
+
+/* 轻量动效层：只强调进入、反馈和状态变化，不让媒体库像展示动画一样干扰浏览。 */
+@keyframes library-surface-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes library-content-swap {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes library-list-row-in {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes library-grid-card-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes library-status-in {
+  from { opacity: 0; max-height: 0; transform: translateY(-5px); }
+  to { opacity: 1; max-height: 120px; transform: none; }
+}
+
+@keyframes marked-deletion-page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes marked-deletion-bar-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.marked-deletion-page {
+  animation: marked-deletion-page-in 260ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.marked-deletion-header {
+  animation: marked-deletion-bar-in 240ms cubic-bezier(.22, 1, .36, 1) 35ms both;
+}
+
+.marked-deletion-actions {
+  animation: marked-deletion-bar-in 240ms cubic-bezier(.22, 1, .36, 1) 75ms both;
+}
+
+.marked-deletion-content {
+  animation: library-surface-in 300ms cubic-bezier(.22, 1, .36, 1) 110ms both;
+}
+
+.marked-deletion-state {
+  animation: library-surface-in 260ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.library-sidebar,
+.library-main {
+  animation: library-surface-in 300ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.content-heading {
+  animation: library-surface-in 260ms cubic-bezier(.22, 1, .36, 1) 45ms both;
+}
+
+.status-strip {
+  animation: library-status-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+  transform-origin: top center;
+}
+
+.video-grid-content {
+  animation: library-content-swap 300ms ease-out both;
+}
+.video-grid-content:not(.video-grid-content-list) {
+  animation: none;
+}
+.video-grid-content:not(.video-grid-content-list) .video-card {
+  animation: library-grid-card-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(2) { animation-delay: 28ms; }
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(3) { animation-delay: 56ms; }
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(4) { animation-delay: 84ms; }
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(5) { animation-delay: 112ms; }
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(6) { animation-delay: 140ms; }
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(7) { animation-delay: 168ms; }
+.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(8) { animation-delay: 196ms; }
+.video-grid-content-list {
+  animation: none;
+}
+.video-grid-content-list .video-list-row {
+  animation: library-list-row-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.video-grid-content-list .video-list-row:nth-child(2) { animation-delay: 28ms; }
+.video-grid-content-list .video-list-row:nth-child(3) { animation-delay: 56ms; }
+.video-grid-content-list .video-list-row:nth-child(4) { animation-delay: 84ms; }
+.video-grid-content-list .video-list-row:nth-child(5) { animation-delay: 112ms; }
+.video-grid-content-list .video-list-row:nth-child(6) { animation-delay: 140ms; }
+.video-grid-content-list .video-list-row:nth-child(7) { animation-delay: 168ms; }
+.video-grid-content-list .video-list-row:nth-child(8) { animation-delay: 196ms; }
+.video-grid-content-list .video-list-row:nth-child(9) { animation-delay: 224ms; }
+.video-grid-content-list .video-list-row:nth-child(10) { animation-delay: 252ms; }
+.video-grid-content.is-scrolled .video-card,
+.video-grid-content.is-scrolled .video-list-row {
+  animation: none;
+}
+
+.folder-tree-item,
+.organize-preview-category,
+.organize-preview-root {
+  transition: color var(--motion-fast) ease, background var(--motion-fast) ease,
+    transform var(--motion-fast) cubic-bezier(.22, 1, .36, 1);
+}
+
+.folder-tree-item:hover,
+.organize-preview-category:hover,
+.organize-preview-root:hover {
+  transform: translateX(2px);
+}
+
+.toolbar-icon-button svg,
+.toolbar-quiet-button svg,
+.sidebar-trigger svg,
+.media-tab svg {
+  transition: transform var(--motion-fast) cubic-bezier(.22, 1, .36, 1),
+    color var(--motion-fast) ease;
+}
+
+.toolbar-icon-button:hover svg,
+.toolbar-quiet-button:hover svg,
+.sidebar-trigger:hover svg,
+.media-tab:hover svg {
+  transform: scale(1.08);
+}
+
+.primary-toolbar-actions > .toolbar-icon-button:first-child:hover svg {
+  transform: rotate(18deg) scale(1.08);
+}
+
+.organize-toolbar-button svg,
+.import-button svg {
+  transition: transform var(--motion-fast) cubic-bezier(.22, 1, .36, 1);
+}
+
+.organize-toolbar-button:hover:not(:disabled) svg,
+.import-button:hover:not(:disabled) svg {
+  transform: translateY(-1px) scale(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-content-toolbar .media-tab-slider,
+  .sidebar-folder-tab-slider {
+    transition: none;
+  }
+
+  .library-sidebar,
+  .library-main,
+  .content-heading,
+  .status-strip,
+  .video-grid > .video-card {
+    animation: none;
+  }
+
+  .video-grid-content,
+  .video-grid-content .video-card,
+  .video-list-row {
+    animation: none;
+  }
+
+  .marked-deletion-page,
+  .marked-deletion-header,
+  .marked-deletion-actions,
+  .marked-deletion-content,
+  .marked-deletion-state {
+    animation: none;
+  }
+
+  .folder-tree-item:hover,
+  .organize-preview-category:hover,
+  .organize-preview-root:hover,
+  .toolbar-icon-button:hover svg,
+  .toolbar-quiet-button:hover svg,
+  .sidebar-trigger:hover svg,
+  .media-tab:hover svg,
+  .primary-toolbar-actions > .toolbar-icon-button:first-child:hover svg,
+  .organize-toolbar-button:hover:not(:disabled) svg,
+  .import-button:hover:not(:disabled) svg {
+    transform: none;
+  }
+}
+
+/* Fullscreen keeps one control row only; the custom titlebar is redundant there. */
+.app-topbar.is-fullscreen .titlebar-row {
+  display: none !important;
+}
+.app-topbar.is-fullscreen {
+  padding-top: 6px !important;
+  padding-bottom: 0 !important;
+}
+.app-topbar.is-fullscreen .primary-toolbar-row {
+  min-height: 42px !important;
+  padding-top: 5px !important;
+  padding-bottom: 5px !important;
+}
+
+/* Wallpaper mode: let the selected image remain visible through the app surfaces. */
+.app-shell,
+.app-content,
+.library-main,
+.video-grid,
+.content-heading {
+  background: transparent !important;
+}
+.library-sidebar {
+  background: color-mix(in srgb, var(--surface-1) 34%, transparent) !important;
+}
+.video-card,
+.media-card,
+.overview-media-card,
+.content-card {
+  background: color-mix(in srgb, var(--bg-card) 78%, transparent) !important;
+}
+
+/* Final window chrome override: keep the custom titlebar visible after legacy theme layers. */
+.app-topbar .titlebar-row {
+  display: flex !important;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 14px 2px 16px;
+  background: color-mix(in srgb, var(--bg-toolbar) 78%, transparent) !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--line-subtle) 72%, transparent);
+  -webkit-app-region: drag;
+}
+.app-topbar .titlebar-row .window-controls { margin-left: auto; }
+.app-topbar .titlebar-row .window-control { -webkit-app-region: no-drag; }
+
+
+
+
+/* Keep the expanded titlebar flush with the top edge instead of leaving a blank strip. */
+.app-topbar.is-expanded {
+  padding-top: 0 !important;
+}
+
+/* Compact, single-surface window chrome. All rows stay in the app's flex flow. */
+.app-topbar {
+  min-height: 0 !important;
+  padding: 0 !important;
+  background: color-mix(in srgb, var(--surface-1) 96%, transparent) !important;
+  backdrop-filter: blur(14px) saturate(1.1) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(1.1) !important;
+}
+
+.app-topbar .titlebar-row {
+  min-height: 32px;
+  padding: 0 12px;
+  background: transparent !important;
+  border-bottom-color: color-mix(in srgb, var(--line-subtle) 70%, transparent);
+}
+
+.app-topbar .titlebar-row .window-controls,
+.app-topbar .titlebar-row .window-control {
+  height: 32px;
+}
+
+.app-topbar .primary-toolbar-row {
+  min-height: 44px !important;
+  padding: 5px 16px !important;
+}
+
+/* Keep the wallpaper in the content area; give toolbar controls a steadier surface. */
+.app-topbar .search-field {
+  background: color-mix(in srgb, var(--surface-2) 94%, transparent) !important;
+}
+
+.app-topbar .search-field:focus-within {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--line-default)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent) !important;
+}
+
+/* The wrapper provides the focus indicator; avoid a second rectangular ring inside it. */
+.app-topbar .search-field input:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.app-topbar .media-tabs {
+  background: color-mix(in srgb, var(--surface-3) 92%, transparent) !important;
+}
+
+/* Align primary actions to one 32px control line; the segmented tabs stay inset by 2px. */
+.app-topbar .sidebar-trigger,
+.app-topbar .toolbar-icon-button,
+.app-topbar .toolbar-quiet-button,
+.app-topbar .import-button,
+.app-topbar .search-field {
+  height: 32px;
+  min-height: 32px;
+}
+
+.app-topbar .sidebar-trigger,
+.app-topbar .toolbar-icon-button {
+  width: 32px;
+  flex-basis: 32px;
+}
+
+.app-topbar .media-tabs {
+  height: 32px;
+  padding: 2px;
+}
+
+/* The wallpaper layer also sits behind the top chrome. The late compact-toolbar
+   surface above was almost opaque and hid it, even when the content stayed clear. */
+.app-shell[data-wallpaper-active='true'] .app-topbar {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .app-topbar .titlebar-row,
+.app-shell[data-wallpaper-active='true'] .app-topbar .primary-toolbar-row,
+.app-shell[data-wallpaper-active='true'] .app-topbar .secondary-toolbar-row {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .app-topbar .titlebar-row {
+  border-bottom-color: color-mix(in srgb, var(--line-subtle) 40%, transparent) !important;
+}
+
+/* 壁纸透明模式下避免大量小控件/列表行叠加多层 backdrop-filter 导致滚动掉帧：
+   大容器（侧栏、搜索框）保留单层轻度毛玻璃，小按钮、滑块、列表行统一使用高可读半透明表面。 */
+.app-shell[data-wallpaper-active='true'] .app-topbar .search-field {
+  background: color-mix(in srgb, var(--bg-card) 42%, transparent) !important;
+  backdrop-filter: blur(10px) saturate(1.12) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.12) !important;
+}
+.app-shell[data-wallpaper-active='true'] .app-topbar .media-tabs,
+.app-shell[data-wallpaper-active='true'] .library-list-header .media-tabs,
+.app-shell[data-wallpaper-active='true'] .sidebar-folder-tabs {
+  background: color-mix(in srgb, var(--bg-card) 46%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-content-toolbar .media-tab-slider,
+.app-shell[data-wallpaper-active='true'] .sidebar-folder-tab-slider {
+  background: color-mix(in srgb, var(--bg-card) 72%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-default) 32%, transparent);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .toolbar-icon-button,
+.app-shell[data-wallpaper-active='true'] .toolbar-quiet-button,
+.app-shell[data-wallpaper-active='true'] .folder-sort-control .toolbar-quiet-button,
+.app-shell[data-wallpaper-active='true'] .folder-sort-control .toolbar-icon-button,
+.app-shell[data-wallpaper-active='true'] .library-list-header .toolbar-count,
+.app-shell[data-wallpaper-active='true'] .app-topbar .sidebar-trigger {
+  background: color-mix(in srgb, var(--bg-card) 48%, transparent) !important;
+  border-color: color-mix(in srgb, var(--line-default) 66%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .toolbar-icon-button:hover,
+.app-shell[data-wallpaper-active='true'] .toolbar-quiet-button:hover,
+.app-shell[data-wallpaper-active='true'] .toolbar-quiet-button.is-open,
+.app-shell[data-wallpaper-active='true'] .folder-sort-control .toolbar-icon-button:hover,
+.app-shell[data-wallpaper-active='true'] .sidebar-trigger:hover {
+  background: color-mix(in srgb, var(--bg-card) 66%, transparent) !important;
+  border-color: color-mix(in srgb, var(--line-strong) 76%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .import-button,
+.app-shell[data-wallpaper-active='true'] .organize-toolbar-button,
+.app-shell[data-wallpaper-active='true'] .library-batch-button {
+  background: color-mix(in srgb, var(--accent) 88%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-sidebar {
+  background: color-mix(in srgb, var(--surface-1) 24%, transparent) !important;
+  backdrop-filter: blur(12px) saturate(1.08) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(1.08) !important;
+}
+.app-shell[data-wallpaper-active='true'] .video-card,
+.app-shell[data-wallpaper-active='true'] .media-card,
+.app-shell[data-wallpaper-active='true'] .overview-media-card,
+.app-shell[data-wallpaper-active='true'] .content-card,
+.app-shell[data-wallpaper-active='true'] .overview-stat-card {
+  background: color-mix(in srgb, var(--bg-card) 58%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .video-list-row {
+  background: color-mix(in srgb, var(--bg-card) 68%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  contain: layout paint;
+}
+.app-shell[data-wallpaper-active='true'] .video-list-row:hover,
+.app-shell[data-wallpaper-active='true'] .video-list-row.is-focused,
+.app-shell[data-wallpaper-active='true'] .video-list-row:focus-visible {
+  background: color-mix(in srgb, var(--bg-card) 76%, var(--accent-soft) 24%) !important;
+}
+.app-shell[data-wallpaper-active='true'] .video-list-row.is-selected {
+  background: color-mix(in srgb, var(--accent-soft) 78%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 58px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--line-default) 68%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-card) 48%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option {
+  display: grid;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-secondary);
+  border: 0;
+  border-radius: 6px;
+  background: transparent !important;
+  cursor: pointer;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--bg-card) 42%, transparent) !important;
+}
+.app-shell[data-wallpaper-active='true'] .library-list-header .view-mode-option.is-active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--bg-card) 58%, transparent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.app-topbar .media-tab {
+  height: 28px;
+  min-height: 28px;
+}
+
+.app-topbar .import-button:hover {
+  transform: none;
+}
+
+.app-topbar.is-expanded,
+.app-topbar.is-fullscreen {
+  min-height: 0 !important;
+  padding: 0 !important;
+}
+
+.app-topbar.is-expanded .primary-toolbar-row,
+.app-topbar.is-fullscreen .primary-toolbar-row {
+  min-height: 44px !important;
+  padding: 5px 16px !important;
+}
+
+.app-topbar.is-fullscreen .titlebar-row {
+  display: none !important;
+}

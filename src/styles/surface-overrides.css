@@ -1,0 +1,336 @@
+/* ========================================================================
+   iOS / Apple UI theme system
+   只有日间与夜间两套系统主题；壁纸仍作为 app-wallpaper 的底层视觉保留。
+   ======================================================================== */
+html, body, button, input, textarea, select {
+  font-family: var(--font-ui);
+}
+
+body {
+  letter-spacing: -.01em;
+}
+
+.app-shell::before {
+  background:
+    radial-gradient(700px 460px at 100% -10%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 72%),
+    radial-gradient(600px 440px at -10% 110%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%);
+}
+
+.app-topbar,
+.toolbar,
+.content-toolbar {
+  min-height: 64px;
+  padding: 12px 20px;
+  border-bottom-color: var(--line-subtle);
+  box-shadow: 0 1px 0 var(--line-subtle);
+  backdrop-filter: blur(16px) saturate(1.18);
+  -webkit-backdrop-filter: blur(16px) saturate(1.18);
+}
+
+.sidebar,
+.app-sidebar,
+.folder-sidebar,
+.app-main-layout > aside,
+.app-content > .app-body > aside,
+.app-content > div > aside {
+  background: color-mix(in srgb, var(--bg-secondary) 84%, transparent);
+  border-right-color: var(--line-subtle);
+  backdrop-filter: blur(16px) saturate(1.15);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+}
+
+.toolbar button,
+.content-toolbar button,
+.content-header button,
+.page-header button,
+.sidebar button,
+.app-sidebar button,
+.settings-btn,
+.settings-mini-btn {
+  border-radius: var(--radius-sm);
+}
+
+.toolbar input[type='text'],
+.toolbar input[type='search'],
+.content-toolbar input[type='text'],
+.content-toolbar input[type='search'],
+.content-header input,
+.page-header input {
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+}
+
+.popover,
+.menu-floater,
+.toolbar-menu,
+.dropdown-menu {
+  border-radius: var(--radius-lg);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+}
+
+.video-card,
+.overview-media-card,
+.content-card {
+  border-radius: var(--radius-md);
+}
+
+/* 卡片数量较多时，单卡毛玻璃会让滚动反复触发昂贵的背景重绘。
+   卡片改用半透明表面，毛玻璃保留在导航和浮层上，滚动更接近原生列表。 */
+.video-card {
+  background: color-mix(in srgb, var(--bg-card) 94%, transparent) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  contain: layout paint;
+}
+
+/* 卡片表面统一跟随各主题的 --bg-card 变量，确保 4 套配色日夜间都能正确着色。 */
+
+/* iOS 风格第一阶段：轻表面、柔和选中态、稳定的圆角层级。 */
+.titlebar-row,
+.app-topbar {
+  background: color-mix(in srgb, var(--bg-toolbar) var(--topbar-opacity, 92%), transparent);
+  backdrop-filter: blur(var(--topbar-blur, 28px)) saturate(1.18);
+  -webkit-backdrop-filter: blur(var(--topbar-blur, 28px)) saturate(1.18);
+}
+
+.primary-toolbar-row,
+.secondary-toolbar-row {
+  padding-right: 16px;
+  padding-left: 16px;
+}
+
+.toolbar-icon-button,
+.sidebar-trigger,
+.toolbar-quiet-button {
+  border-color: transparent;
+}
+
+.toolbar-icon-button:hover,
+.sidebar-trigger:hover,
+.toolbar-quiet-button:hover,
+.toolbar-icon-button.is-active,
+.sidebar-trigger.is-active,
+.toolbar-quiet-button.is-open {
+  border-color: transparent;
+  background: var(--accent-soft);
+}
+
+.import-button {
+  border-radius: 999px;
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.search-field {
+  border-color: color-mix(in srgb, var(--line-default) 72%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 74%, transparent);
+}
+
+.sidebar-nav-item.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+/* Transparency scope controls from Appearance settings. */
+.app-shell[data-transparency-toolbar='off'] .app-topbar,
+.app-shell[data-transparency-toolbar='off'] .app-topbar .titlebar-row,
+.app-shell[data-transparency-toolbar='off'] .app-topbar .primary-toolbar-row,
+.app-shell[data-transparency-toolbar='off'] .app-topbar .secondary-toolbar-row {
+  background: var(--surface-1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-shell[data-transparency-toolbar='off'] .app-topbar .search-field,
+.app-shell[data-transparency-toolbar='off'] .app-topbar .media-tabs {
+  background: var(--surface-2) !important;
+}
+
+.app-shell[data-transparency-sidebar='off'] .library-sidebar {
+  background: var(--surface-1) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.app-shell[data-transparency-content='off'] .library-main,
+.app-shell[data-transparency-content='off'] .video-grid,
+.app-shell[data-transparency-content='off'] .content-heading,
+.app-shell[data-transparency-content='off'] .overview-page {
+  background: var(--surface-1) !important;
+}
+
+.app-shell[data-transparency-content='off'] .video-card,
+.app-shell[data-transparency-content='off'] .media-card,
+.app-shell[data-transparency-content='off'] .overview-media-card,
+.app-shell[data-transparency-content='off'] .content-card,
+.app-shell[data-transparency-content='off'] .overview-stat-card {
+  background: var(--surface-2) !important;
+}
+
+.app-shell[data-transparency-toolbar='off'][data-transparency-sidebar='off'][data-transparency-content='off'] {
+  background: var(--bg-primary) !important;
+}
+
+/* Final typography pass: keep emphasis predictable across the main workspace. */
+.app-topbar .page-context-current,
+.toolbar-count strong {
+  font-size: var(--font-size-body) !important;
+  font-weight: var(--weight-body-emphasis) !important;
+}
+
+.app-topbar .page-context-label,
+.app-topbar .page-context-divider,
+.toolbar-count,
+.toolbar-quiet-button {
+  font-size: var(--font-size-meta) !important;
+}
+
+.content-heading h1,
+.content-header h1,
+.content-header h2,
+.page-header h1,
+.page-header h2,
+.media-header h1,
+.media-header h2 {
+  font-size: var(--font-size-page-title) !important;
+  font-weight: var(--weight-page-title) !important;
+}
+
+.content-heading p,
+.content-header p,
+.page-header p,
+.media-header p {
+  font-size: var(--font-size-meta) !important;
+  color: var(--text-secondary) !important;
+}
+
+.sidebar-nav-item {
+  font-size: var(--font-size-body) !important;
+  font-weight: var(--weight-body) !important;
+}
+
+.sidebar-nav-item.is-active {
+  font-weight: var(--weight-body-emphasis) !important;
+}
+
+.folder-tree-item {
+  color: var(--text-secondary) !important;
+  font-size: var(--font-size-body) !important;
+}
+
+.folder-tree-item.is-selected {
+  color: var(--text-primary) !important;
+  font-weight: var(--weight-body-emphasis);
+}
+
+.video-card-name {
+  color: var(--text-primary);
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0;
+}
+
+.video-card-meta {
+  color: var(--text-tertiary) !important;
+  font-size: 12px !important;
+}
+
+/* Touch and keyboard interaction pass. Compact window chrome stays compact;
+   content actions use a larger, consistent hit target. */
+.settings-btn,
+.settings-close,
+.app-dialog-button,
+.health-refresh-button,
+.overview-primary-action,
+.overview-secondary-action,
+.organize-filter-notice button,
+.batch-action-button,
+.batch-secondary-button,
+.batch-danger-button,
+.batch-cancel-button,
+.batch-category-select,
+.batch-action-bar button {
+  min-height: 36px;
+}
+
+.settings-close {
+  min-width: 36px;
+}
+
+.settings-mini-btn,
+.sidebar-collapse-button {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+button,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 2px;
+  box-shadow: var(--focus-shadow) !important;
+}
+
+.settings-btn:not(:disabled):active,
+.settings-close:not(:disabled):active,
+.app-dialog-button:not(:disabled):active,
+.health-refresh-button:not(:disabled):active,
+.overview-primary-action:not(:disabled):active,
+.overview-secondary-action:not(:disabled):active,
+.organize-filter-notice button:not(:disabled):active,
+.batch-action-button:not(:disabled):active,
+.batch-secondary-button:not(:disabled):active,
+.batch-danger-button:not(:disabled):active,
+.batch-cancel-button:not(:disabled):active,
+.batch-action-bar button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+button:disabled,
+select:disabled,
+input:disabled {
+  cursor: not-allowed;
+}
+
+.toolbar-icon-button:disabled,
+.import-button:disabled,
+.settings-btn:disabled,
+.health-refresh-button:disabled {
+  cursor: wait;
+  opacity: .62;
+}
+
+button[aria-busy='true'] {
+  cursor: progress;
+}
+
+
+
+.sidebar-nav-item.is-active svg {
+  color: var(--accent);
+}
+
+.video-card,
+.media-card,
+.overview-media-card,
+.content-card {
+  border-radius: 14px;
+  border-color: color-mix(in srgb, var(--line-default) 72%, transparent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.video-card:hover,
+.media-card:hover,
+.overview-media-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line-default));
+  box-shadow: 0 7px 20px color-mix(in srgb, var(--text-primary) 11%, transparent);
+  filter: none;
+}

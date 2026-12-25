@@ -1,0 +1,500 @@
+/* ============ 主题系统 ============ */
+
+/* 手动切换主题时使用系统级快照过渡，避免整页颜色瞬间跳变。 */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(.22, .61, .36, 1);
+}
+
+::view-transition-old(root) {
+  animation-name: theme-view-old;
+}
+
+::view-transition-new(root) {
+  animation-name: theme-view-new;
+}
+
+@keyframes theme-view-old {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes theme-view-new {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 旧版 Chromium 不支持 View Transition 时的轻量回退。 */
+html.theme-transitioning body {
+  animation: theme-fallback-wash 320ms cubic-bezier(.22, .61, .36, 1);
+}
+
+@keyframes theme-fallback-wash {
+  from { opacity: .86; }
+  to { opacity: 1; }
+}
+
+/* 全局进度控件：统一成细轨道、主题色填充和轻量圆形滑块。 */
+input.app-range {
+  --range-progress: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  outline: none;
+  background: linear-gradient(90deg,
+    var(--accent) 0 var(--range-progress),
+    color-mix(in srgb, var(--text-secondary) 20%, transparent) var(--range-progress) 100%) !important;
+  background-size: 100% 4px !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+input.app-range:hover { filter: brightness(1.06); }
+input.app-range:focus-visible { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+input.app-range::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: transparent; }
+input.app-range::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 2px solid var(--surface-2);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .24), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+input.app-range:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 1px 5px rgba(15, 23, 42, .3), 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+input.app-range::-moz-range-track { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-secondary) 20%, transparent); }
+input.app-range::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--accent); }
+input.app-range::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--surface-2);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, .24);
+}
+
+/* ============ 全局基础样式 ============ */
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* ============ 玻璃拟态工具类 ============ */
+/* 半透明 + 背景模糊 + 顶部高光内描边，透出底层壁纸/渐变 */
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.1);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.1);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow), var(--glass-highlight);
+}
+/* 弹窗/顶栏等需要更高可读性的表面 */
+.glass--strong {
+  background: var(--glass-bg-strong);
+}
+/* 不支持 backdrop-filter 时回退到实心表面 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--bg-card); }
+  .glass--strong { background: var(--bg-toolbar); }
+}
+
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  overflow: hidden;
+}
+
+/* 应用界面不参与浏览器默认的鼠标拖选，避免点击列表时出现整段蓝色选区。 */
+body,
+body * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+option,
+[contenteditable='true'],
+.reader-columns {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#root {
+  width: 100%;
+  height: 100vh;
+  min-height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--bg-primary);
+}
+
+.app-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.app-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.window-controls {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  height: 40px;
+}
+
+.window-control {
+  width: 46px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.window-control:hover {
+  background: color-mix(in srgb, var(--bg-hover) 72%, transparent);
+}
+
+.window-control-close:hover {
+  color: #fff;
+  background: #e81123;
+}
+
+/* 滚动条美化 */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* 视频卡片悬浮效果 */
+.video-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow);
+  border-color: var(--accent);
+}
+
+/* mock 预览模式提示条 */
+.mock-banner {
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+  padding: 4px 8px;
+  letter-spacing: 0.3px;
+}
+
+.internal-player {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+}
+
+.internal-player-topbar {
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: rgba(12, 14, 20, 0.94);
+  color: #fff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.internal-player-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.internal-player-actions {
+  flex-shrink: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.internal-player-actions button {
+  padding: 7px 12px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+}
+
+/* 中间舞台：mpv 原生窗口覆盖于此，未就绪时显示占位 */
+.internal-player-stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #000;
+}
+
+.internal-player-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: rgba(255, 255, 255, 0.82);
+  text-align: center;
+}
+
+/* ============ 底部播放控制栏（路线 B：React/CSS 自绘，吃主题变量） ============ */
+.player-controls {
+  height: 64px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.1);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.1);
+  border-top: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight);
+  color: var(--text-primary);
+}
+
+.player-btn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: 50%;
+  transition: background 0.15s ease;
+}
+.player-btn:hover {
+  background: var(--accent-hover);
+}
+
+.player-time {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  min-width: 44px;
+  text-align: center;
+}
+
+.player-group {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.player-icon {
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+/* 进度条：占据剩余空间 */
+.player-seek {
+  flex: 1;
+  min-width: 80px;
+}
+
+.player-volume {
+  width: 90px;
+}
+
+/* range 滑块主题化 */
+.player-seek,
+.player-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  cursor: pointer;
+}
+.player-seek::-webkit-slider-thumb,
+.player-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg-toolbar);
+  box-shadow: var(--shadow-card);
+}
+
+/* 倍速按钮组 */
+.player-speed {
+  gap: 2px;
+}
+.player-speed-btn {
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+.player-speed-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.player-speed-btn.active {
+  color: #fff;
+  background: var(--accent);
+}
+
+/* 图标旋转动画（导入中 Loader2） */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+
+/* ========================================================================
+   基础层
+   ======================================================================== */
+
+html {
+  width: 100%;
+  height: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+  background: var(--bg-primary);
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: normal;
+  text-rendering: auto;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 0;
+  box-shadow: var(--focus-shadow);
+}
+
+::selection {
+  color: var(--accent-contrast);
+  background: var(--accent);
+}
+
+/* 更轻的滚动条，让内容而不是滚动条成为视觉重点。 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  min-height: 36px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-secondary) 32%, transparent);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-secondary) 58%, transparent);
+  background-clip: padding-box;
+}

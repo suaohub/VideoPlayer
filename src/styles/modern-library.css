@@ -1,0 +1,837 @@
+/* ============ 印章分类模式（纯鼠标连续归类） ============ */
+.stamp-toolbar-button.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+
+.stamp-action-bar {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-default));
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.32), 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+.stamp-active-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  margin-right: 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-size: 12px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.stamp-active-badge.is-eraser {
+  background: #d94848;
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(217, 72, 72, 0.36);
+}
+
+.stamp-active-badge-label {
+  opacity: 0.85;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.stamp-active-badge strong {
+  color: inherit;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.stamp-action-bar-tally {
+  color: inherit;
+  opacity: 0.92;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stamp-action-bar .stamp-brush-pill {
+  opacity: 0.78;
+}
+
+.stamp-action-bar .stamp-brush-pill:hover {
+  opacity: 1;
+}
+
+.stamp-action-bar .stamp-brush-pill.is-armed,
+.stamp-action-bar .batch-action-bar-secondary.is-armed,
+.stamp-action-bar .batch-action-bar-menu-item.is-armed {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-2));
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.stamp-action-bar .stamp-eraser-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stamp-action-bar .stamp-eraser-pill.is-armed {
+  opacity: 1;
+  background: rgba(217, 72, 72, 0.16);
+  border-color: #d94848;
+  color: #e05252;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px #d94848;
+}
+
+.video-card.is-stamp-mode {
+  cursor: crosshair;
+}
+
+.video-card.is-stamp-matched {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.video-card-stamp-hint {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.video-card-stamp-hint.is-clear {
+  background: rgba(24, 28, 36, 0.86);
+  color: #f3f5f8;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.video-list-row.is-stamp-mode {
+  cursor: crosshair;
+}
+
+.video-list-row.is-stamp-matched {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line-default));
+}
+
+
+/* ============ 音频已有字幕 / 歌词标识（网格 & 列表双视图） ============ */
+.video-card-caption-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #0f172a;
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.video-card-caption-badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  flex-shrink: 0;
+}
+
+.video-list-caption-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--success) 42%, transparent);
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+  color: var(--success);
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.video-list-caption-badge::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  flex-shrink: 0;
+}
+
+
+/* ============ 音频字幕筛选分段条 & 印章数字角标 ============ */
+.audio-caption-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-default);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+}
+
+.audio-caption-filter button {
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.audio-caption-filter button:hover {
+  color: var(--text-primary);
+}
+
+.audio-caption-filter button.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.stamp-action-bar .stamp-brush-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stamp-key-index {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+
+/* ============ 现代媒体库视觉重构（去框化、层级降噪、书封/唱片封面、清爽侧栏） ============ */
+
+/* 1. 顶部搜索框与离线盘提示条：去掉满屏厚黄框，收敛成轻巧内联胶囊 */
+.app-topbar .search-field {
+  border: 1px solid transparent !important;
+  background: color-mix(in srgb, var(--text-primary) 5.5%, transparent) !important;
+  box-shadow: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.app-topbar .search-field:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent) !important;
+}
+
+.app-topbar .search-field:focus-within {
+  background: var(--surface-2) !important;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent) !important;
+}
+
+.status-strip {
+  padding: 0 18px 6px !important;
+  gap: 4px !important;
+}
+
+.status-message {
+  align-self: flex-start;
+  min-height: 24px !important;
+  padding: 2px 10px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  border-color: transparent !important;
+}
+
+.status-message.warning {
+  background: color-mix(in srgb, var(--warning) 11%, transparent) !important;
+  color: color-mix(in srgb, var(--warning) 92%, var(--text-primary)) !important;
+  border: 1px solid color-mix(in srgb, var(--warning) 20%, transparent) !important;
+}
+
+/* 2. 彻底去框化内容工具栏：告别一排十几个白框盒子 */
+.library-list-header {
+  border-bottom: 1px solid color-mix(in srgb, var(--line-subtle) 70%, transparent);
+}
+
+.library-list-header .library-content-toolbar {
+  padding: 8px 20px;
+  gap: 6px 10px !important;
+  border-top: 0 !important;
+  box-shadow: none !important;
+}
+
+@container library-header (max-width: 560px) {
+  .library-list-header .library-content-toolbar {
+    padding-inline: 12px;
+  }
+}
+
+/* 统计数字不再套白框，改为干净的纯排版数字 */
+.library-list-header .library-content-toolbar .toolbar-count,
+.app-shell[data-wallpaper-active='true'] .library-list-header .toolbar-count {
+  min-height: 26px !important;
+  height: 26px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--text-secondary) !important;
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+}
+
+.library-list-header .library-content-toolbar .toolbar-count strong {
+  font-size: 13px !important;
+  font-weight: 650 !important;
+}
+
+/* 媒体类型切换：去掉外层灰框，改为极简无框底槽 + 柔和选中胶囊 */
+.library-list-header .library-content-toolbar .media-tabs {
+  border: 0 !important;
+  border-radius: 9px !important;
+  padding: 2px !important;
+  background: color-mix(in srgb, var(--text-primary) 4.5%, transparent) !important;
+}
+
+.library-list-header .library-content-toolbar .media-tab-slider {
+  border-radius: 7px !important;
+  background: var(--surface-2) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px color-mix(in srgb, var(--line-subtle) 80%, transparent) !important;
+}
+
+.library-list-header .library-content-toolbar .media-tab {
+  min-height: 26px !important;
+  padding-inline: 10px !important;
+  font-weight: 500;
+}
+
+.library-list-header .library-content-toolbar .media-tab.is-active {
+  color: var(--text-primary) !important;
+  font-weight: 650 !important;
+}
+
+/* 排序 / 收藏 / 更多：去掉 1px 白框，改为现代幽灵按钮（hover 时轻浮底色） */
+.library-list-header .library-content-toolbar .sort-control > .toolbar-quiet-button,
+.library-list-header .library-content-toolbar .more-control > .toolbar-quiet-button,
+.library-list-header .library-content-toolbar .toolbar-icon-button.quiet {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: color-mix(in srgb, var(--text-primary) 86%, transparent) !important;
+  border-radius: 8px !important;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.library-list-header .library-content-toolbar .sort-control > .toolbar-quiet-button:hover,
+.library-list-header .library-content-toolbar .more-control > .toolbar-quiet-button:hover,
+.library-list-header .library-content-toolbar .sort-control > .toolbar-quiet-button.is-open,
+.library-list-header .library-content-toolbar .more-control > .toolbar-quiet-button.is-open,
+.library-list-header .library-content-toolbar .toolbar-icon-button.quiet:hover {
+  border-color: transparent !important;
+  background: color-mix(in srgb, var(--text-primary) 6.5%, transparent) !important;
+  color: var(--text-primary) !important;
+}
+
+.library-list-header .library-content-toolbar .toolbar-icon-button.quiet.is-active {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+}
+
+.library-list-header .library-content-toolbar .view-mode-toggle {
+  border: 0 !important;
+  background: color-mix(in srgb, var(--text-primary) 4.5%, transparent) !important;
+  border-radius: 8px !important;
+}
+
+.library-list-header .library-content-toolbar .view-mode-option.is-active {
+  background: var(--surface-2) !important;
+  color: var(--text-primary) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* 3. 「印章分类 / 批量整理 / 视频合并」彻底降噪（包含壁纸模式覆盖） */
+.library-list-header .library-content-toolbar .library-batch-button,
+.app-shell[data-wallpaper-active='true'] .library-batch-button {
+  min-height: 28px !important;
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid color-mix(in srgb, var(--line-default) 85%, transparent) !important;
+  background: color-mix(in srgb, var(--surface-2) 90%, transparent) !important;
+  color: var(--text-primary) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.library-list-header .library-content-toolbar .library-batch-button:hover:not(:disabled),
+.app-shell[data-wallpaper-active='true'] .library-batch-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line-default)) !important;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-2)) !important;
+  color: var(--accent) !important;
+}
+
+.library-list-header .library-content-toolbar .library-batch-button.is-active,
+.app-shell[data-wallpaper-active='true'] .library-batch-button.is-active {
+  border-color: var(--accent) !important;
+  background: var(--accent) !important;
+  color: var(--accent-contrast, #fff) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent) !important;
+}
+
+/* 4. 左侧边栏去框化 & 现代 Finder 风格 */
+.sidebar-folder-tabs {
+  border: 0 !important;
+  border-radius: 9px !important;
+  padding: 2px !important;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent) !important;
+}
+
+.sidebar-folder-tab-slider {
+  border-radius: 7px !important;
+  background: var(--surface-2) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+}
+
+.folder-sort-control .toolbar-quiet-button,
+.folder-sort-control .toolbar-icon-button {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  border-radius: 7px !important;
+}
+
+.folder-sort-control .toolbar-quiet-button:hover,
+.folder-sort-control .toolbar-quiet-button.is-open,
+.folder-sort-control .toolbar-icon-button:hover {
+  border-color: transparent !important;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent) !important;
+  color: var(--text-primary) !important;
+}
+
+/* 精准隐藏老式 Windows 98 树形折线 */
+.folder-tree-node.is-nested::before,
+.folder-tree-node.is-nested > .folder-tree-item::before,
+.folder-tree-children::before {
+  display: none !important;
+  content: none !important;
+}
+
+.folder-tree-item {
+  border-radius: 8px !important;
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+.folder-tree-item:hover {
+  background: color-mix(in srgb, var(--text-primary) 5.5%, transparent) !important;
+}
+
+.folder-tree-item.is-selected {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  font-weight: 600 !important;
+}
+
+/* 5. 网格卡片整体质感升级：发丝边 + 柔和阴影 + 图片悬停微缩放 */
+.video-card,
+.media-card {
+  border: 1px solid color-mix(in srgb, var(--line-default) 52%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.04);
+}
+
+.video-card:hover,
+.media-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line-default));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.video-card:not(.video-card-focused):focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.video-card img,
+.video-card .media-cover-vinyl {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.video-card:hover img {
+  transform: scale(1.03);
+}
+
+.video-card:hover .media-cover-vinyl {
+  transform: scale(1.06) rotate(12deg);
+}
+
+/* 6. 高定极简书封（替代土黄方块「小说」占位图） */
+.media-cover-book {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  padding: 16px 18px 16px 26px;
+  background:
+    linear-gradient(145deg, color-mix(in srgb, #ffffff 36%, transparent) 0%, transparent 52%, color-mix(in srgb, var(--book-ink, #382e22) 6%, transparent) 100%),
+    var(--book-bg, #f3ede1);
+  color: var(--book-ink, #382e22);
+}
+
+.media-cover-book.is-compact {
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.media-cover-book-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 13px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--book-ink, #382e22) 16%, transparent) 0%,
+    color-mix(in srgb, var(--book-ink, #382e22) 7%, transparent) 72%,
+    color-mix(in srgb, #ffffff 28%, transparent) 100%
+  );
+  border-right: 1px solid color-mix(in srgb, var(--book-ink, #382e22) 14%, transparent);
+}
+
+.media-cover-book.is-compact .media-cover-book-spine {
+  width: 5px;
+}
+
+.media-cover-book-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.media-cover-book-tag {
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--book-ink, #382e22) 9%, transparent);
+  color: color-mix(in srgb, var(--book-ink, #382e22) 76%, transparent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.media-cover-book-title {
+  font-family: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.48;
+  letter-spacing: 0.01em;
+  color: var(--book-ink, #382e22);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.media-cover-book-rule {
+  width: 32px;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--book-ink, #382e22) 32%, transparent);
+}
+
+/* 6 套高雅莫兰迪书封色（日间） */
+.media-cover-book.is-tone-linen  { --book-bg: #f4ece0; --book-ink: #3c2f21; }
+.media-cover-book.is-tone-sage   { --book-bg: #e2eee7; --book-ink: #1e3b2c; }
+.media-cover-book.is-tone-slate  { --book-bg: #e3ebf6; --book-ink: #1e2f4a; }
+.media-cover-book.is-tone-rose   { --book-bg: #f5e5ea; --book-ink: #4d2230; }
+.media-cover-book.is-tone-indigo { --book-bg: #eae6f7; --book-ink: #2c224d; }
+.media-cover-book.is-tone-sand   { --book-bg: #f2e8da; --book-ink: #4a351d; }
+
+/* 6 套高雅书封色（夜间） */
+:root[data-theme='night'] .media-cover-book.is-tone-linen  { --book-bg: #29241d; --book-ink: #ece2d2; }
+:root[data-theme='night'] .media-cover-book.is-tone-sage   { --book-bg: #1b2822; --book-ink: #d4ebde; }
+:root[data-theme='night'] .media-cover-book.is-tone-slate  { --book-bg: #1b2330; --book-ink: #d8e4f5; }
+:root[data-theme='night'] .media-cover-book.is-tone-rose   { --book-bg: #2c1e24; --book-ink: #f2d8e0; }
+:root[data-theme='night'] .media-cover-book.is-tone-indigo { --book-bg: #231e31; --book-ink: #e2daf5; }
+:root[data-theme='night'] .media-cover-book.is-tone-sand   { --book-bg: #2a2219; --book-ink: #eddfc9; }
+
+/* 7. 精致唱片音频封面（6 套柔和微光色系，替代高饱和纯蓝块） */
+.media-cover-audio {
+  --vinyl-glow: var(--accent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 28% 18%, color-mix(in srgb, var(--vinyl-glow) 28%, transparent), transparent 62%),
+    linear-gradient(155deg, #212632, #12151d);
+  color: #e8edf5;
+}
+
+.media-cover-audio.is-tone-linen  { --vinyl-glow: #d4a373; }
+.media-cover-audio.is-tone-sage   { --vinyl-glow: #52b788; }
+.media-cover-audio.is-tone-slate  { --vinyl-glow: #5c9ce6; }
+.media-cover-audio.is-tone-rose   { --vinyl-glow: #e07a9a; }
+.media-cover-audio.is-tone-indigo { --vinyl-glow: #8f7ae6; }
+.media-cover-audio.is-tone-sand   { --vinyl-glow: #e2a856; }
+
+.media-cover-audio.is-compact {
+  padding: 0;
+  gap: 0;
+}
+
+.media-cover-vinyl {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.04) 0px, rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 5px),
+    radial-gradient(circle, #252a36 0%, #10131a 48%, #1a1e28 76%, #0d1016 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+}
+
+.media-cover-vinyl-core {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--vinyl-glow) 26%, #141820);
+  border: 1px solid color-mix(in srgb, var(--vinyl-glow) 60%, transparent);
+  color: var(--vinyl-glow);
+}
+
+.media-cover-audio-ext {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+.media-cover-audio-label {
+  max-width: 90%;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-cover-comic-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(12, 14, 20, 0.64);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(8px);
+}
+
+/* ============ 卡片悬停帧预览（Hover Scrubbing） ============ */
+.video-card-scrub-sprite {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-repeat: no-repeat;
+  background-color: transparent;
+  pointer-events: none;
+}
+
+.video-card-scrub-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.video-card-scrub-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 72%, transparent);
+  transition: width 40ms linear;
+}
+
+.video-card-scrub-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: 3px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+.video-card-scrub-loading::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: video-scrub-shimmer 0.9s ease-in-out infinite;
+}
+
+@keyframes video-scrub-shimmer {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(260%); }
+}
+
+.video-card-scrub-time {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+  z-index: 4;
+  background: rgba(12, 14, 20, 0.86);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  pointer-events: none;
+}
+
+/* ============ 左侧边栏媒体类型切换器（方案 B） ============ */
+.sidebar-media-section {
+  padding: 2px 10px 8px;
+}
+
+.sidebar-media-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.sidebar-media-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.sidebar-media-tab svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-media-tab:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 4.5%, transparent);
+}
+
+.sidebar-media-tab.is-active {
+  color: var(--accent);
+  font-weight: 650;
+  background: var(--surface-2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px color-mix(in srgb, var(--line-subtle) 75%, transparent);
+}
+
+.sidebar-media-tab.is-active svg {
+  color: var(--accent);
+}
+
+.app-shell[data-wallpaper-active='true'] .sidebar-media-tabs {
+  background: color-mix(in srgb, var(--bg-card) 46%, transparent);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app-shell[data-wallpaper-active='true'] .sidebar-media-tab:hover {
+  background: color-mix(in srgb, var(--bg-card) 42%, transparent);
+}
+
+.app-shell[data-wallpaper-active='true'] .sidebar-media-tab.is-active {
+  background: color-mix(in srgb, var(--bg-card) 72%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-default) 32%, transparent), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
