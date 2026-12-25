@@ -340,7 +340,12 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     } else {
       // 双页多栏布局中，每两栏之间及跨页相邻两栏之间都存在 column-gap，
       // 因此每次翻页步进必须为 w + gutter，且保证 (w - gutter) 为偶数以避免 0.5px 累积偏移。
-      let gutter = spread === 2 ? Math.min(44, Math.max(28, Math.round(w * 0.035))) : 0;
+      // 纸张双页模式留出更宽的书脊中缝，让中缝折痕阴影不压到正文字符。
+      let gutter = spread === 2
+        ? (theme === 'paper'
+          ? Math.min(72, Math.max(48, Math.round(w * 0.06)))
+          : Math.min(44, Math.max(28, Math.round(w * 0.035))))
+        : 0;
       if (spread === 2 && (w - gutter) % 2 !== 0) gutter += 1;
       const colW = spread === 2 ? Math.max(1, (w - gutter) / 2) : w;
       const step = w + gutter;
@@ -381,7 +386,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     } else {
       setPage((p) => Math.min(p, count - 1));
     }
-  }, [chunkOf, safeChunk, readMode, spread]);
+  }, [chunkOf, safeChunk, readMode, spread, theme]);
 
   // 内容/字号/段距/主题/模式/块变化后重排（page 变化不重排，只走 transform）
   useLayoutEffect(() => {
@@ -791,20 +796,25 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       )}
 
       {/* 阅读区 */}
-      <div className={'reader-viewport reader-mode-' + readMode} ref={viewportRef}>
+      <div
+        className={`reader-viewport reader-mode-${readMode}${readMode === 'horizontal' && spread === 2 ? ' reader-spread-2' : ''}`}
+        ref={viewportRef}
+      >
         {loading && <div className="reader-status">正在加载...</div>}
         {error && <div className="reader-status reader-error">{error}</div>}
-        <div className="reader-clip" ref={clipRef}>
-          {!loading && !error && (
-            <div
-              key={safeChunk}
-              className={`reader-columns${readMode === 'horizontal' && spread === 2 ? ' reader-columns-double' : ''}`}
-              ref={columnsRef}
-              style={{ fontSize, transform: columnsTransform, ['--para-gap' as string]: `${gapEm}em` }}
-            >
-              {chunkNodes}
-            </div>
-          )}
+        <div className="reader-page-stage">
+          <div className="reader-clip" ref={clipRef}>
+            {!loading && !error && (
+              <div
+                key={safeChunk}
+                className={`reader-columns${readMode === 'horizontal' && spread === 2 ? ' reader-columns-double' : ''}`}
+                ref={columnsRef}
+                style={{ fontSize, transform: columnsTransform, ['--para-gap' as string]: `${gapEm}em` }}
+              >
+                {chunkNodes}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 左右点击翻页热区 */}
