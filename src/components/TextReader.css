@@ -421,7 +421,7 @@
     5px 0 0 -2px rgba(114, 88, 54, 0.2),
     0 18px 40px -14px rgba(62, 44, 20, 0.24),
     0 5px 14px -4px rgba(62, 44, 20, 0.12);
-  overflow: hidden;
+  overflow: visible;
   isolation: isolate;
 }
 .text-reader.theme-paper .reader-spread-2 .reader-page-stage {
@@ -446,6 +446,7 @@
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   z-index: 2;
   pointer-events: none;
   opacity: 0.38;
@@ -461,6 +462,7 @@
   bottom: 0;
   left: 0;
   width: 30px;
+  border-radius: 6px 0 0 6px;
   z-index: 2;
   pointer-events: none;
   background: linear-gradient(
@@ -474,6 +476,7 @@
 .text-reader.theme-paper .reader-spread-2 .reader-page-stage::after {
   left: 50%;
   width: 78px;
+  border-radius: 0;
   transform: translateX(-50%);
   background: linear-gradient(
     90deg,
@@ -489,6 +492,297 @@
 }
 .text-reader.theme-paper .reader-columns-double {
   column-rule: none;
+  transition: none;
+}
+
+/* 纸张 + 横向双页：实体 3D 翻书特效 */
+.text-reader.theme-paper .reader-flip-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  perspective: 3600px;
+  perspective-origin: 50% 48%;
+}
+.text-reader.theme-paper .reader-flip-static-cover {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+  z-index: 1;
+}
+.text-reader.theme-paper .reader-flip-static-cover.is-left-half {
+  left: 0;
+  border-radius: 6px 0 0 6px;
+}
+.text-reader.theme-paper .reader-flip-static-cover.is-right-half {
+  left: 50%;
+  border-radius: 0 6px 6px 0;
+}
+.text-reader.theme-paper .reader-flip-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  z-index: 3;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.text-reader.theme-paper .reader-flip-layer.is-next .reader-flip-leaf {
+  left: 50%;
+  transform-origin: left center;
+  animation: reader-book-flip-next 580ms cubic-bezier(0.45, 0.05, 0.28, 1) forwards;
+}
+.text-reader.theme-paper .reader-flip-layer.is-prev .reader-flip-leaf {
+  left: 0;
+  transform-origin: right center;
+  animation: reader-book-flip-prev 580ms cubic-bezier(0.45, 0.05, 0.28, 1) forwards;
+}
+.text-reader.theme-paper .reader-flip-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.text-reader.theme-paper .reader-flip-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: 5;
+  pointer-events: none;
+}
+.text-reader.theme-paper .reader-flip-face.is-left-half {
+  border-radius: 6px 0 0 6px;
+}
+.text-reader.theme-paper .reader-flip-face.is-left-half::after {
+  box-shadow:
+    inset 1px 0 0 rgba(114, 88, 54, 0.24),
+    inset 0 1px 0 rgba(114, 88, 54, 0.16),
+    inset 0 -1px 0 rgba(114, 88, 54, 0.22),
+    inset 2px 0 0 rgba(255, 253, 248, 0.86),
+    inset 4px 0 6px rgba(102, 74, 38, 0.08);
+}
+.text-reader.theme-paper .reader-flip-face.is-right-half {
+  border-radius: 0 6px 6px 0;
+}
+.text-reader.theme-paper .reader-flip-face.is-right-half::after {
+  box-shadow:
+    inset -1px 0 0 rgba(114, 88, 54, 0.24),
+    inset 0 1px 0 rgba(114, 88, 54, 0.16),
+    inset 0 -1px 0 rgba(114, 88, 54, 0.22),
+    inset -2px 0 0 rgba(255, 253, 248, 0.86),
+    inset -4px 0 6px rgba(102, 74, 38, 0.08);
+}
+.text-reader.theme-paper .reader-flip-layer.is-next .reader-flip-face.is-back {
+  transform: rotateY(180deg);
+}
+.text-reader.theme-paper .reader-flip-layer.is-prev .reader-flip-face.is-back {
+  transform: rotateY(-180deg);
+}
+/* 翻页纸张内衬与主书页使用完全同源的棉纸渐变、纹理和书脊折痕，确保起止帧无缝衔接 */
+.text-reader.theme-paper .reader-flip-sheet-inner {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 200%;
+  background:
+    radial-gradient(ellipse 88% 76% at 50% 38%, #fcf8ee 0%, #f6eedc 66%, #efe3cc 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 253, 248, 0.92),
+    inset 0 0 42px rgba(132, 98, 52, 0.08);
+}
+.text-reader.theme-paper .reader-flip-sheet-inner.is-left-half {
+  left: 0;
+}
+.text-reader.theme-paper .reader-flip-sheet-inner.is-right-half {
+  left: -100%;
+}
+.text-reader.theme-paper .reader-flip-sheet-inner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.38;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.42 0 0 0 0.48  0 0.38 0 0 0.42  0 0 0.30 0 0.33  0 0 0 0.50 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23p)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+.text-reader.theme-paper .reader-flip-sheet-inner::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 78px;
+  z-index: 2;
+  pointer-events: none;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(84, 58, 26, 0.025) 22%,
+    rgba(72, 48, 20, 0.085) 43%,
+    rgba(52, 34, 14, 0.15) 49%,
+    rgba(255, 251, 241, 0.65) 50.2%,
+    rgba(58, 38, 16, 0.115) 51.5%,
+    rgba(84, 58, 26, 0.04) 64%,
+    transparent 100%
+  );
+}
+.text-reader.theme-paper .reader-flip-clip {
+  pointer-events: none;
+}
+/* 翻页动态光影：底层新页被遮挡投影 + 另一侧旧页迎叶落影 + 翻页纸面弯曲明暗 */
+.text-reader.theme-paper .reader-flip-under-shadow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  z-index: 2;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.text-reader.theme-paper .reader-flip-layer.is-next .reader-flip-under-shadow {
+  left: 50%;
+  border-radius: 0 6px 6px 0;
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    rgba(52, 34, 14, 0.28) 0%,
+    rgba(64, 42, 18, 0.16) 28%,
+    rgba(78, 52, 22, 0.06) 62%,
+    transparent 100%
+  );
+  animation: reader-flip-under-shadow 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-layer.is-prev .reader-flip-under-shadow {
+  left: 0;
+  border-radius: 6px 0 0 6px;
+  transform-origin: right center;
+  background: linear-gradient(
+    270deg,
+    rgba(52, 34, 14, 0.28) 0%,
+    rgba(64, 42, 18, 0.16) 28%,
+    rgba(78, 52, 22, 0.06) 62%,
+    transparent 100%
+  );
+  animation: reader-flip-under-shadow 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-landing-shadow {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.text-reader.theme-paper .reader-flip-layer.is-next .reader-flip-landing-shadow {
+  transform-origin: right center;
+  background: linear-gradient(
+    270deg,
+    rgba(52, 34, 14, 0.26) 0%,
+    rgba(64, 42, 18, 0.14) 32%,
+    rgba(78, 52, 22, 0.05) 68%,
+    transparent 100%
+  );
+  animation: reader-flip-landing-shadow 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-layer.is-prev .reader-flip-landing-shadow {
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    rgba(52, 34, 14, 0.26) 0%,
+    rgba(64, 42, 18, 0.14) 32%,
+    rgba(78, 52, 22, 0.05) 68%,
+    transparent 100%
+  );
+  animation: reader-flip-landing-shadow 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-face-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  will-change: opacity;
+}
+.text-reader.theme-paper .reader-flip-layer.is-next .reader-flip-face.is-front .reader-flip-face-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(56, 36, 14, 0.06) 0%,
+    rgba(255, 250, 236, 0.22) 26%,
+    rgba(66, 44, 18, 0.15) 78%,
+    rgba(46, 30, 12, 0.26) 100%
+  );
+  animation: reader-flip-front-shade 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-layer.is-next .reader-flip-face.is-back .reader-flip-face-shade {
+  background: linear-gradient(
+    270deg,
+    rgba(56, 36, 14, 0.08) 0%,
+    rgba(255, 250, 236, 0.20) 24%,
+    rgba(66, 44, 18, 0.16) 78%,
+    rgba(46, 30, 12, 0.24) 100%
+  );
+  animation: reader-flip-back-shade 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-layer.is-prev .reader-flip-face.is-front .reader-flip-face-shade {
+  background: linear-gradient(
+    270deg,
+    rgba(56, 36, 14, 0.06) 0%,
+    rgba(255, 250, 236, 0.22) 26%,
+    rgba(66, 44, 18, 0.15) 78%,
+    rgba(46, 30, 12, 0.26) 100%
+  );
+  animation: reader-flip-front-shade 580ms linear forwards;
+}
+.text-reader.theme-paper .reader-flip-layer.is-prev .reader-flip-face.is-back .reader-flip-face-shade {
+  background: linear-gradient(
+    90deg,
+    rgba(56, 36, 14, 0.08) 0%,
+    rgba(255, 250, 236, 0.20) 24%,
+    rgba(66, 44, 18, 0.16) 78%,
+    rgba(46, 30, 12, 0.24) 100%
+  );
+  animation: reader-flip-back-shade 580ms linear forwards;
+}
+@keyframes reader-book-flip-next {
+  0% { transform: rotateY(0deg); }
+  100% { transform: rotateY(-180deg); }
+}
+@keyframes reader-book-flip-prev {
+  0% { transform: rotateY(0deg); }
+  100% { transform: rotateY(180deg); }
+}
+/* 阴影/光照时间轴按 cubic-bezier(0.45, 0.05, 0.28, 1) 的 90° 过顶点时刻 (~38.5%) 精确对齐 */
+@keyframes reader-flip-under-shadow {
+  0% { opacity: 0.92; transform: scaleX(1); }
+  20% { opacity: 0.78; transform: scaleX(0.84); }
+  39% { opacity: 0.28; transform: scaleX(0.28); }
+  56%, 100% { opacity: 0; transform: scaleX(0.04); }
+}
+@keyframes reader-flip-landing-shadow {
+  0%, 34% { opacity: 0; transform: scaleX(0.04); }
+  41% { opacity: 0.34; transform: scaleX(0.32); }
+  68% { opacity: 0.78; transform: scaleX(0.92); }
+  100% { opacity: 0.9; transform: scaleX(1); }
+}
+@keyframes reader-flip-front-shade {
+  0% { opacity: 0; }
+  16% { opacity: 0.38; }
+  38% { opacity: 1; }
+  40%, 100% { opacity: 0; }
+}
+@keyframes reader-flip-back-shade {
+  0%, 38% { opacity: 0; }
+  40% { opacity: 1; }
+  72% { opacity: 0.36; }
+  100% { opacity: 0; }
+}
+.text-reader.theme-paper .reader-spread-2 .reader-tap {
+  width: clamp(54px, 6vw, 88px);
 }
 .text-reader.theme-paper .reader-tap {
   color: #6b563c;
@@ -679,6 +973,7 @@
 @media (prefers-reduced-motion:reduce) {
   .reader-columns { transition:none; }
   .text-reader, .text-reader.is-closing { animation: none !important; }
+  .text-reader.theme-paper .reader-flip-layer { display: none !important; }
 }
 /* Reader controls use tonal focus feedback instead of an external outline. */
 .text-reader :is(button, input, select):focus { outline: none !important; box-shadow: none !important; }

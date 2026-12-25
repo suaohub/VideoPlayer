@@ -23,6 +23,16 @@ interface ReaderBookmark extends Chapter {
   label: string;
 }
 
+// 纸张双页 3D 翻书动画快照：记录翻页前整份多栏 DOM 克隆，配合新页实时克隆合成实体书页翻转
+interface PageFlipState {
+  id: number;
+  direction: 'next' | 'prev';
+  oldClone: HTMLElement;
+  targetChunk: number;
+}
+
+const BOOK_FLIP_DURATION_MS = 580;
+
 // 虚拟化分块：任意时刻只把一个 chunk 的段落挂进 DOM，避免整本书一次性进多栏布局
 interface ChunkRange {
   start: number;       // 段落起始下标（含）
@@ -126,11 +136,18 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [spread, setSpread] = useState<1 | 2>(1); // 横向双页
   const [pageStep, setPageStep] = useState(1);    // 每次翻页的步进像素（双页含栏间距）
   const [posOffset, setPosOffset] = useState(0);  // 当前阅读位置的字符偏移（进度/章节高亮/持久化）
+  const [pageFlip, setPageFlip] = useState<PageFlipState | null>(null);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const readerRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
+  const flipStaticHostRef = useRef<HTMLDivElement>(null);
+  const flipFrontHostRef = useRef<HTMLDivElement>(null);
+  const flipBackHostRef = useRef<HTMLDivElement>(null);
+  const flipIdRef = useRef(0);
+  const flipMountedIdRef = useRef(0);
+  const flipTimerRef = useRef<number | null>(null);
   const pageWidthRef = useRef(1);
   const lastClipSizeRef = useRef({ w: 0, h: 0 });
   // 待恢复的字符偏移（加载完成/重排后跳转到对应块与页）
@@ -205,6 +222,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     setContent('');
     setPage(0);
     setChunkIdx(0);
+    setPageFlip(null);
 
     (async () => {
       // 设置读取与文件读取并行发出，避免多次串行 IPC 往返把打开拖慢
@@ -397,15 +415,63 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   useLayoutEffect(() => {
     if (previousSearchOpenRef.current === searchOpen) return;
     previousSearchOpenRef.current = searchOpen;
+    setPageFlip(null);
     pendingOffsetRef.current = currentOffset();
     relayout();
   }, [searchOpen, currentOffset, relayout]);
 
   useLayoutEffect(() => {
     if (activeSearchOffset == null) return;
+    setPageFlip(null);
     pendingOffsetRef.current = activeSearchOffset;
     relayout();
   }, [activeSearchOffset, relayout]);
+
+  // 将翻页前后两张多栏文本快照注入 3D 书页前后表面（位于 relayout 之后，确保跨块或末页定位已在绘制前同步落定）
+  useLayoutEffect(() => {
+    if (!pageFlip) {
+      flipMountedIdRef.current = 0;
+      return;
+    }
+    if (flipMountedIdRef.current !== pageFlip.id) {
+      flipMountedIdRef.current = pageFlip.id;
+      if (flipStaticHostRef.current) {
+        const staticNode = pageFlip.oldClone.cloneNode(true) as HTMLElement;
+        staticNode.style.transition = 'none';
+        flipStaticHostRef.current.replaceChildren(staticNode);
+      }
+      if (flipFrontHostRef.current) {
+        const frontNode = pageFlip.oldClone.cloneNode(true) as HTMLElement;
+        frontNode.style.transition = 'none';
+        flipFrontHostRef.current.replaceChildren(frontNode);
+      }
+    }
+    if (safeChunk === pageFlip.targetChunk && columnsRef.current && flipBackHostRef.current) {
+      const backNode = columnsRef.current.cloneNode(true) as HTMLElement;
+      backNode.style.transition = 'none';
+      backNode.style.transform = `translateX(${-page * pageStep}px)`;
+      flipBackHostRef.current.replaceChildren(backNode);
+    }
+  }, [pageFlip, page, pageStep, safeChunk]);
+
+  useEffect(() => {
+    if (flipTimerRef.current != null) {
+      window.clearTimeout(flipTimerRef.current);
+      flipTimerRef.current = null;
+    }
+    if (!pageFlip) return;
+    const activeId = pageFlip.id;
+    flipTimerRef.current = window.setTimeout(() => {
+      flipTimerRef.current = null;
+      setPageFlip((current) => (current?.id === activeId ? null : current));
+    }, BOOK_FLIP_DURATION_MS + 120);
+    return () => {
+      if (flipTimerRef.current != null) {
+        window.clearTimeout(flipTimerRef.current);
+        flipTimerRef.current = null;
+      }
+    };
+  }, [pageFlip]);
 
   useLayoutEffect(() => {
     const reader = readerRef.current;
@@ -431,6 +497,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       const h = clip.clientHeight;
       if (w <= 0 || h <= 0) return;
       if (w === lastClipSizeRef.current.w && h === lastClipSizeRef.current.h) return;
+      setPageFlip(null);
       if (pendingOffsetRef.current == null) {
         pendingOffsetRef.current = currentOffsetRef.current();
       }
@@ -447,6 +514,19 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
 
   const lastChunk = chunks.length - 1;
 
+  // 纸张 + 横向双页模式下启动实体 3D 翻书动画（减弱动态效果时自动跳过）
+  const startBookFlip = useCallback((direction: 'next' | 'prev', targetChunk: number) => {
+    if (theme !== 'paper' || readMode !== 'horizontal' || spread !== 2 || loading || error) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const cols = columnsRef.current;
+    if (!cols) return;
+    const oldClone = cols.cloneNode(true) as HTMLElement;
+    oldClone.style.transition = 'none';
+    oldClone.style.transform = `translateX(${-page * pageStep}px)`;
+    flipIdRef.current += 1;
+    setPageFlip({ id: flipIdRef.current, direction, oldClone, targetChunk });
+  }, [theme, readMode, spread, loading, error, page, pageStep]);
+
   const prevPage = useCallback(() => {
     if (readMode === 'scroll') {
       const clip = clipRef.current;
@@ -458,9 +538,18 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       }
       return;
     }
-    if (page > 0) { setPage(page - 1); return; }
-    if (safeChunk > 0) { pendingLastPageRef.current = true; setPage(0); setChunkIdx(safeChunk - 1); }
-  }, [readMode, page, safeChunk]);
+    if (page > 0) {
+      startBookFlip('prev', safeChunk);
+      setPage(page - 1);
+      return;
+    }
+    if (safeChunk > 0) {
+      startBookFlip('prev', safeChunk - 1);
+      pendingLastPageRef.current = true;
+      setPage(0);
+      setChunkIdx(safeChunk - 1);
+    }
+  }, [readMode, page, safeChunk, startBookFlip]);
 
   const nextPage = useCallback(() => {
     if (readMode === 'scroll') {
@@ -473,9 +562,17 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       }
       return;
     }
-    if (page < pageCount - 1) { setPage(page + 1); return; }
-    if (safeChunk < lastChunk) { setPage(0); setChunkIdx(safeChunk + 1); }
-  }, [readMode, page, pageCount, safeChunk, lastChunk]);
+    if (page < pageCount - 1) {
+      startBookFlip('next', safeChunk);
+      setPage(page + 1);
+      return;
+    }
+    if (safeChunk < lastChunk) {
+      startBookFlip('next', safeChunk + 1);
+      setPage(0);
+      setChunkIdx(safeChunk + 1);
+    }
+  }, [readMode, page, pageCount, safeChunk, lastChunk, startBookFlip]);
 
   // 滚动模式：滚到底/顶继续滚时自动进入下/上一块
   useEffect(() => {
@@ -583,6 +680,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   }, [closeReader, prevPage, nextPage, toggleFullscreen, video.id]);
 
   const changeFont = (delta: number) => {
+    setPageFlip(null);
     setFontSize((f) => {
       const next = Math.max(FONT_MIN, Math.min(FONT_MAX, f + delta));
       pendingOffsetRef.current = currentOffset();
@@ -592,22 +690,26 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
   const changeTheme = (t: ReaderTheme) => {
     if (t === theme) return;
+    setPageFlip(null);
     pendingOffsetRef.current = currentOffset();
     setTheme(t);
     api.setSetting('readerTheme', t);
   };
   const changeGap = (key: ParaGapKey) => {
+    setPageFlip(null);
     pendingOffsetRef.current = currentOffset();
     setParaGap(key);
     api.setSetting('readerParaGap', key);
   };
   const changeMode = (mode: ReadMode) => {
     if (mode === readMode) return;
+    setPageFlip(null);
     pendingOffsetRef.current = currentOffset();
     setReadMode(mode);
     api.setSetting('readerMode', mode);
   };
   const toggleSpread = () => {
+    setPageFlip(null);
     pendingOffsetRef.current = currentOffset();
     setSpread((s) => {
       const next: 1 | 2 = s === 1 ? 2 : 1;
@@ -617,6 +719,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
   const jumpToChapter = (ch: Chapter) => {
     setShowToc(false);
+    setPageFlip(null);
     const tc = chunkOf(ch.offset);
     pendingOffsetRef.current = ch.offset;
     setPosOffset(ch.offset);
@@ -625,6 +728,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
 
   const jumpToOffset = (offset: number) => {
+    setPageFlip(null);
     const safeOffset = Math.max(0, Math.min(content.length - 1, offset));
     const targetChunk = chunkOf(safeOffset);
     pendingOffsetRef.current = safeOffset;
@@ -815,6 +919,42 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
               </div>
             )}
           </div>
+          {pageFlip && theme === 'paper' && readMode === 'horizontal' && spread === 2 && (
+            <div
+              key={pageFlip.id}
+              className={`reader-flip-layer is-${pageFlip.direction}`}
+              aria-hidden="true"
+            >
+              <div className="reader-flip-under-shadow" />
+              <div className={`reader-flip-static-cover ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
+                <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
+                  <div className="reader-clip reader-flip-clip" ref={flipStaticHostRef} />
+                </div>
+                <div className="reader-flip-landing-shadow" />
+              </div>
+              <div
+                className="reader-flip-leaf"
+                onAnimationEnd={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  const doneId = pageFlip.id;
+                  setPageFlip((current) => (current?.id === doneId ? null : current));
+                }}
+              >
+                <div className={`reader-flip-face is-front ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
+                  <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
+                    <div className="reader-clip reader-flip-clip" ref={flipFrontHostRef} />
+                  </div>
+                  <div className="reader-flip-face-shade" />
+                </div>
+                <div className={`reader-flip-face is-back ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
+                  <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
+                    <div className="reader-clip reader-flip-clip" ref={flipBackHostRef} />
+                  </div>
+                  <div className="reader-flip-face-shade" />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 左右点击翻页热区 */}
