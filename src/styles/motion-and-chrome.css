@@ -453,35 +453,31 @@
 .video-grid-content:not(.video-grid-content-list) {
   animation: none;
 }
-.video-grid-content:not(.video-grid-content-list) .video-card {
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card {
   animation: library-grid-card-in 180ms cubic-bezier(.22, 1, .36, 1) both;
 }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(2) { animation-delay: 28ms; }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(3) { animation-delay: 56ms; }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(4) { animation-delay: 84ms; }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(5) { animation-delay: 112ms; }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(6) { animation-delay: 140ms; }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(7) { animation-delay: 168ms; }
-.video-grid-content:not(.video-grid-content-list) .video-card:nth-child(8) { animation-delay: 196ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(2) { animation-delay: 28ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(3) { animation-delay: 56ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(4) { animation-delay: 84ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(5) { animation-delay: 112ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(6) { animation-delay: 140ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(7) { animation-delay: 168ms; }
+.video-grid-content.is-entering:not(.video-grid-content-list) .video-card:nth-child(8) { animation-delay: 196ms; }
 .video-grid-content-list {
   animation: none;
 }
-.video-grid-content-list .video-list-row {
+.video-grid-content.is-entering.video-grid-content-list .video-list-row {
   animation: library-list-row-in 180ms cubic-bezier(.22, 1, .36, 1) both;
 }
-.video-grid-content-list .video-list-row:nth-child(2) { animation-delay: 28ms; }
-.video-grid-content-list .video-list-row:nth-child(3) { animation-delay: 56ms; }
-.video-grid-content-list .video-list-row:nth-child(4) { animation-delay: 84ms; }
-.video-grid-content-list .video-list-row:nth-child(5) { animation-delay: 112ms; }
-.video-grid-content-list .video-list-row:nth-child(6) { animation-delay: 140ms; }
-.video-grid-content-list .video-list-row:nth-child(7) { animation-delay: 168ms; }
-.video-grid-content-list .video-list-row:nth-child(8) { animation-delay: 196ms; }
-.video-grid-content-list .video-list-row:nth-child(9) { animation-delay: 224ms; }
-.video-grid-content-list .video-list-row:nth-child(10) { animation-delay: 252ms; }
-.video-grid-content.is-scrolled .video-card,
-.video-grid-content.is-scrolled .video-list-row {
-  animation: none;
-}
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(2) { animation-delay: 28ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(3) { animation-delay: 56ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(4) { animation-delay: 84ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(5) { animation-delay: 112ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(6) { animation-delay: 140ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(7) { animation-delay: 168ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(8) { animation-delay: 196ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(9) { animation-delay: 224ms; }
+.video-grid-content.is-entering.video-grid-content-list .video-list-row:nth-child(10) { animation-delay: 252ms; }
 
 .folder-tree-item,
 .organize-preview-category,
@@ -540,6 +536,8 @@
   }
 
   .video-grid-content,
+  .video-grid-content.is-entering:not(.video-grid-content-list) .video-card,
+  .video-grid-content.is-entering.video-grid-content-list .video-list-row,
   .video-grid-content .video-card,
   .video-list-row {
     animation: none;

@@ -114,6 +114,14 @@
   const gridPlaysBefore = fixture.events.plays;
   document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }));
   assert(fixture.events.plays === gridPlaysBefore, 'Held Enter restarted grid playback');
+  // 模拟两行半/短距离滚动：向下滚离顶部再滚回 scrollTop=0 时，入场动画不得重播。
+  scroller().scrollTop = 120;
+  await waitFor(() => !document.querySelector('.video-grid-content').classList.contains('is-entering'), 'Scrolling did not settle entrance animation');
+  scroller().scrollTop = 0;
+  await pause(120);
+  const gridContent = document.querySelector('.video-grid-content');
+  assert(!gridContent.classList.contains('is-entering'), 'Scrolling back to top re-enabled entrance animation');
+  assert(getComputedStyle(document.querySelector('.video-card')).animationName === 'none', 'Card entrance animation re-triggered after returning to top');
   fixture.setViewMode('list');
   await waitFor(() => rows().length > 0 && rows().length < 40 && scroller().scrollTop === 0, 'List mode did not restore virtual rows');
   results.push({ check: 'Switching list/grid restores the correct virtual layout' });

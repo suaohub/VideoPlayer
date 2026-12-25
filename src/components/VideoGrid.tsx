@@ -152,6 +152,11 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const [containerWidth, setContainerWidth] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
+  // 入场动效单向门闩：仅在目录/视图切换后的首个 520ms 且未发生滚动时启用，
+  // 防止滚动到底再滚回顶部或虚拟化重挂载卡片时反复重播入场动画。
+  const [isEntering, setIsEntering] = useState(true);
+  const isEnteringRef = useRef(true);
+  isEnteringRef.current = isEntering;
   const [animate, setAnimate] = useState(false);
   const cardSizeRef = useRef(cardSize);
   cardSizeRef.current = cardSize;
@@ -575,6 +580,13 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     }
     el.scrollTop = 0;
     setScrollTop(0);
+    isEnteringRef.current = true;
+    setIsEntering(true);
+    const timer = window.setTimeout(() => {
+      isEnteringRef.current = false;
+      setIsEntering(false);
+    }, 520);
+    return () => window.clearTimeout(timer);
   }, [contentTransitionKey, viewMode]);
 
   // 追踪 scroll 位置（按 SCROLL_BUCKET 分桶更新，显著减少滚动期无效重渲染）
@@ -582,6 +594,10 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     const el = containerRef.current;
     if (!el) return;
     const onScroll = () => {
+      if (isEnteringRef.current && el.scrollTop > 0) {
+        isEnteringRef.current = false;
+        setIsEntering(false);
+      }
       if (scrollFrame.current != null) return;
       scrollFrame.current = requestAnimationFrame(() => {
         scrollFrame.current = null;
@@ -1103,7 +1119,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       }}
       style={{ height: '100%', overflowY: 'auto', overflowX: 'hidden', padding: 16, overscrollBehaviorY: 'contain', WebkitOverflowScrolling: 'touch', scrollbarGutter: 'stable' }}
     >
-      <div key={`${contentTransitionKey}-${viewMode}`} className={`video-grid-content${viewMode === 'list' ? ' video-grid-content-list' : ''}${scrollTop > 0 ? ' is-scrolled' : ''}`}>
+      <div key={`${contentTransitionKey}-${viewMode}`} className={`video-grid-content${viewMode === 'list' ? ' video-grid-content-list' : ''}${isEntering ? ' is-entering' : ''}`}>
       {videos.length === 0 ? (
         <div className="video-grid-empty">
           <div className="empty-state-icon"><Film size={25} strokeWidth={1.7} /></div>
@@ -1116,7 +1132,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
             <VideoListRow
               key={layout.video.id}
               layout={layout}
-              animationDelay={scrollTop > 0 ? 0 : Math.min(index, 18) * 16}
+              animationDelay={isEntering ? Math.min(index, 18) * 16 : 0}
               focused={index === focusedIndex}
               organizeCategories={organizeCategories}
               selectionMode={selectionMode}
@@ -1168,7 +1184,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 onContextMenu={handleCardContextMenu}
                 lastPointerPosRef={lastPointerPos}
                 pointerFocusSuppressedUntilRef={pointerFocusSuppressedUntilRef}
-                animationDelay={scrollTop > 0 ? 0 : Math.min(i, 18) * 16}
+                animationDelay={isEntering ? Math.min(i, 18) * 16 : 0}
               />
             );
           })}
