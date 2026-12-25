@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { X, List, Minus, Plus, ChevronLeft, ChevronRight, Maximize, Minimize, BookmarkPlus, Search, Trash2 } from 'lucide-react';
+import { X, List, Minus, Plus, ChevronLeft, ChevronRight, Maximize, Minimize, BookmarkPlus, Search, Trash2, Type, EyeOff, Eye } from 'lucide-react';
 import { Theme, Video } from '../types';
 import { api } from '../api';
 import './TextReader.css';
@@ -62,6 +62,28 @@ const PARA_GAPS: { key: ParaGapKey; label: string; em: number }[] = [
   { key: 'compact', label: '紧凑', em: 0.15 },
   { key: 'normal', label: '标准', em: 0.7 },
   { key: 'loose', label: '宽松', em: 1.3 },
+];
+
+type FontFamilyKey = 'serif' | 'kaiti' | 'fangsong' | 'sans';
+const FONT_FAMILIES: { key: FontFamilyKey; label: string; stack: string }[] = [
+  { key: 'serif', label: '思源宋体', stack: "'Noto Serif SC','Source Han Serif SC','Songti SC','STSong','FZShuSong-Z01','PMingLiU','Microsoft YaHei UI',Georgia,serif" },
+  { key: 'kaiti', label: '楷体', stack: "'KaiTi','STKaiti','Kaiti SC','Noto Serif SC',Georgia,serif" },
+  { key: 'fangsong', label: '仿宋', stack: "'FangSong','STFangsong','FangSong SC','Noto Serif SC',Georgia,serif" },
+  { key: 'sans', label: '雅黑', stack: "'Microsoft YaHei UI','Segoe UI','PingFang SC',sans-serif" },
+];
+
+type LineHeightKey = 'compact' | 'normal' | 'loose';
+const LINE_HEIGHTS: { key: LineHeightKey; label: string; value: number }[] = [
+  { key: 'compact', label: '紧凑', value: 1.75 },
+  { key: 'normal', label: '适中', value: 2.02 },
+  { key: 'loose', label: '舒展', value: 2.32 },
+];
+
+type PaperTintKey = 'ivory' | 'aged' | 'celadon';
+const PAPER_TINTS: { key: PaperTintKey; label: string; swatch: string }[] = [
+  { key: 'ivory', label: '象牙棉纸', swatch: '#f6eedc' },
+  { key: 'aged', label: '古籍羊皮', swatch: '#edd9b4' },
+  { key: 'celadon', label: '淡青宣纸', swatch: '#e2ecde' },
 ];
 
 // 章节标题正则：第X章/回/节/卷/话/篇 + 序章/楔子/引子/番外/尾声
@@ -131,6 +153,11 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [searchResultLimit, setSearchResultLimit] = useState(100);
   const [activeSearchOffset, setActiveSearchOffset] = useState<number | null>(null);
   const [paraGap, setParaGap] = useState<ParaGapKey>('normal');
+  const [fontFamily, setFontFamily] = useState<FontFamilyKey>('serif');
+  const [lineHeightKey, setLineHeightKey] = useState<LineHeightKey>('normal');
+  const [paperTint, setPaperTint] = useState<PaperTintKey>('ivory');
+  const [typographyOpen, setTypographyOpen] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [readMode, setReadMode] = useState<ReadMode>('horizontal');
   const [spread, setSpread] = useState<1 | 2>(1); // 横向双页
@@ -142,12 +169,14 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const readerRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
+  const typographyRef = useRef<HTMLDivElement>(null);
   const flipStaticHostRef = useRef<HTMLDivElement>(null);
   const flipFrontHostRef = useRef<HTMLDivElement>(null);
   const flipBackHostRef = useRef<HTMLDivElement>(null);
   const flipIdRef = useRef(0);
   const flipMountedIdRef = useRef(0);
   const flipTimerRef = useRef<number | null>(null);
+  const wheelFlipUntilRef = useRef(0);
   const pageWidthRef = useRef(1);
   const lastClipSizeRef = useRef({ w: 0, h: 0 });
   // 待恢复的字符偏移（加载完成/重排后跳转到对应块与页）
@@ -226,10 +255,13 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
 
     (async () => {
       // 设置读取与文件读取并行发出，避免多次串行 IPC 往返把打开拖慢
-      const [savedFont, savedTheme, savedGap, savedMode, savedSpread, savedPos, savedBookmarks, result] = await Promise.all([
+      const [savedFont, savedTheme, savedGap, savedFontFamily, savedLineHeight, savedPaperTint, savedMode, savedSpread, savedPos, savedBookmarks, result] = await Promise.all([
         api.getSetting('readerFontSize'),
         api.getSetting('readerTheme'),
         api.getSetting('readerParaGap'),
+        api.getSetting('readerFontFamily'),
+        api.getSetting('readerLineHeight'),
+        api.getSetting('readerPaperTint'),
         api.getSetting('readerMode'),
         api.getSetting('readerSpread'),
         api.getSetting(settingKey),
@@ -241,6 +273,9 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       if (savedTheme) setTheme(savedTheme as ReaderTheme);
       else setTheme(appTheme === 'night' ? 'night' : 'day');
       if (savedGap && PARA_GAPS.some((g) => g.key === savedGap)) setParaGap(savedGap as ParaGapKey);
+      if (savedFontFamily && FONT_FAMILIES.some((f) => f.key === savedFontFamily)) setFontFamily(savedFontFamily as FontFamilyKey);
+      if (savedLineHeight && LINE_HEIGHTS.some((l) => l.key === savedLineHeight)) setLineHeightKey(savedLineHeight as LineHeightKey);
+      if (savedPaperTint && PAPER_TINTS.some((p) => p.key === savedPaperTint)) setPaperTint(savedPaperTint as PaperTintKey);
       if (savedMode === 'horizontal' || savedMode === 'vertical' || savedMode === 'scroll') setReadMode(savedMode);
       if (savedSpread === '2') setSpread(2);
       const startOff = savedPos ? Number(savedPos) : 0;
@@ -306,8 +341,9 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     const clip = clipRef.current;
     const cols = columnsRef.current;
     if (!clip || !cols) return;
-    const w = clip.clientWidth;
-    const h = clip.clientHeight;
+    const rect = clip.getBoundingClientRect();
+    const w = Math.floor(rect.width);
+    const h = Math.floor(rect.height);
     if (w <= 0 || h <= 0) return;
     lastClipSizeRef.current = { w, h };
 
@@ -406,11 +442,11 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     }
   }, [chunkOf, safeChunk, readMode, spread, theme]);
 
-  // 内容/字号/段距/主题/模式/块变化后重排（page 变化不重排，只走 transform）
+  // 内容/字号/字体/行距/段距/主题/模式/沉浸/块变化后重排（page 变化不重排，只走 transform）
   useLayoutEffect(() => {
     if (loading) return;
     relayout();
-  }, [content, fontSize, paraGap, theme, readMode, spread, safeChunk, loading, relayout]);
+  }, [content, fontSize, fontFamily, lineHeightKey, paraGap, theme, readMode, spread, immersive, safeChunk, loading, relayout]);
 
   useLayoutEffect(() => {
     if (previousSearchOpenRef.current === searchOpen) return;
@@ -493,8 +529,9 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     const clip = clipRef.current;
     const onResize = () => {
       if (!clip || !columnsRef.current) return;
-      const w = clip.clientWidth;
-      const h = clip.clientHeight;
+      const rect = clip.getBoundingClientRect();
+      const w = Math.floor(rect.width);
+      const h = Math.floor(rect.height);
       if (w <= 0 || h <= 0) return;
       if (w === lastClipSizeRef.current.w && h === lastClipSizeRef.current.h) return;
       setPageFlip(null);
@@ -573,6 +610,40 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       setChunkIdx(safeChunk + 1);
     }
   }, [readMode, page, pageCount, safeChunk, lastChunk, startBookFlip]);
+
+  // 点击排版弹出层外部自动收起
+  useEffect(() => {
+    if (!typographyOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!typographyRef.current?.contains(event.target as Node)) {
+        setTypographyOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [typographyOpen]);
+
+  // 翻页模式支持鼠标滚轮/触控板横滑翻页（带冷却节流，避免一次滚动连跳多页）
+  useEffect(() => {
+    if (loading || error || readMode === 'scroll') return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const onWheel = (event: WheelEvent) => {
+      if (showToc || typographyOpen) return;
+      if (event.target instanceof Element && event.target.closest('.reader-toc, .reader-search-panel, .reader-typography-popover')) return;
+      const dominant = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (Math.abs(dominant) < 8) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now < wheelFlipUntilRef.current) return;
+      const cooldown = theme === 'paper' && readMode === 'horizontal' && spread === 2 ? 420 : 280;
+      wheelFlipUntilRef.current = now + cooldown;
+      if (dominant > 0) nextPage();
+      else prevPage();
+    };
+    viewport.addEventListener('wheel', onWheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', onWheel);
+  }, [loading, error, readMode, showToc, typographyOpen, theme, spread, nextPage, prevPage]);
 
   // 滚动模式：滚到底/顶继续滚时自动进入下/上一块
   useEffect(() => {
@@ -669,6 +740,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); prevPage(); }
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); nextPage(); }
       if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
+      if (e.key === 'h' || e.key === 'H') { e.preventDefault(); setTypographyOpen(false); setImmersive((v) => !v); }
       if (e.key === 'Delete') {
         e.preventDefault();
         await api.toggleMarkedForDeletion(video.id);
@@ -700,6 +772,43 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     pendingOffsetRef.current = currentOffset();
     setParaGap(key);
     api.setSetting('readerParaGap', key);
+  };
+  const changeFontFamily = (key: FontFamilyKey) => {
+    if (key === fontFamily) return;
+    setPageFlip(null);
+    pendingOffsetRef.current = currentOffset();
+    setFontFamily(key);
+    api.setSetting('readerFontFamily', key);
+  };
+  const changeLineHeight = (key: LineHeightKey) => {
+    if (key === lineHeightKey) return;
+    setPageFlip(null);
+    pendingOffsetRef.current = currentOffset();
+    setLineHeightKey(key);
+    api.setSetting('readerLineHeight', key);
+  };
+  const changePaperTint = (key: PaperTintKey) => {
+    setPaperTint(key);
+    api.setSetting('readerPaperTint', key);
+    if (theme !== 'paper') {
+      setPageFlip(null);
+      pendingOffsetRef.current = currentOffset();
+      setTheme('paper');
+      api.setSetting('readerTheme', 'paper');
+    }
+  };
+  const handleStageClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (loading || error || showToc || searchOpen) return;
+    if (typographyOpen) { setTypographyOpen(false); return; }
+    if (event.target instanceof Element && event.target.closest('button, a, input, mark')) return;
+    const selection = window.getSelection();
+    if (selection && selection.toString().trim().length > 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+    // 仅点击阅读区中央 48% 区域切换沉浸阅读，避免误触左右翻页边区
+    if (ratio >= 0.26 && ratio <= 0.74) {
+      setImmersive((v) => !v);
+    }
   };
   const changeMode = (mode: ReadMode) => {
     if (mode === readMode) return;
@@ -781,6 +890,8 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   }, [chapters, posOffset]);
 
   const gapEm = PARA_GAPS.find((g) => g.key === paraGap)?.em ?? 0.7;
+  const activeFontStack = FONT_FAMILIES.find((f) => f.key === fontFamily)?.stack ?? FONT_FAMILIES[0].stack;
+  const activeLineHeight = LINE_HEIGHTS.find((l) => l.key === lineHeightKey)?.value ?? 2.02;
   const px = -page * pageStep;
   const columnsTransform =
     readMode === 'scroll' ? 'none'
@@ -790,19 +901,87 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const overallPct = Math.min(100, Math.max(0, Math.round((posOffset / totalChars) * 100)));
 
   return (
-    <div ref={readerRef} className={`text-reader theme-${theme}${searchOpen ? ' search-open' : ''}${closing ? ' is-closing' : ''}`}>
+    <div ref={readerRef} className={`text-reader theme-${theme} paper-tint-${paperTint}${searchOpen ? ' search-open' : ''}${immersive ? ' is-immersive' : ''}${closing ? ' is-closing' : ''}`}>
       {/* 顶栏 */}
       <div className="reader-topbar">
-        <button className="reader-icon-btn" onClick={() => setShowToc((s) => !s)} title="目录">
+        <button className="reader-icon-btn" onClick={() => { setImmersive(false); setTypographyOpen(false); setShowToc((s) => !s); }} title="目录">
           <List size={20} />
         </button>
         <div className="reader-book-identity"><span>正在阅读</span><div className="reader-title" title={video.name}>{video.name}</div></div>
         <div className="reader-tools">
-          <button className={'reader-icon-btn' + (searchOpen ? ' active' : '')} onClick={() => { setSearchOpen(open => !open); setSearchMessage(''); }} title="查找正文"><Search size={17} /></button>
+          <button className={'reader-icon-btn' + (searchOpen ? ' active' : '')} onClick={() => { setImmersive(false); setTypographyOpen(false); setSearchOpen(open => !open); setSearchMessage(''); }} title="查找正文"><Search size={17} /></button>
           <button className={'reader-icon-btn' + (bookmarks.some(item => Math.abs(item.offset - posOffset) < 80) ? ' active' : '')} onClick={toggleBookmark} title="添加或移除当前位置书签"><BookmarkPlus size={17} /></button>
           <button className="reader-icon-btn" onClick={() => changeFont(-2)} title="缩小字号"><Minus size={18} /></button>
           <span className="reader-font-size">{fontSize}</span>
           <button className="reader-icon-btn" onClick={() => changeFont(2)} title="放大字号"><Plus size={18} /></button>
+          <div className="reader-typography-anchor" ref={typographyRef}>
+            <button
+              className={'reader-icon-btn' + (typographyOpen ? ' active' : '')}
+              onClick={() => setTypographyOpen((open) => !open)}
+              title="排版与纸色设置"
+              aria-label="排版与纸色设置"
+              aria-expanded={typographyOpen}
+            >
+              <Type size={17} />
+            </button>
+            {typographyOpen && (
+              <div className="reader-typography-popover" role="dialog" aria-label="排版与纸色设置">
+                <div className="reader-typo-section">
+                  <span className="reader-typo-label">阅读字体</span>
+                  <div className="reader-typo-grid is-cols-2">
+                    {FONT_FAMILIES.map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        className={'reader-typo-chip' + (fontFamily === f.key ? ' active' : '')}
+                        style={{ fontFamily: f.stack }}
+                        onClick={() => changeFontFamily(f.key)}
+                      >{f.label}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="reader-typo-section">
+                  <span className="reader-typo-label">行距</span>
+                  <div className="reader-typo-grid is-cols-3">
+                    {LINE_HEIGHTS.map((l) => (
+                      <button
+                        key={l.key}
+                        type="button"
+                        className={'reader-typo-chip' + (lineHeightKey === l.key ? ' active' : '')}
+                        onClick={() => changeLineHeight(l.key)}
+                      >{l.label}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="reader-typo-section">
+                  <span className="reader-typo-label">纸张色调</span>
+                  <div className="reader-typo-grid is-cols-3">
+                    {PAPER_TINTS.map((p) => (
+                      <button
+                        key={p.key}
+                        type="button"
+                        className={'reader-typo-chip is-tint' + (theme === 'paper' && paperTint === p.key ? ' active' : '')}
+                        onClick={() => changePaperTint(p.key)}
+                      >
+                        <i className="reader-typo-swatch" style={{ background: p.swatch }} />
+                        <span>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="reader-typo-footer">
+                  <button
+                    type="button"
+                    className="reader-typo-immersive-btn"
+                    onClick={() => { setTypographyOpen(false); setImmersive(true); }}
+                  >
+                    <EyeOff size={14} />
+                    <span>进入沉浸阅读（按 H 或点击页中恢复）</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
           <div className="reader-theme-group" title="翻页效果">
             {READ_MODES.map((m) => (
               <button
@@ -906,14 +1085,20 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       >
         {loading && <div className="reader-status">正在加载...</div>}
         {error && <div className="reader-status reader-error">{error}</div>}
-        <div className="reader-page-stage">
+        <div className="reader-page-stage" onClick={handleStageClick}>
           <div className="reader-clip" ref={clipRef}>
             {!loading && !error && (
               <div
                 key={safeChunk}
                 className={`reader-columns${readMode === 'horizontal' && spread === 2 ? ' reader-columns-double' : ''}`}
                 ref={columnsRef}
-                style={{ fontSize, transform: columnsTransform, ['--para-gap' as string]: `${gapEm}em` }}
+                style={{
+                  fontSize,
+                  fontFamily: activeFontStack,
+                  lineHeight: activeLineHeight,
+                  transform: columnsTransform,
+                  ['--para-gap' as string]: `${gapEm}em`,
+                }}
               >
                 {chunkNodes}
               </div>
@@ -967,6 +1152,20 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
               <ChevronRight size={28} />
             </button>
           </>
+        )}
+
+        {/* 沉浸模式下右上角轻量化恢复按钮，避免鼠标用户找不到退出入口 */}
+        {immersive && (
+          <button
+            type="button"
+            className="reader-immersive-restore"
+            onClick={() => setImmersive(false)}
+            title="显示工具栏 (H)"
+            aria-label="显示工具栏"
+          >
+            <Eye size={15} />
+            <span>工具栏</span>
+          </button>
         )}
       </div>
 
