@@ -1966,6 +1966,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                     >
                       <input
                         ref={tooltipCreateInputRef}
+                        className="category-tooltip-input"
                         value={newTooltipCategoryName}
                         onChange={(event) => setNewTooltipCategoryName(event.target.value)}
                         onKeyDown={(event) => {
@@ -1984,8 +1985,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                           flex: '1 1 auto',
                           minWidth: 0,
                           height: 27,
-                          padding: '0 8px',
-                          border: '1px solid var(--accent)',
+                          padding: '0 9px',
+                          border: '1px solid var(--line-default)',
                           borderRadius: 'var(--radius-sm)',
                           background: 'var(--bg-hover)',
                           color: 'var(--text-primary)',

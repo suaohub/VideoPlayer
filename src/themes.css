@@ -4808,6 +4808,31 @@ button[aria-busy='true'] {
   border-radius: 999px !important;
 }
 
+/* 悬浮分类浮层与底部批量/印章新建分类输入框：屏蔽全局 !important 外置高亮聚焦框，避免双边框/裁切亮线 */
+.category-tooltip input:focus,
+.category-tooltip input:focus-visible,
+.batch-action-bar-create input:focus,
+.batch-action-bar-create input:focus-visible,
+.batch-action-bar-create button:focus,
+.batch-action-bar-create button:focus-visible {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+}
+
+.category-tooltip-input {
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.category-tooltip-input:focus,
+.category-tooltip-input:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-default)) !important;
+}
+
+.batch-action-bar-create button:focus-visible:not(:disabled) {
+  background: var(--accent-soft) !important;
+}
+
 .app-topbar .import-button,
 .app-topbar .organize-toolbar-button {
   height: 32px;
