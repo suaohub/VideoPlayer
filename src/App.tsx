@@ -2,15 +2,15 @@ import { lazy, startTransition, Suspense, useState, useEffect, useCallback, useR
 import './themes.css';
 import { revealApplication, setBootStage } from './bootTransition';
 import { CONTENT_MIN_WIDTH } from './layout';
-import { Video, Folder, ImportProgress, OperationProgress, VideoFilter, MediaType, MediaNavMode, RecentPlayback, ThumbnailProgress, TrimBackgroundStatus, BackgroundTaskKind } from './types';
+import { Video, ImportProgress, OperationProgress, MediaType, MediaNavMode, ThumbnailProgress, TrimBackgroundStatus, BackgroundTaskKind } from './types';
 import { api, IS_MOCK } from './api';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TaskCenter } from './components/TaskCenter';
 import { Toolbar } from './components/Toolbar';
 import { LibraryToolbar } from './components/LibraryToolbar';
 import { AppSidebar, type AppPage } from './components/AppSidebar';
-import { AudioCaptionTaskPanel, AudioCaptionTaskStatus } from './components/AudioCaptionTaskPanel';
-import { VideoMergeTaskPanel } from './components/VideoMergeTaskPanel';
+import { AppOverlays } from './components/AppOverlays';
+import { AudioCaptionTaskStatus } from './components/AudioCaptionTaskPanel';
 import type { AudioCaptionTask } from './types';
 import { Overview } from './components/Overview';
 import { formatBytes } from './formatBytes';
@@ -30,6 +30,7 @@ import { CARD_MIN, CARD_MAX, usePreferences, type TransparencyAreas } from './ho
 import { useThemeInteractiveState } from './hooks/useThemeInteractiveState';
 import { useWindowChrome } from './hooks/useWindowChrome';
 import { useLibraryHealth } from './hooks/useLibraryHealth';
+import { useLibraryData } from './hooks/useLibraryData';
 import { useOrganizeWorkflow } from './hooks/useOrganizeWorkflow';
 import { useMergeTasks } from './hooks/useMergeTasks';
 import { useBackgroundEvents } from './hooks/useBackgroundEvents';
@@ -37,13 +38,8 @@ import { useLibraryActions } from './hooks/useLibraryActions';
 import { Info, ListChecks, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
-// 按需懒加载重型工作台、阅读器与设置弹窗，显著缩小冷启动首屏 JS 体积。
-const SettingsModal = lazy(() => import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
-const MusicPlayer = lazy(() => import('./components/MusicPlayer').then((m) => ({ default: m.MusicPlayer })));
+// 按需懒加载重型工作台，显著缩小冷启动首屏 JS 体积。
 const AudioCaptionView = lazy(() => import('./components/AudioCaptionView').then((m) => ({ default: m.AudioCaptionView })));
-const TextReader = lazy(() => import('./components/TextReader').then((m) => ({ default: m.TextReader })));
-const ComicReader = lazy(() => import('./components/ComicReader').then((m) => ({ default: m.ComicReader })));
-const ShortsFeed = lazy(() => import('./components/ShortsFeed').then((m) => ({ default: m.ShortsFeed })));
 const MarkedForDeletionManager = lazy(() => import('./components/MarkedForDeletionManager').then((m) => ({ default: m.MarkedForDeletionManager })));
 const LibraryHealth = lazy(() => import('./components/LibraryHealth').then((m) => ({ default: m.LibraryHealth })));
 const FileAnalysis = lazy(() => import('./components/FileAnalysis').then((m) => ({ default: m.FileAnalysis })));
@@ -152,13 +148,6 @@ function App() {
     handleToggleMaximize,
   } = useWindowChrome({ sidebarWidth, setSidebarWidth });
 
-  // 媒体库核心数据
-  const [videos, setVideos] = useState<Video[]>([]);
-  const [markedVideosInView, setMarkedVideosInView] = useState(0);
-  const [folders, setFolders] = useState<Folder[]>([]);
-  const [hiddenFolders, setHiddenFolders] = useState<Folder[]>([]);
-  const [videoCount, setVideoCount] = useState(0);
-
   // 筛选与视图状态
   const [selectedFolderIds, setSelectedFolderIds] = useState<number[]>([]);
   const [mediaType, setMediaType] = useState<MediaType>('video');
@@ -166,9 +155,58 @@ function App() {
   const [search, setSearch] = useState('');
   const [showFavorited, setShowFavorited] = useState(false);
   const [showFavoritedInList, setShowFavoritedInList] = useState(true);
-  const [favoritedCount, setFavoritedCount] = useState(0);
-  const [markedForDeletionCount, setMarkedForDeletionCount] = useState(0);
-  const [locallyHiddenVideoIds, setLocallyHiddenVideoIds] = useState<Set<number>>(new Set());
+
+  // 媒体库列表、目录树与概览摘要数据
+  const {
+    videos,
+    setVideos,
+    markedVideosInView,
+    setMarkedVideosInView,
+    folders,
+    setFolders,
+    hiddenFolders,
+    setHiddenFolders,
+    videoCount,
+    setVideoCount,
+    favoritedCount,
+    setFavoritedCount,
+    markedForDeletionCount,
+    setMarkedForDeletionCount,
+    locallyHiddenVideoIds,
+    setLocallyHiddenVideoIds,
+    overviewRecentPlayback,
+    setOverviewRecentPlayback,
+    overviewRecentAdded,
+    setOverviewRecentAdded,
+    overviewFavorites,
+    setOverviewFavorites,
+    overviewVideoCount,
+    setOverviewVideoCount,
+    overviewFolderCount,
+    setOverviewFolderCount,
+    overviewFavoriteCount,
+    setOverviewFavoriteCount,
+    overviewFolders,
+    setOverviewFolders,
+    overviewLoading,
+    overviewRequestId,
+    contentTransitionKey,
+    folderTreeScopeRef,
+    refreshAll,
+    loadVideos,
+    loadOverview,
+  } = useLibraryData({
+    mediaType,
+    mediaNavMode,
+    selectedFolderIds,
+    search,
+    showFavorited,
+    showFavoritedInList,
+    sortBy,
+    sortDir,
+    isUnmountedPath,
+    notify,
+  });
 
   // 弹窗、进度与工作台状态
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -231,20 +269,6 @@ function App() {
     setActivePage('captions');
   }, [hideCompressWorkbench]);
 
-  const [overviewRecentPlayback, setOverviewRecentPlayback] = useState<RecentPlayback[]>([]);
-  const [overviewRecentAdded, setOverviewRecentAdded] = useState<Video[]>([]);
-  const [overviewFavorites, setOverviewFavorites] = useState<Video[]>([]);
-  const [overviewVideoCount, setOverviewVideoCount] = useState(0);
-  const [overviewFolderCount, setOverviewFolderCount] = useState(0);
-  const [overviewFavoriteCount, setOverviewFavoriteCount] = useState(0);
-  const [overviewFolders, setOverviewFolders] = useState<Folder[]>([]);
-  const [overviewLoading, setOverviewLoading] = useState(true);
-
-  const overviewRequestId = useRef(0);
-  const overviewLoadedRef = useRef(false);
-  const videosRequestId = useRef(0);
-  const loadedVideosFilterKeyRef = useRef<string | null>(null);
-  const [contentTransitionKey, setContentTransitionKey] = useState(0);
   const initializationStarted = useRef(false);
 
   // 健康中心与后台元数据/缩略图控制
@@ -267,104 +291,6 @@ function App() {
     handleSetHealthThumbnailBoost,
     handleGenerateHealthMetadata,
   } = useLibraryHealth({ notify });
-
-  // 刷新目录树与核心计数
-  const refreshAll = useCallback(async (overrideMediaType?: MediaType, overrideNavMode?: MediaNavMode) => {
-    const activeMediaType = overrideMediaType ?? mediaType;
-    const activeNavMode = overrideNavMode ?? mediaNavMode;
-    const folderTreeMediaType: MediaType = activeNavMode === 'toolbar' ? 'all' : activeMediaType;
-    const [f, hidden, count, favCount, markedCount] = await Promise.all([
-      api.getFolderTree(folderTreeMediaType),
-      api.getHiddenFolders(),
-      api.getVideoCount(activeMediaType),
-      api.getFavoritedCount(activeMediaType),
-      api.getMarkedForDeletionCount(),
-    ]);
-    setFolders(f);
-    setHiddenFolders(hidden);
-    setVideoCount(count);
-    setFavoritedCount(favCount);
-    setMarkedForDeletionCount(markedCount);
-  }, [mediaType, mediaNavMode]);
-  const folderTreeScopeRef = useRef<string>(`${mediaNavMode}:${mediaType}`);
-
-  // 根据过滤条件加载视频列表
-  const loadVideos = useCallback(async () => {
-    const requestId = ++videosRequestId.current;
-    const filter: VideoFilter = {
-      folderIds: selectedFolderIds.length > 0 ? selectedFolderIds : undefined,
-      search: search || undefined,
-      favorited: showFavorited || undefined,
-      hideFavorited: !showFavorited && !showFavoritedInList ? true : undefined,
-      markedForDeletion: false,
-      mediaType,
-      sortBy,
-      sortDir,
-    };
-    try {
-      const [list, markedList] = await Promise.all([
-        api.getVideos(filter),
-        api.getVideos({ ...filter, markedForDeletion: true, limit: 1 }),
-      ]);
-      if (requestId !== videosRequestId.current) return;
-      const videosFilterKey = JSON.stringify({
-        folders: selectedFolderIds,
-        search,
-        showFavorited,
-        showFavoritedInList,
-        mediaType,
-        sortBy,
-        sortDir,
-      });
-      const shouldAnimateContentSwap = loadedVideosFilterKeyRef.current !== null
-        && loadedVideosFilterKeyRef.current !== videosFilterKey;
-      loadedVideosFilterKeyRef.current = videosFilterKey;
-      startTransition(() => {
-        if (shouldAnimateContentSwap) {
-          setContentTransitionKey((value) => value + 1);
-        }
-        setVideos(list);
-        setMarkedVideosInView(markedList.length > 0 ? 1 : 0);
-        setLocallyHiddenVideoIds(new Set());
-      });
-    } catch (error) {
-      if (requestId === videosRequestId.current) {
-        console.error('[library] failed to load videos:', error);
-        notify(`媒体库加载失败：${error instanceof Error ? error.message : String(error)}`, 'danger');
-      }
-    }
-  }, [notify, selectedFolderIds, search, showFavorited, showFavoritedInList, mediaType, sortBy, sortDir]);
-
-  // 概览页按需加载摘要数据：仅首次冷加载展示 loading，后续静默原地刷新避免下方区块上下抖动。
-  const loadOverview = useCallback(async () => {
-    const requestId = ++overviewRequestId.current;
-    if (!overviewLoadedRef.current) setOverviewLoading(true);
-    try {
-      const [recentPlayback, recentAdded, favorites, totalVideos, videoFolders, totalFavorites] = await Promise.all([
-        api.getRecentPlayback(100),
-        api.getVideos({ mediaType: 'video', sortBy: 'added', sortDir: 'desc', markedForDeletion: false, limit: 100 }),
-        api.getVideos({ mediaType: 'video', favorited: true, sortBy: 'added', sortDir: 'desc', markedForDeletion: false, limit: 100 }),
-        api.getVideoCount('video'),
-        api.getFolderTree('video'),
-        api.getFavoritedCount('video'),
-      ]);
-      if (requestId !== overviewRequestId.current) return;
-      overviewLoadedRef.current = true;
-      setOverviewRecentPlayback(recentPlayback.filter((item) => !isUnmountedPath(item.path)));
-      setOverviewRecentAdded(recentAdded.filter((video) => !isUnmountedPath(video.path)));
-      setOverviewFavorites(favorites.filter((video) => !isUnmountedPath(video.path)));
-      setOverviewVideoCount(totalVideos);
-      const availableFolders = videoFolders.filter((folder) => !isUnmountedPath(folder.path));
-      setOverviewFolders(availableFolders);
-      setOverviewFolderCount(availableFolders.length);
-      setOverviewFavoriteCount(totalFavorites);
-    } catch (error) {
-      if (requestId !== overviewRequestId.current) return;
-      console.error('[overview] failed to load:', error);
-    } finally {
-      if (requestId === overviewRequestId.current) setOverviewLoading(false);
-    }
-  }, [isUnmountedPath]);
 
   // 分类整理工作流
   const {
@@ -1524,148 +1450,101 @@ function App() {
         </div>
       </div>
 
-      <Suspense fallback={null}>
-      {playingAudio && (
-        <ErrorBoundary scope="panel" title="音乐播放器出现异常" onReset={() => setPlayingAudio(null)}>
-          <MusicPlayer
-            video={playingAudio}
-            captionTask={audioCaptionTask}
-            onOpenCaptionTask={() => setCaptionTaskOpen(true)}
-            onOpenCaptionWorkbench={() => openAudioCaptionWorkbench(playingAudio.folder_id ?? null)}
-            playlist={audioPlaylistSnapshot}
-            minimized={audioMinimized}
-            compactCorner={Boolean(readingText || readingComic)}
-            liftAboveBar={batchSelectionMode || stampMode}
-            onMinimize={() => setAudioMinimized(true)}
-            onExpand={() => setAudioMinimized(false)}
-            onSelectTrack={setPlayingAudio}
-            onClose={() => {
-              setPlayingAudio(null);
-              setAudioMinimized(false);
-              setAudioPlaylistSnapshot([]);
-              void loadVideos();
-              void loadOverview();
-            }}
-          />
-        </ErrorBoundary>
-      )}
-
-      {audioCaptionTask && captionTaskOpen && (
-        <AudioCaptionTaskPanel
-          task={audioCaptionTask}
-          onClose={() => setCaptionTaskOpen(false)}
-          onCancel={() => { void api.cancelAudioCaptionTask(audioCaptionTask.id); }}
-          onDismiss={() => { void api.dismissAudioCaptionTask(audioCaptionTask.id); }}
-          onRetry={(trackPaths) => { void api.retryAudioCaptionTask(audioCaptionTask.id, trackPaths); }}
-          onRemoveItem={(trackPath) => { void api.removeAudioCaptionTaskItem(audioCaptionTask.id, trackPath); }}
-          onOpenWorkbench={() => { setCaptionTaskOpen(false); openAudioCaptionWorkbench(null); }}
-          onReveal={(path) => { void window.electronAPI?.openVideoDirectory(path); }}
-        />
-      )}
-
-      {mergeTaskOpen && (
-        <VideoMergeTaskPanel
-          groups={mergeTaskGroups}
-          progress={mergeProgress}
-          busy={mergeBusy}
-          onClose={closeMergeTask}
-          cancelling={mergeCancelling}
-          onCancel={cancelMergeTask}
-          onRetry={retryMergeTask}
-          onClear={clearFinishedMergeTasks}
-          cleanupId={mergeCleanupId}
-          onMarkSources={(group) => { void markMergeSources(group); }}
-          onReveal={(path) => { void window.electronAPI?.openVideoDirectory(path); }}
-          onPlay={(path) => {
-            void api.playVideo(path, { alertOnError: false, playlistPaths: [path] }).then((result) => {
-              if (!result.success) notify(result.error ?? '无法播放合并成品', 'warning');
-            }).catch((error) => notify(String(error), 'warning'));
-          }}
-        />
-      )}
-
-      {readingText && (
-        <ErrorBoundary scope="panel" title="文本阅读器出现异常" onReset={() => setReadingText(null)}>
-          <TextReader
-            video={readingText}
-            appTheme={theme}
-            onClose={() => {
-              setReadingText(null);
-              void loadOverview();
-            }}
-          />
-        </ErrorBoundary>
-      )}
-
-      {readingComic && (
-        <ErrorBoundary scope="panel" title="漫画阅读器出现异常" onReset={() => setReadingComic(null)}>
-          <ComicReader
-            video={readingComic}
-            onClose={() => {
-              setReadingComic(null);
-              void loadOverview();
-            }}
-          />
-        </ErrorBoundary>
-      )}
-
-      {feedVideos && (
-        <ShortsFeed
-          videos={feedVideos}
-          onClose={() => setFeedVideos(null)}
-          onCaptureWallpaper={handleCaptureWallpaper}
-        />
-      )}
-
-      {settingsOpen && (
-        <SettingsModal
-          onClose={() => setSettingsOpen(false)}
-          onImport={handleImport}
-          importing={importing}
-          importProgress={importProgress}
-          onClearCache={handleClearCache}
-          onClearPlaybackHistory={handleClearPlaybackHistory}
-          onRefreshLibrary={handleRefreshImportedFolders}
-          refreshing={refreshing}
-          hiddenFolders={hiddenFolders}
-          onRestoreHiddenFolder={handleRestoreHiddenFolder}
-          onHideFolder={handleHideFolder}
-          theme={theme}
-          onThemeChange={changeTheme}
-          backgroundImagePath={wallpaperPath}
-          themePalette={themePalette}
-          onThemePaletteChange={handleThemePaletteChange}
-          arinaPortraitPath={arinaPortraitPath}
-          onSelectArinaPortrait={handleSelectArinaPortrait}
-          onClearArinaPortrait={handleClearArinaPortrait}
-          backgroundOpacity={wallpaperOpacity}
-          onSelectBackground={handleSelectBackground}
-          onClearBackground={handleClearBackground}
-          onBackgroundOpacityChange={setWallpaperOpacity}
-          settingsBackdropBlur={settingsBackdropBlur}
-          onSettingsBackdropBlurChange={setSettingsBackdropBlur}
-          transparencyAreas={transparencyAreas}
-          onTransparencyAreasChange={setTransparencyAreas}
-          mediaNavMode={mediaNavMode}
-          onMediaNavModeChange={changeMediaNavMode}
-          organizeCategories={organizeCategories}
-          onCreateOrganizeCategory={handleCreateOrganizeCategory}
-          onDeleteOrganizeCategory={handleDeleteOrganizeCategory}
-          onBatchDeleteOrganizeCategories={handleBatchDeleteOrganizeCategories}
-          onToggleOrganizeCategory={handleToggleOrganizeCategory}
-          onReorderOrganizeCategories={handleReorderOrganizeCategories}
-          organizeOutputPath={organizeOutputPath}
-          onSelectOrganizeOutputFolder={handleSelectOrganizeOutputFolder}
-          onClearOrganizeOutputFolder={handleClearOrganizeOutputFolder}
-          onOrganizeFolder={handleOrganizeFolder}
-          organizing={organizing}
-          categoryTooltipEnabled={categoryTooltipEnabled}
-          onCategoryTooltipEnabledChange={setCategoryTooltipEnabled}
-          hoverPreviewEnabled={hoverPreviewEnabled}
-          onHoverPreviewEnabledChange={setHoverPreviewEnabled}
-        />
-      )}
-      </Suspense>
+      <AppOverlays
+        theme={theme}
+        playingAudio={playingAudio}
+        audioPlaylistSnapshot={audioPlaylistSnapshot}
+        audioMinimized={audioMinimized}
+        batchSelectionMode={batchSelectionMode}
+        stampMode={stampMode}
+        onSelectAudioTrack={setPlayingAudio}
+        onMinimizeAudio={() => setAudioMinimized(true)}
+        onExpandAudio={() => setAudioMinimized(false)}
+        onCloseAudio={() => {
+          setPlayingAudio(null);
+          setAudioMinimized(false);
+          setAudioPlaylistSnapshot([]);
+          void loadVideos();
+          void loadOverview();
+        }}
+        audioCaptionTask={audioCaptionTask}
+        captionTaskOpen={captionTaskOpen}
+        onOpenCaptionTask={() => setCaptionTaskOpen(true)}
+        onCloseCaptionTask={() => setCaptionTaskOpen(false)}
+        onOpenAudioCaptionWorkbench={openAudioCaptionWorkbench}
+        mergeTaskOpen={mergeTaskOpen}
+        mergeTaskGroups={mergeTaskGroups}
+        mergeProgress={mergeProgress}
+        mergeBusy={mergeBusy}
+        mergeCancelling={mergeCancelling}
+        mergeCleanupId={mergeCleanupId}
+        onCloseMergeTask={closeMergeTask}
+        onCancelMergeTask={cancelMergeTask}
+        onRetryMergeTask={retryMergeTask}
+        onClearFinishedMergeTasks={clearFinishedMergeTasks}
+        onMarkMergeSources={(group) => { void markMergeSources(group); }}
+        readingText={readingText}
+        onCloseText={() => {
+          setReadingText(null);
+          void loadOverview();
+        }}
+        readingComic={readingComic}
+        onCloseComic={() => {
+          setReadingComic(null);
+          void loadOverview();
+        }}
+        feedVideos={feedVideos}
+        onCloseFeed={() => setFeedVideos(null)}
+        onCaptureWallpaper={handleCaptureWallpaper}
+        settingsOpen={settingsOpen}
+        settingsProps={{
+          onClose: () => setSettingsOpen(false),
+          onImport: handleImport,
+          importing,
+          importProgress,
+          onClearCache: handleClearCache,
+          onClearPlaybackHistory: handleClearPlaybackHistory,
+          onRefreshLibrary: handleRefreshImportedFolders,
+          refreshing,
+          hiddenFolders,
+          onRestoreHiddenFolder: handleRestoreHiddenFolder,
+          onHideFolder: handleHideFolder,
+          theme,
+          onThemeChange: changeTheme,
+          backgroundImagePath: wallpaperPath,
+          themePalette,
+          onThemePaletteChange: handleThemePaletteChange,
+          arinaPortraitPath,
+          onSelectArinaPortrait: handleSelectArinaPortrait,
+          onClearArinaPortrait: handleClearArinaPortrait,
+          backgroundOpacity: wallpaperOpacity,
+          onSelectBackground: handleSelectBackground,
+          onClearBackground: handleClearBackground,
+          onBackgroundOpacityChange: setWallpaperOpacity,
+          settingsBackdropBlur,
+          onSettingsBackdropBlurChange: setSettingsBackdropBlur,
+          transparencyAreas,
+          onTransparencyAreasChange: setTransparencyAreas,
+          mediaNavMode,
+          onMediaNavModeChange: changeMediaNavMode,
+          organizeCategories,
+          onCreateOrganizeCategory: handleCreateOrganizeCategory,
+          onDeleteOrganizeCategory: handleDeleteOrganizeCategory,
+          onBatchDeleteOrganizeCategories: handleBatchDeleteOrganizeCategories,
+          onToggleOrganizeCategory: handleToggleOrganizeCategory,
+          onReorderOrganizeCategories: handleReorderOrganizeCategories,
+          organizeOutputPath,
+          onSelectOrganizeOutputFolder: handleSelectOrganizeOutputFolder,
+          onClearOrganizeOutputFolder: handleClearOrganizeOutputFolder,
+          onOrganizeFolder: handleOrganizeFolder,
+          organizing,
+          categoryTooltipEnabled,
+          onCategoryTooltipEnabledChange: setCategoryTooltipEnabled,
+          hoverPreviewEnabled,
+          onHoverPreviewEnabledChange: setHoverPreviewEnabled,
+        }}
+        notify={notify}
+      />
     </div>
   );
 }
