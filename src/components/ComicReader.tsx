@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Columns2, Expand, List, Loader2, Maximize, Minimize, PanelLeftClose, ScrollText, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, BookMarked, BookOpen, ChevronLeft, ChevronRight, Columns2, Expand, List, Loader2, Maximize, Minimize, PanelLeftClose, ScrollText, ZoomIn, ZoomOut } from 'lucide-react';
 import { Video } from '../types';
 import type { ComicBook } from '../comics';
 import { api } from '../api';
@@ -7,6 +7,23 @@ import './ComicReader.css';
 
 interface ComicReaderProps { video: Video; onClose: () => void }
 type ReadingMode = 'scroll' | 'single' | 'double';
+
+// 计算双页模式在是否启用「封面单页」时的跨页范围与前后步进位置
+function getDoubleSpreadSlice(total: number, page: number, coverOffset: boolean): { start: number; count: number } {
+  if (total <= 0) return { start: 0, count: 0 };
+  const clamped = Math.max(0, Math.min(page, total - 1));
+  if (coverOffset && clamped === 0) return { start: 0, count: 1 };
+  const start = coverOffset
+    ? (clamped % 2 === 1 ? clamped : Math.max(1, clamped - 1))
+    : (clamped % 2 === 0 ? clamped : Math.max(0, clamped - 1));
+  return { start, count: Math.min(2, total - start) };
+}
+
+function getLastDoubleSpreadStart(total: number, coverOffset: boolean): number {
+  if (total <= 1) return 0;
+  if (coverOffset) return total % 2 === 0 ? total - 1 : total - 2;
+  return total % 2 === 0 ? total - 2 : total - 1;
+}
 
 function ComicPageImage({ url, alt, root, zoom, loading, fetchPriority, onError }: {
   url: string;
@@ -82,6 +99,8 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   const [chapterIndex, setChapterIndex] = useState(0);
   const [page, setPage] = useState(0);
   const [mode, setMode] = useState<ReadingMode>('scroll');
+  const [rtl, setRtl] = useState(false);
+  const [coverOffset, setCoverOffset] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [width, setWidth] = useState(860);
   const [zoom, setZoom] = useState(1);
@@ -91,22 +110,36 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const pagesRef = useRef<HTMLDivElement>(null);
   const scrollTargetRef = useRef<number | null>(null);
+  const wheelFlipUntilRef = useRef(0);
   const settingKey = `comic:pos:${video.id}`;
   const zoomSettingKey = `comic:zoom:${video.id}`;
   const chapter = book?.chapters[chapterIndex];
   const pages = chapter?.pages ?? [];
-  const spread = mode === 'double' ? 2 : 1;
+  const doubleSlice = mode === 'double'
+    ? getDoubleSpreadSlice(pages.length, page, coverOffset)
+    : { start: page, count: 1 };
+  const visibleStart = mode === 'double' ? doubleSlice.start : page;
+  const visibleCount = mode === 'double' ? doubleSlice.count : 1;
+  const spread = mode === 'double' ? visibleCount : 1;
   const totalPages = book?.chapters.reduce((total, item) => total + item.pages.length, 0) ?? 0;
   const precedingPages = book?.chapters.slice(0, chapterIndex).reduce((total, item) => total + item.pages.length, 0) ?? 0;
-  const progress = totalPages ? Math.round((precedingPages + page + 1) / totalPages * 100) : 0;
+  const progress = totalPages ? Math.round((precedingPages + visibleStart + visibleCount) / totalPages * 100) : 0;
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setBook(null);
     setError('');
-    void Promise.all([api.getComicBook(video.path), api.getSetting(settingKey), api.getSetting('comicReadingMode'), api.getSetting('comicPageWidth'), api.getSetting(zoomSettingKey)])
-      .then(([result, saved, savedMode, savedWidth, savedZoom]) => {
+    void Promise.all([
+      api.getComicBook(video.path),
+      api.getSetting(settingKey),
+      api.getSetting('comicReadingMode'),
+      api.getSetting('comicPageWidth'),
+      api.getSetting(zoomSettingKey),
+      api.getSetting('comicReadingRtl'),
+      api.getSetting('comicCoverOffset'),
+    ])
+      .then(([result, saved, savedMode, savedWidth, savedZoom, savedRtl, savedCoverOffset]) => {
         if (!active) return;
         if (!result.success || !result.book?.chapters.length) { setError(result.error ?? '作品目录中没有图片'); return; }
         const nextBook = result.book;
@@ -129,6 +162,8 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
         if (savedWidth && Number.isFinite(Number(savedWidth))) setWidth(Math.max(400, Math.min(1400, Number(savedWidth))));
         if (savedZoom && Number.isFinite(Number(savedZoom))) setZoom(Math.max(0.5, Math.min(2.5, Number(savedZoom))));
         else setZoom(1);
+        setRtl(savedRtl === '1');
+        setCoverOffset(savedCoverOffset === '1');
       }).catch(reason => { if (active) setError(String(reason)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -161,14 +196,39 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   }, [book, chapterIndex, mode]);
 
   const goPage = useCallback((target: number) => {
-    if (target < 0 && chapterIndex > 0) { goChapter(chapterIndex - 1, (book?.chapters[chapterIndex - 1].pages.length ?? 1) - spread); return; }
+    if (target < 0 && chapterIndex > 0) {
+      const prevLen = book?.chapters[chapterIndex - 1].pages.length ?? 1;
+      const prevStart = mode === 'double' ? getLastDoubleSpreadStart(prevLen, coverOffset) : prevLen - 1;
+      goChapter(chapterIndex - 1, prevStart);
+      return;
+    }
     if (target >= pages.length && chapterIndex < (book?.chapters.length ?? 1) - 1) { goChapter(chapterIndex + 1); return; }
     const nextPage = Math.max(0, Math.min(target, pages.length - 1));
     setPage(nextPage);
     setImageError('');
     if (mode === 'scroll') pagesRef.current?.querySelector<HTMLElement>(`[data-page="${nextPage}"]`)?.scrollIntoView({ block: 'start' });
     else viewportRef.current?.scrollTo({ top: 0 });
-  }, [book, chapterIndex, goChapter, mode, pages.length, spread]);
+  }, [book, chapterIndex, coverOffset, goChapter, mode, pages.length]);
+
+  const stepPage = useCallback((direction: -1 | 1) => {
+    if (mode !== 'double') {
+      goPage(page + direction);
+      return;
+    }
+    if (direction > 0) {
+      goPage(visibleStart + visibleCount);
+      return;
+    }
+    if (visibleStart === 0) {
+      goPage(-1);
+      return;
+    }
+    if (coverOffset && visibleStart === 1) {
+      goPage(0);
+      return;
+    }
+    goPage(Math.max(coverOffset ? 1 : 0, visibleStart - 2));
+  }, [coverOffset, goPage, mode, page, visibleCount, visibleStart]);
 
   useEffect(() => {
     const targetPage = scrollTargetRef.current;
@@ -230,13 +290,25 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return;
+      if (event.ctrlKey) {
+        event.preventDefault();
+        updateZoom(current => current + (event.deltaY < 0 ? 0.15 : -0.15));
+        return;
+      }
+      // 单页/双页在未放大且不需要纵向滚动时支持鼠标滚轮切页
+      if (mode === 'scroll' || zoom > 1 || loading || error) return;
+      if (viewport.scrollHeight > viewport.clientHeight + 6) return;
+      const dominant = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (Math.abs(dominant) < 8) return;
       event.preventDefault();
-      updateZoom(current => current + (event.deltaY < 0 ? 0.15 : -0.15));
+      const now = performance.now();
+      if (now < wheelFlipUntilRef.current) return;
+      wheelFlipUntilRef.current = now + 260;
+      stepPage(dominant > 0 ? 1 : -1);
     };
     viewport.addEventListener('wheel', onWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', onWheel);
-  }, [updateZoom]);
+  }, [error, loading, mode, stepPage, updateZoom, zoom]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -246,17 +318,33 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
       if (event.key === '=' || event.key === '+') { event.preventDefault(); updateZoom(current => current + 0.15); return; }
       if (event.key === '-') { event.preventDefault(); updateZoom(current => current - 0.15); return; }
       if (event.key === '0') { event.preventDefault(); updateZoom(1); return; }
-      if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); goPage(page - spread); }
-      if (event.key === 'ArrowRight' || event.key === 'PageDown' || (event.key === ' ' && mode !== 'scroll')) { event.preventDefault(); goPage(page + spread); }
+      if (event.key === 'PageUp') { event.preventDefault(); stepPage(-1); return; }
+      if (event.key === 'PageDown' || (event.key === ' ' && mode !== 'scroll')) { event.preventDefault(); stepPage(1); return; }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); stepPage(mode === 'double' && rtl ? 1 : -1); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); stepPage(mode === 'double' && rtl ? -1 : 1); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeReader, goPage, mode, page, spread, toggleFullscreen, updateZoom]);
+  }, [closeReader, mode, rtl, stepPage, toggleFullscreen, updateZoom]);
 
   const changeMode = (next: ReadingMode) => {
     scrollTargetRef.current = page;
     setMode(next);
     void api.setSetting('comicReadingMode', next);
+  };
+  const toggleRtl = () => {
+    setRtl(current => {
+      const next = !current;
+      void api.setSetting('comicReadingRtl', next ? '1' : '0');
+      return next;
+    });
+  };
+  const toggleCoverOffset = () => {
+    setCoverOffset(current => {
+      const next = !current;
+      void api.setSetting('comicCoverOffset', next ? '1' : '0');
+      return next;
+    });
   };
 
   return <div className={'comic-reader' + (closing ? ' is-closing' : '')} aria-label="图片章节阅读器">
@@ -274,6 +362,26 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
           <button className="comic-zoom-readout" onClick={() => updateZoom(1)} title="点击重置为 100% (0)" aria-label="重置缩放比例">{Math.round(zoom * 100)}%</button>
           <button className="comic-icon-btn" onClick={() => updateZoom(current => current + 0.15)} disabled={zoom >= 2.5} title="放大整部漫画 (+ / Ctrl+滚轮)" aria-label="放大"><ZoomIn size={15} /></button>
         </div>
+        {mode === 'double' && (
+          <>
+            <button
+              className={'comic-icon-btn' + (rtl ? ' active' : '')}
+              onClick={toggleRtl}
+              aria-pressed={rtl}
+              title={rtl ? '当前：日漫从右到左翻页（点击切回从左到右）' : '切换日漫从右到左双页顺序'}
+            >
+              <ArrowLeftRight size={15} />{rtl ? '日漫右翻' : '左翻'}
+            </button>
+            <button
+              className={'comic-icon-btn' + (coverOffset ? ' active' : '')}
+              onClick={toggleCoverOffset}
+              aria-pressed={coverOffset}
+              title={coverOffset ? '当前：封面单独显示，后续跨页对齐（点击关闭）' : '启用封面单页对齐，防止跨页大跨图被拆开'}
+            >
+              <BookMarked size={15} />封面
+            </button>
+          </>
+        )}
         {mode !== 'scroll' && <button className="comic-icon-btn" onClick={() => setFitHeight(value => !value)} title="切换适高或适宽"><Expand size={16} />{fitHeight ? '适高' : '适宽'}</button>}
         <button className="comic-icon-btn" onClick={() => setSidebarOpen(value => !value)} title="章节目录" aria-label="章节目录" aria-expanded={sidebarOpen}><List size={19} /></button>
         <button className="comic-icon-btn" onClick={() => void toggleFullscreen()} title="全屏 (F)">{fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>
@@ -290,28 +398,32 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
         </nav>
       </aside>}
       <main className="comic-reading-area">
-        <div ref={viewportRef} className={`comic-viewport comic-mode-${mode}${fitHeight ? ' comic-fit-height' : ' comic-fit-width'}${zoom !== 1 ? ' is-zoomed' : ''}`} style={{ '--comic-page-width': `${width}px`, '--comic-zoom': String(zoom) } as CSSProperties}>
+        <div ref={viewportRef} className={`comic-viewport comic-mode-${mode}${mode === 'double' && rtl ? ' comic-rtl' : ''}${fitHeight ? ' comic-fit-height' : ' comic-fit-width'}${zoom !== 1 ? ' is-zoomed' : ''}`} style={{ '--comic-page-width': `${width}px`, '--comic-zoom': String(zoom) } as CSSProperties}>
           {loading && <div className="comic-status"><Loader2 className="comic-spin" size={22} />正在读取作品目录…</div>}
           {error && <div className="comic-status comic-error">{error}</div>}
-          {!loading && !error && <div className="comic-pages" ref={pagesRef} key={`${chapterIndex}-${mode}`}>
-            {(mode === 'scroll' ? pages : pages.slice(page, page + spread)).map((url, index) => <figure className="comic-page-frame" data-page={mode === 'scroll' ? index : page + index} key={url}>
-              <ComicPageImage url={url} alt={`${chapter?.name} · 第 ${(mode === 'scroll' ? index : page + index) + 1} 张`}
-                root={viewportRef.current} zoom={zoom}
-                loading={mode === 'scroll' && Math.abs(index - page) > 3 ? 'lazy' : 'eager'}
-                fetchPriority={mode === 'scroll' ? 'auto' : 'high'}
-                onError={() => setImageError('部分图片读取失败，请检查磁盘文件')} />
-            </figure>)}
+          {!loading && !error && <div className="comic-pages" ref={pagesRef} key={mode === 'scroll' ? `${chapterIndex}-scroll` : `${chapterIndex}-${mode}-${visibleStart}-${visibleCount}`}>
+            {(mode === 'scroll' ? pages : pages.slice(visibleStart, visibleStart + visibleCount)).map((url, index) => {
+              const pageIdx = mode === 'scroll' ? index : visibleStart + index;
+              const isSoloCover = mode === 'double' && visibleCount === 1;
+              return <figure className={'comic-page-frame' + (isSoloCover ? ' is-solo-cover' : '')} data-page={pageIdx} key={url}>
+                <ComicPageImage url={url} alt={`${chapter?.name} · 第 ${pageIdx + 1} 张`}
+                  root={viewportRef.current} zoom={zoom}
+                  loading={mode === 'scroll' && Math.abs(index - page) > 3 ? 'lazy' : 'eager'}
+                  fetchPriority={mode === 'scroll' ? 'auto' : 'high'}
+                  onError={() => setImageError('部分图片读取失败，请检查磁盘文件')} />
+              </figure>;
+            })}
             {mode === 'scroll' && <div className="comic-chapter-end"><span>本章已读完</span><button onClick={() => goChapter(chapterIndex + 1)} disabled={chapterIndex >= (book?.chapters.length ?? 1) - 1}>{chapterIndex >= (book?.chapters.length ?? 1) - 1 ? '已到作品末尾' : '继续下一章'}<ChevronRight size={16} /></button></div>}
           </div>}
         </div>
         {!loading && !error && <footer className="comic-footer">
           <div className="comic-chapter-navigation"><button title="上一章" aria-label="上一章" disabled={chapterIndex === 0} onClick={() => goChapter(chapterIndex - 1)}><ChevronLeft size={17} /></button><span>{chapterIndex + 1} / {book?.chapters.length} 章</span><button title="下一章" aria-label="下一章" disabled={chapterIndex >= (book?.chapters.length ?? 1) - 1} onClick={() => goChapter(chapterIndex + 1)}><ChevronRight size={17} /></button></div>
-          <div className="comic-page-navigation"><button title="上一张" aria-label="上一张" disabled={page === 0 && chapterIndex === 0} onClick={() => goPage(page - spread)}><ChevronLeft size={15} /></button><input type="range" className="comic-slider app-range" aria-label="本章图片进度" min={0} max={Math.max(0, pages.length - 1)} value={page} onChange={event => goPage(Number(event.target.value))} style={{ '--range-progress': `${pages.length > 1 ? page / (pages.length - 1) * 100 : 0}%` } as CSSProperties} /><span>{page + 1} / {pages.length}</span><button title="下一张" aria-label="下一张" disabled={precedingPages + page + spread >= totalPages} onClick={() => goPage(page + spread)}><ChevronRight size={15} /></button></div>
+          <div className="comic-page-navigation"><button title="上一张" aria-label="上一张" disabled={visibleStart === 0 && chapterIndex === 0} onClick={() => stepPage(-1)}><ChevronLeft size={15} /></button><input type="range" className="comic-slider app-range" aria-label="本章图片进度" min={0} max={Math.max(0, pages.length - 1)} value={visibleStart} onChange={event => goPage(Number(event.target.value))} style={{ '--range-progress': `${pages.length > 1 ? visibleStart / (pages.length - 1) * 100 : 0}%` } as CSSProperties} /><span>{mode === 'double' && visibleCount === 2 ? `${visibleStart + 1}-${visibleStart + 2}` : visibleStart + 1} / {pages.length}</span><button title="下一张" aria-label="下一张" disabled={precedingPages + visibleStart + visibleCount >= totalPages} onClick={() => stepPage(1)}><ChevronRight size={15} /></button></div>
           {mode === 'scroll' && <label className="comic-width-control">页宽<input type="range" aria-label="图片阅读宽度" min={400} max={1400} step={20} value={width} onChange={event => { setWidth(Number(event.target.value)); void api.setSetting('comicPageWidth', event.target.value); }} /></label>}
         </footer>}
         {imageError && <div className="comic-image-error" role="status">{imageError}</div>}
       </main>
     </div>
-    {mode !== 'scroll' && <div className="comic-preload" aria-hidden="true">{pages.slice(Math.max(0, page - spread), page).concat(pages.slice(page + spread, page + spread * 2)).map(url => <img key={url} src={url} alt="" loading="eager" decoding="async" fetchPriority="low" />)}</div>}
+    {mode !== 'scroll' && <div className="comic-preload" aria-hidden="true">{pages.slice(Math.max(0, visibleStart - 2), visibleStart).concat(pages.slice(visibleStart + visibleCount, visibleStart + visibleCount + 2)).map(url => <img key={url} src={url} alt="" loading="eager" decoding="async" fetchPriority="low" />)}</div>}
   </div>;
 }

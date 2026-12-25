@@ -496,6 +496,18 @@
       await click(document.querySelector('[title="双页阅读"]'));
       await click(document.querySelectorAll('.comic-chapter')[1]);
       assert(document.querySelectorAll('.comic-pages .comic-page').length === 2, 'Double-page mode did not render two images');
+      const rtlBtn = document.querySelector('[title*="从右到左"]');
+      const coverBtn = document.querySelector('[title*="封面单页"]');
+      assert(rtlBtn && coverBtn, 'Double-page RTL and cover-offset controls are missing');
+      await click(rtlBtn);
+      assert(document.querySelector('.comic-viewport.comic-rtl'), 'Manga RTL direction did not activate');
+      await click(coverBtn);
+      assert(document.querySelectorAll('.comic-pages .comic-page').length === 1, 'Cover-offset mode did not isolate the first cover page');
+      await click(document.querySelector('[aria-label="下一张"]'));
+      assert(document.querySelectorAll('.comic-pages .comic-page').length === 2, 'Next spread after solo cover did not align two pages');
+      noOverflow('.comic-topbar');
+      await click(document.querySelector('[title*="封面单独显示"]'));
+      await click(document.querySelector('[title*="当前：日漫"]'));
       await click(document.querySelector('[title="连续滚动阅读"]'));
       assert(document.querySelector('.comic-mode-scroll'), 'Continuous reading mode did not activate');
       await click(document.querySelector('[aria-label="下一张"]'));
