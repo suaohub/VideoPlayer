@@ -30,6 +30,7 @@ MediaNest/
 │   │   ├── library.ts          # 导入/刷新、查询、健康中心、缩略图/元数据、收藏与删除/回收站
 │   │   └── system.ts           # 窗口控制、偏好读写、统一任务中心、DB 备份恢复、日志与目录监听
 │   ├── db.ts / queries.ts / dbBackup.ts
+│   ├── queries/                # SQLite 查询领域子模块（shared / playback / organize，由 queries.ts 统一导出）
 │   ├── scanner.ts / folderWatcher.ts / pathGuard.ts
 │   ├── mpv.ts / mpvInput.ts / osc.lua / shortcuts.ts
 │   ├── thumbnail.ts / thumbnailQueue.ts / thumbnailFailures.ts / mediaMetadata.ts
@@ -42,14 +43,19 @@ MediaNest/
 │   ├── App.tsx                 # 应用主壳、路由视图切换与 React.lazy 按需分包组装
 │   ├── api.ts / types.ts       # 前端 IPC 封装（含浏览器 UI 预览 Mock 回退）
 │   ├── organizePaths.ts        # 整理目标路径与待整理状态纯函数
-│   ├── hooks/                  # 从 App 抽离的领域状态 Hooks
+│   ├── themes.css              # 全局主题样式入口（按顺序引入 src/styles/ 下 10 个领域样式表）
+│   ├── styles/                 # 拆分后的领域 CSS（base / topbar / sidebar / library / video-list / motion-and-chrome 等）
+│   ├── hooks/                  # 从 App 抽离的领域状态与业务 Hooks
 │   │   ├── usePreferences.ts           # 持久化用户偏好、主题切换、壁纸与输出目录
 │   │   ├── useThemeInteractiveState.ts # 圣诞与诗意主题互动状态
 │   │   ├── useWindowChrome.ts          # 窗口最大化/全屏、侧栏拖拽缩放与移动磁盘轮询
+│   │   ├── useLibraryData.ts           # 媒体列表、目录树、全局计数与概览摘要防乱序加载
 │   │   ├── useLibraryHealth.ts         # 健康中心诊断、缩略图加速与全速编码探测
 │   │   ├── useOrganizeWorkflow.ts      # 整理分类管理、预览与执行整理
-│   │   └── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
-│   ├── components/             # AppSidebar、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays）及各懒加载工作台/阅读器
+│   │   ├── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
+│   │   ├── useBackgroundEvents.ts      # 主进程推送事件统一订阅（导入/缩略图/任务中心/目录监听/字幕）
+│   │   └── useLibraryActions.tsx       # 媒体库导入、刷新、播放分发、清理、目录管理与收藏/标删
+│   ├── components/             # AppSidebar、AppOverlays、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays）及各懒加载工作台/阅读器
 │   └── masonry.ts / listLayout.ts / spatialNav.ts / treemap.ts / compressAdvice.ts / merge*.ts
 ├── media-tools/                # 可选外部工具目录（media-tools/hevc/ 由 .gitignore 忽略）
 ├── scripts/                    # 单元/集成测试运行脚本与辅助工具
@@ -108,7 +114,10 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 | `npm run test:comic-cache` | 漫画超大页按需缩放缓存与并发复用（需本机可用 `ffmpeg`/`ffprobe`） |
 | `npm run test:thumbnails` | 缩略图超时、失败日志与播放期间磁盘让路回归 |
 | `npm run test:startup` | 开屏场景、数据就绪等待与退出过渡（Electron 无头/窗口测试） |
-| `npm run test:list` | 紧凑列表布局与交互回归 |
+| `npm run test:list` | 虚拟化列表/网格布局、滚回顶部入场动效门闩与交互回归 |
+| `node scripts/test-app-layout.mjs` | 1280px–960px 全页面布局、概览点击零抖动、设置、主题、音频/小说交互回归 |
+| `MEDIANEST_TEST_MEDIA_UI=1 node scripts/test-app-layout.mjs` | 1280px 与 960px 下音乐播放器、小说阅读器、漫画阅读器（含双页 RTL/封面单页）专项 UI 回归 |
+| `node scripts/test-library-toolbar.mjs` / `test-video-merge-view.mjs` | 媒体库工具栏响应与视频合并工作台交互回归 |
 
 ### CI 流程（[.github/workflows/ci.yml](file:///d:/CodeStore/VideoPlayer/.github/workflows/ci.yml)）
 - 每次 push / PR 到 `main`/`master` 在 `windows-latest` 执行：`npm ci` → `npm run build` → `npm run test:ci`（覆盖 DB、mpv 输入、快捷键、缩略图生命周期、播放期 I/O 让路、音频转写任务、视频合并核心）。
