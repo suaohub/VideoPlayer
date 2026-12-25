@@ -91,6 +91,8 @@ app.whenReady().then(async () => {
       app.exit(0);
       return;
     }
+    await run('window.appLayoutCheck.overviewClickStability()');
+    results.push('Clicking videos on Overview keeps topbar, hero, continue watching and recent shelves at zero layout shift');
     await run('window.appLayoutCheck.overviewWallpaper()');
     results.push('Overview wallpaper works in both themes, independent from content cards, with persistent on/off control');
     await run('window.appLayoutCheck.themePalettes()');

@@ -587,7 +587,7 @@ function App() {
 
   useEffect(() => {
     if (preferencesLoaded && bootContentReady && activePage === 'health') {
-      void loadLibraryHealth();
+      void loadLibraryHealth(true);
     }
   }, [activePage, bootContentReady, loadLibraryHealth, preferencesLoaded]);
 
@@ -698,7 +698,7 @@ function App() {
       if (data.finished && data.batchId !== thumbnailSummaryBatchRef.current) {
         thumbnailSummaryBatchRef.current = data.batchId;
         if (data.failed > 0) notify(`缩略图生成结束：成功 ${data.completed} 个，部分生成失败（${data.failed} 个）。请到健康中心查看失败日志。`, 'warning');
-        void loadLibraryHealth();
+        void loadLibraryHealth(true);
         void loadOverview();
       }
       if (settingsOpenRef.current) return;
@@ -888,7 +888,7 @@ function App() {
       hideCompressWorkbench();
       setMergeSelectionMode(false);
       setActivePage('health');
-      void loadLibraryHealth();
+      void loadLibraryHealth(true);
     }
   }, [compressWorkbench, hideCompressWorkbench, loadLibraryHealth, notify, openAudioCaptionWorkbench, setMergeTaskOpen]);
 
@@ -1890,7 +1890,7 @@ function App() {
                   onDismissMetadata={() => { if (!generatingHealthMetadata) setMetadataProgress(null); }}
                   onDismissThumbnails={() => { if (!generatingHealthThumbnails) setHealthThumbProgress(null); }}
                   onGenerateMetadata={() => { void handleGenerateHealthMetadata(); }}
-                  onRefresh={loadLibraryHealth}
+                  onRefresh={() => { void loadLibraryHealth(false); }}
                   onGenerateThumbnails={() => { void handleGenerateHealthThumbnails(false); }}
                   onGenerateThumbnailsBoost={() => { void handleGenerateHealthThumbnails(true); }}
                   onSetThumbnailBoost={(boost) => { void handleSetHealthThumbnailBoost(boost); }}

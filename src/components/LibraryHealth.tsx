@@ -312,7 +312,7 @@ export function LibraryHealth({
   const offline = health?.unmountedDrives.length ?? 0;
   const structureIssues = (health?.orphanVideoRecords ?? 0) + (health?.emptyFolders ?? 0);
   const issueCount = missing + (health?.missingThumbnails ?? 0) + (health?.markedForDeletion ?? 0) + (health?.organizePending ?? 0) + structureIssues + offline;
-  const healthy = hasResult && !loading && issueCount === 0;
+  const healthy = hasResult && issueCount === 0;
   const pendingValue = (value: number | undefined) => (hasResult ? (value ?? 0).toLocaleString() : loading ? '…' : '—');
   const processedMetadata = metadataProgress ? metadataProgress.completed + metadataProgress.failed : 0;
   const metadataPercent = metadataProgress && metadataProgress.total > 0
@@ -342,7 +342,7 @@ export function LibraryHealth({
           </div>
           <div className="health-hero-copy">
             <strong>
-              {loading
+              {loading && !hasResult
                 ? '正在诊断媒体库…'
                 : error
                   ? '健康检查失败'

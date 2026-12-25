@@ -1103,7 +1103,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       }}
       style={{ height: '100%', overflowY: 'auto', overflowX: 'hidden', padding: 16, overscrollBehaviorY: 'contain', WebkitOverflowScrolling: 'touch', scrollbarGutter: 'stable' }}
     >
-      <div key={`${contentTransitionKey}-${viewMode}`} className={`video-grid-content${viewMode === 'list' ? ' video-grid-content-list' : ''}`}>
+      <div key={`${contentTransitionKey}-${viewMode}`} className={`video-grid-content${viewMode === 'list' ? ' video-grid-content-list' : ''}${scrollTop > 0 ? ' is-scrolled' : ''}`}>
       {videos.length === 0 ? (
         <div className="video-grid-empty">
           <div className="empty-state-icon"><Film size={25} strokeWidth={1.7} /></div>
@@ -1116,7 +1116,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
             <VideoListRow
               key={layout.video.id}
               layout={layout}
-              animationDelay={Math.min(index, 18) * 16}
+              animationDelay={scrollTop > 0 ? 0 : Math.min(index, 18) * 16}
               focused={index === focusedIndex}
               organizeCategories={organizeCategories}
               selectionMode={selectionMode}
@@ -1168,7 +1168,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 onContextMenu={handleCardContextMenu}
                 lastPointerPosRef={lastPointerPos}
                 pointerFocusSuppressedUntilRef={pointerFocusSuppressedUntilRef}
-                animationDelay={Math.min(i, 18) * 16}
+                animationDelay={scrollTop > 0 ? 0 : Math.min(i, 18) * 16}
               />
             );
           })}

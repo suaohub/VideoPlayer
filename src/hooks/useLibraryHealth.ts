@@ -18,15 +18,18 @@ export function useLibraryHealth({ notify }: UseLibraryHealthOptions) {
   const [generatingHealthMetadata, setGeneratingHealthMetadata] = useState(false);
   const [metadataProgress, setMetadataProgress] = useState<MetadataGenerationProgress | null>(null);
   const metadataGenerationRef = useRef(false);
+  const healthLoadedRef = useRef(false);
 
-  const loadLibraryHealth = useCallback(async () => {
-    setHealthLoading(true);
+  const loadLibraryHealth = useCallback(async (silent = false) => {
+    if (!silent || !healthLoadedRef.current) setHealthLoading(true);
     setHealthError(null);
     try {
-      setLibraryHealth(await api.getLibraryHealth());
+      const next = await api.getLibraryHealth();
+      healthLoadedRef.current = true;
+      setLibraryHealth(next);
     } catch (error) {
       console.error('[health] failed to load:', error);
-      setLibraryHealth(null);
+      if (!healthLoadedRef.current) setLibraryHealth(null);
       setHealthError(error instanceof Error ? error.message : String(error));
     } finally {
       setHealthLoading(false);
@@ -51,7 +54,7 @@ export function useLibraryHealth({ notify }: UseLibraryHealthOptions) {
       setGeneratingHealthThumbnails(false);
       notify(`缩略图生成失败：${error instanceof Error ? error.message : String(error)}`, 'danger');
     } finally {
-      await loadLibraryHealth();
+      await loadLibraryHealth(true);
     }
   }, [generatingHealthThumbnails, loadLibraryHealth, notify]);
 
@@ -89,7 +92,7 @@ export function useLibraryHealth({ notify }: UseLibraryHealthOptions) {
             progress.failed ? 'info' : 'success',
           );
         }
-        void loadLibraryHealth();
+        void loadLibraryHealth(true);
       }
     });
     return () => { off?.(); };

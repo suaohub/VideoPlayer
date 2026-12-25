@@ -1,4 +1,4 @@
-import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { api } from '../api';
 import { isVideoFile } from '../media';
 import { needsOrganizingVideo } from '../organizePaths';
@@ -41,18 +41,26 @@ export function useOrganizeWorkflow({
   const [organizePreviewLoading, setOrganizePreviewLoading] = useState(false);
   const [organizePreviewCategoryId, setOrganizePreviewCategoryId] = useState<number | null>(null);
   const [organizing, setOrganizing] = useState(false);
+  const organizePreviewLoadedRef = useRef(false);
+  const organizePreviewRequestIdRef = useRef(0);
 
+  // 仅首次冷加载展示 loading，后续快速分类/盖章时静默原地更新，避免侧栏整理树闪空与顶栏按钮宽度抖动。
   const loadOrganizePreview = useCallback(async () => {
-    setOrganizePreviewLoading(true);
+    const requestId = ++organizePreviewRequestIdRef.current;
+    if (!organizePreviewLoadedRef.current) setOrganizePreviewLoading(true);
     try {
       const list = await api.getVideos({
         mediaType: 'video',
         sortBy: 'name',
         sortDir: 'asc',
       });
+      if (requestId !== organizePreviewRequestIdRef.current) return;
+      organizePreviewLoadedRef.current = true;
       setOrganizePreviewVideos(list.filter((video) => video.organize_category_id != null));
     } finally {
-      setOrganizePreviewLoading(false);
+      if (requestId === organizePreviewRequestIdRef.current) {
+        setOrganizePreviewLoading(false);
+      }
     }
   }, []);
 

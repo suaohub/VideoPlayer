@@ -237,6 +237,59 @@
       await click(nav('概览'));
       assert(!document.querySelector('.overview-continue-card'), 'Continue watching was not refreshed');
     },
+    overviewClickStability: async () => {
+      localStorage.setItem('playback:1', JSON.stringify({ path: '1', position: 45, duration: 120, last_played_at: Date.now() - 60_000, completed: 0 }));
+      await click(nav('媒体库'));
+      await click(nav('概览'));
+      await wait(() => document.querySelector('.overview-continue-card') && document.querySelector('.overview-poster-grid-card'));
+      await pause(650);
+      const page = document.querySelector('.overview-page');
+      assert(page, 'Overview page missing');
+      let sawOverviewLoading = false;
+      const observer = new MutationObserver(() => {
+        if (page.querySelector('.overview-loading')) sawOverviewLoading = true;
+      });
+      observer.observe(page, { childList: true, subtree: true });
+      const trackedSelectors = ['.app-topbar', '.overview-featured-layout', '#overview-continue', '.overview-library-strip', '#overview-recent'];
+      const measure = () => trackedSelectors.map((selector) => {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        return { selector, top: Math.round(rect.top), height: Math.round(rect.height) };
+      });
+      const clickTargets = ['.overview-hero-feature', '.overview-pick-card', '.overview-continue-card', '.overview-poster-grid-card'];
+      try {
+        for (const selector of clickTargets) {
+          const target = page.querySelector(selector);
+          assert(target, `Missing overview click target: ${selector}`);
+          const baseline = measure();
+          let maxDrift = 0;
+          let driftedSelector = '';
+          let sampling = true;
+          const tick = () => {
+            const current = measure();
+            for (let i = 0; i < baseline.length; i += 1) {
+              if (!baseline[i] || !current[i]) continue;
+              const drift = Math.max(Math.abs(current[i].top - baseline[i].top), Math.abs(current[i].height - baseline[i].height));
+              if (drift > maxDrift) {
+                maxDrift = drift;
+                driftedSelector = baseline[i].selector;
+              }
+            }
+            if (sampling) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+          target.click();
+          await pause(260);
+          sampling = false;
+          assert(!sawOverviewLoading, `Clicking ${selector} flashed .overview-loading`);
+          assert(maxDrift <= 1, `Clicking ${selector} shifted ${driftedSelector} by ${maxDrift}px`);
+        }
+      } finally {
+        observer.disconnect();
+      }
+      localStorage.removeItem('playback:1');
+    },
     overviewWallpaper: async () => {
       await click(nav('概览'));
       await wait(() => document.querySelector('.overview-page'));

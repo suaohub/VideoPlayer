@@ -4291,6 +4291,10 @@ button[aria-busy='true'] {
 .video-grid-content-list .video-list-row:nth-child(8) { animation-delay: 196ms; }
 .video-grid-content-list .video-list-row:nth-child(9) { animation-delay: 224ms; }
 .video-grid-content-list .video-list-row:nth-child(10) { animation-delay: 252ms; }
+.video-grid-content.is-scrolled .video-card,
+.video-grid-content.is-scrolled .video-list-row {
+  animation: none;
+}
 
 .folder-tree-item,
 .organize-preview-category,
