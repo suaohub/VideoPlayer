@@ -425,7 +425,7 @@ export function Overview({
             {validContinue.map(({ item, video }) => {
               const progress = item.duration && item.duration > 0 ? item.position / item.duration : 0;
               const isReadingItem = isTextFile(video.path) || isComicExt(video.ext);
-              return <MediaCard key={`${item.path}-${item.last_played_at}`} video={video} className="overview-continue-card" progress={progress} meta={`${mediaKind(item)} · ${Math.round(Math.min(1, progress) * 100)}% · ${formatRelativeTime(item.last_played_at, isReadingItem ? '刚刚阅读' : '刚刚播放')}`} onPlay={onPlay} playlist={validContinue.map((entry) => entry.video)} />;
+              return <MediaCard key={item.path} video={video} className="overview-continue-card" progress={progress} meta={`${mediaKind(item)} · ${Math.round(Math.min(1, progress) * 100)}% · ${formatRelativeTime(item.last_played_at, isReadingItem ? '刚刚阅读' : '刚刚播放')}`} onPlay={onPlay} playlist={validContinue.map((entry) => entry.video)} />;
             })}
           </div>
         </section>

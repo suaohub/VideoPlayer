@@ -245,6 +245,7 @@ function App() {
   const [overviewLoading, setOverviewLoading] = useState(true);
 
   const overviewRequestId = useRef(0);
+  const overviewLoadedRef = useRef(false);
   const videosRequestId = useRef(0);
   const loadedVideosFilterKeyRef = useRef<string | null>(null);
   const [contentTransitionKey, setContentTransitionKey] = useState(0);
@@ -374,10 +375,10 @@ function App() {
     }
   }, [notify, selectedFolderIds, search, showFavorited, showFavoritedInList, mediaType, sortBy, sortDir]);
 
-  // 概览页按需加载摘要数据
+  // 概览页按需加载摘要数据：仅首次冷加载展示 loading，后续静默原地刷新避免下方区块上下抖动。
   const loadOverview = useCallback(async () => {
     const requestId = ++overviewRequestId.current;
-    setOverviewLoading(true);
+    if (!overviewLoadedRef.current) setOverviewLoading(true);
     try {
       const [recentPlayback, recentAdded, favorites, totalVideos, videoFolders, totalFavorites] = await Promise.all([
         api.getRecentPlayback(100),
@@ -388,6 +389,7 @@ function App() {
         api.getFavoritedCount('video'),
       ]);
       if (requestId !== overviewRequestId.current) return;
+      overviewLoadedRef.current = true;
       setOverviewRecentPlayback(recentPlayback.filter((item) => !isUnmountedPath(item.path)));
       setOverviewRecentAdded(recentAdded.filter((video) => !isUnmountedPath(video.path)));
       setOverviewFavorites(favorites.filter((video) => !isUnmountedPath(video.path)));
