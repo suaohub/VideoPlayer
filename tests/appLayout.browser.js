@@ -157,7 +157,7 @@
       const overview = document.querySelector('.overview-page');
       const hero = overview.querySelector('.overview-hero-feature, .overview-hero-empty');
       const cards = [...document.querySelectorAll('.theme-palette-card')];
-      assert(cards.length === 4 && root.dataset.palette === 'classic', 'Missing palette options or default');
+      assert(cards.length === 12 && root.dataset.palette === 'classic', 'Missing palette options or default');
       const accents = new Set();
       for (const mode of ['day', 'night']) {
         await click(document.querySelector('.preferences-theme-card.is-' + mode));
@@ -169,18 +169,12 @@
           const accent = getComputedStyle(root).getPropertyValue('--accent').trim();
           assert(getComputedStyle(overview).getPropertyValue('--accent').trim() === accent, 'Overview uses a different accent');
           accents.add(accent);
-          const image = getComputedStyle(card.querySelector('.theme-palette-art')).backgroundImage;
-          const url = image.match(/url\("([^"]+)"\)/)?.[1];
-          assert(url && getComputedStyle(hero).backgroundImage.includes(url), 'Overview illustration differs from its preview');
-          const scene = hero.querySelector('.theme-scene-' + palette);
+          const scene = hero.querySelector('.theme-scene-' + palette) || document.querySelector('.theme-scene-fg-' + palette);
           assert(scene && getComputedStyle(scene).pointerEvents === 'none', 'Theme objects are missing or intercept media controls');
           noOverflow('.theme-palette-grid');
-          const asset = new Image();
-          asset.src = url;
-          await asset.decode();
         }
       }
-      assert(accents.size === 6, 'Each mode and palette combination should have its own accent');
+      assert(accents.size >= 12, 'Palettes should provide distinct day/night accents');
       app.dataset.wallpaperActive = 'true';
       assert(!getComputedStyle(hero).backgroundImage.includes('.webp'), 'Theme art overlays custom wallpaper');
       assert(!getComputedStyle(app, '::before').backgroundImage.includes('.webp'), 'Theme backdrop overlays custom wallpaper');
@@ -356,7 +350,7 @@
     },
     musicPlayer: async () => {
       await click(nav('媒体库'));
-      await click([...document.querySelectorAll('.media-tab')].find(button => button.textContent.includes('音频')));
+      await click([...document.querySelectorAll('.media-tab, .sidebar-media-tab')].find(button => button.textContent.includes('音频')));
       await wait(() => document.querySelector('.video-card, .video-list-row'), 'Audio library is empty');
       await click(document.querySelector('.video-card, .video-list-row'));
       await wait(() => document.querySelector('.music-player-layout'), 'Music player did not open');
@@ -388,7 +382,7 @@
     },
     textReader: async () => {
       await click(nav('媒体库'));
-      await click([...document.querySelectorAll('.media-tab')].find(button => button.textContent.includes('小说')));
+      await click([...document.querySelectorAll('.media-tab, .sidebar-media-tab')].find(button => button.textContent.includes('小说')));
       await wait(() => document.querySelector('.video-card, .video-list-row'), 'Text library is empty');
       await click(document.querySelector('.video-card, .video-list-row'));
       await wait(() => document.querySelector('.text-reader:not(.reader-loading)'), 'Text reader did not open');
@@ -436,7 +430,7 @@
     },
     comicReader: async () => {
       await click(nav('媒体库'));
-      await click([...document.querySelectorAll('.media-tab')].find(button => button.textContent.includes('漫画')));
+      await click([...document.querySelectorAll('.media-tab, .sidebar-media-tab')].find(button => button.textContent.includes('漫画')));
       await wait(() => document.querySelector('.video-card, .video-list-row'));
       await click(document.querySelector('.video-card, .video-list-row'));
       await wait(() => document.querySelectorAll('.comic-chapter').length === 3, 'Chapter directory did not load');

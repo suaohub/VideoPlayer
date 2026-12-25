@@ -8,7 +8,7 @@ const root = resolve(tmpdir());
 const directory = await mkdtemp(join(root, 'medianest-merge-view-'));
 try {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'));
-  await build({ entryPoints: ['tests/videoMerge.fixture.tsx'], bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', define: { __APP_VERSION__: JSON.stringify(version) }, loader: { '.svg': 'dataurl', '.webp': 'file' }, outfile: join(directory, 'fixture.js') });
+  await build({ entryPoints: ['tests/videoMerge.fixture.tsx'], bundle: true, platform: 'browser', format: 'iife', jsx: 'automatic', define: { __APP_VERSION__: JSON.stringify(version) }, loader: { '.svg': 'dataurl', '.webp': 'file', '.png': 'file' }, outfile: join(directory, 'fixture.js') });
   await writeFile(join(directory, 'index.html'), '<!doctype html><html data-theme="day"><head><meta charset="utf-8"><link rel="stylesheet" href="fixture.css"><style>html,body,#root{height:100%;margin:0;overflow:hidden}</style></head><body><div id="root"></div><script src="fixture.js"></script></body></html>');
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   let diagnostics = '';

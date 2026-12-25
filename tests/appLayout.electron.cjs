@@ -16,7 +16,13 @@ app.whenReady().then(async () => {
     if (level >= 2) diagnostics.push(message);
   });
   const results = [];
-  const run = source => win.webContents.executeJavaScript(source);
+  const run = async source => {
+    try {
+      return await win.webContents.executeJavaScript(source);
+    } catch (error) {
+      throw new Error(`Failed step [${source.slice(0, 80)}]: ${error.message || error}`);
+    }
+  };
   const capture = async name => {
     if (!process.env.MEDIANEST_APP_SCREENSHOTS) return;
     fs.mkdirSync(process.env.MEDIANEST_APP_SCREENSHOTS, { recursive: true });
@@ -91,7 +97,7 @@ app.whenReady().then(async () => {
     results.push('Each palette has working artwork and distinct day/night accents, and custom wallpaper takes priority');
     if (process.env.MEDIANEST_APP_SCREENSHOTS) {
       for (const mode of ['day', 'night']) {
-        for (const palette of ['sunset', 'forest', 'lunar']) {
+        for (const palette of ['sakura', 'snow', 'maple']) {
           await run(`window.appLayoutCheck.showThemeScene("${mode}", "${palette}")`);
           await capture(`scene-${palette}-${mode}`);
         }
@@ -176,14 +182,14 @@ app.whenReady().then(async () => {
     await run("[...document.querySelectorAll('.sidebar-nav-item')].find(button => button.querySelector('span')?.textContent === '文件分析').click()");
     await run('window.appLayoutCheck.waitForResize()');
     await capture('analysis-night-960');
-    await run('localStorage.setItem("setting:themePalette", "lunar")');
+    await run('localStorage.setItem("setting:themePalette", "maple")');
     await win.loadFile(path.join(directory, 'index.html'));
     await run(fs.readFileSync(path.join(__dirname, 'appLayout.browser.js'), 'utf8'));
-    if (await run('document.documentElement.dataset.palette') !== 'lunar') throw new Error('Saved palette did not restore on reload');
+    if (await run('document.documentElement.dataset.palette') !== 'maple') throw new Error('Saved palette did not restore on reload');
     results.push('Palette selection restores on reload');
     win.setSize(960, 800);
     await run('window.appLayoutCheck.waitForResize()');
-    for (const palette of ['sunset', 'forest', 'lunar']) {
+    for (const palette of ['sakura', 'snow', 'maple']) {
       await run(`window.appLayoutCheck.showThemeScene("night", "${palette}")`);
       await capture(`scene-${palette}-960`);
     }
@@ -192,7 +198,7 @@ app.whenReady().then(async () => {
     await run('window.appLayoutCheck.waitForResize()');
     const themedGrid = await run(`(() => {
       const card = document.querySelector('.video-card');
-      return card && card.querySelector('.video-card-copy') && getComputedStyle(card).borderTopRightRadius === '18px';
+      return card && card.querySelector('.video-card-copy') && getComputedStyle(card).borderTopRightRadius === '16px';
     })()`);
     if (!themedGrid) throw new Error('Theme treatment is missing from real grid cards');
     await capture('grid-lunar-960');

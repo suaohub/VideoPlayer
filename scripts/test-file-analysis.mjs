@@ -14,7 +14,7 @@ try {
     name: 'isolated-analysis-db', setup(builder) {
       builder.onResolve({ filter: /^\.\/db$/ }, () => ({ path: 'db', namespace: 'analysis' }));
       builder.onResolve({ filter: /^\.\/thumbnail$/ }, () => ({ path: 'thumbnail', namespace: 'analysis' }));
-      builder.onLoad({ filter: /.*/, namespace: 'analysis' }, ({ path }) => ({ contents: path === 'db' ? 'export const getDb = () => globalThis.analysisTestDb;' : 'export const normalizeThumbnailUrl = value => value;' }));
+      builder.onLoad({ filter: /.*/, namespace: 'analysis' }, ({ path }) => ({ contents: path === 'db' ? 'export const getDb = () => globalThis.analysisTestDb; export const isVideosFtsEnabled = () => false;' : 'export const normalizeThumbnailUrl = value => value;' }));
     },
   }] });
   await build({ absWorkingDir: root, entryPoints: ['src/fileAnalysis.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: join(directory, 'analysis.cjs') });

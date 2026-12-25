@@ -13,7 +13,7 @@ try {
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   await build({
     absWorkingDir: root, entryPoints: ['tests/startup.fixture.tsx'], bundle: true,
-    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file' },
+    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file', '.png': 'file' },
     define: { __APP_VERSION__: JSON.stringify(version) }, outfile: join(directory, 'fixture.js'),
   });
   const logoUrl = pathToFileURL(join(root, 'assets/medianest-mark.svg')).href;

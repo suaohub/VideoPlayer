@@ -47,9 +47,9 @@ app.whenReady().then(async () => {
     for (const settings of [
       { theme: 'night', width: 1280 },
       { theme: 'day', width: 960 },
-      { theme: 'night', width: 1280, palette: 'sunset' },
-      { theme: 'day', width: 960, palette: 'forest' },
-      { theme: 'night', width: 960, palette: 'lunar' },
+      { theme: 'night', width: 1280, palette: 'sakura' },
+      { theme: 'day', width: 960, palette: 'snow' },
+      { theme: 'night', width: 960, palette: 'maple' },
       { theme: 'night', width: 960, slow: true },
       { theme: 'night', width: 960, fullscreen: true },
       { theme: 'day', width: 960, reduced: true },
@@ -86,7 +86,7 @@ app.whenReady().then(async () => {
         assert(loading.theme === settings.theme, 'Splash changed the selected theme');
         assert(loading.palette === (settings.palette ?? 'classic'), 'Splash changed the selected palette');
         await win.webContents.executeJavaScript(`(() => {
-          for (const selector of ['.splash-title', '.splash-copy', '.splash-mark', '.splash-visual']) {
+          for (const selector of ['.splash-title', '.splash-copy', '.splash-mark', '.splash-aperture-rig']) {
             const rect = document.querySelector(selector).getBoundingClientRect();
             if (rect.left < 0 || rect.right > innerWidth || rect.top < 0 || rect.bottom > innerHeight) throw new Error('Splash content is clipped: ' + selector);
           }

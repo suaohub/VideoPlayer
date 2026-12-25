@@ -1,15 +1,48 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import Database from 'better-sqlite3';
+import { fileURLToPath } from 'node:url';
+
+async function loadBetterSqlite3() {
+  try {
+    const mod = await import('better-sqlite3');
+    const Database = mod.default;
+    // better-sqlite3 loads the native .node addon lazily in the constructor.
+    const probe = new Database(':memory:');
+    probe.close();
+    return Database;
+  } catch (error) {
+    // When better-sqlite3 is rebuilt against Electron's Node ABI, system Node
+    // throws ERR_DLOPEN_FAILED. Re-run this script under Electron's Node runtime
+    // so `npm test` works consistently in both CI and Electron dev workspaces.
+    if (error && error.code === 'ERR_DLOPEN_FAILED' && !process.versions.electron) {
+      const { default: electronPath } = await import('electron');
+      const scriptPath = fileURLToPath(import.meta.url);
+      const result = spawnSync(electronPath, [scriptPath], {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        stdio: 'inherit',
+        windowsHide: true,
+      });
+      if (result.error) throw result.error;
+      process.exit(result.status ?? 1);
+    }
+    throw error;
+  }
+}
+
+const Database = await loadBetterSqlite3();
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'medianest-db-hardening-'));
 const dbPath = path.join(tempDir, 'videoplayer.db');
 const backupPath = path.join(tempDir, 'backup.db');
 
+let db = null;
+let verifyDb = null;
+
 try {
-  const db = new Database(dbPath);
+  db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.pragma('busy_timeout = 5000');
@@ -48,6 +81,7 @@ try {
   `);
 
   // 1) Simulate legacy orphan rows created before foreign_keys = ON
+  db.pragma('foreign_keys = OFF');
   db.prepare(`INSERT INTO folders (id, path, name, parent_id) VALUES (1, 'D:\\Media', 'Media', NULL)`).run();
   db.prepare(`INSERT INTO folders (id, path, name, parent_id) VALUES (2, 'D:\\Media\\Orphan', 'Orphan', 999)`).run();
   db.prepare(`INSERT INTO videos (id, path, name, ext, folder_id) VALUES (10, 'D:\\Media\\剧集_01%测试.mp4', '剧集_01%测试.mp4', '.mp4', 1)`).run();
@@ -87,13 +121,31 @@ try {
 
   // 4) Verify online hot backup produces a valid SQLite copy
   await db.backup(backupPath);
-  const verifyDb = new Database(backupPath, { readonly: true });
+  verifyDb = new Database(backupPath, { readonly: true });
   assert.equal(verifyDb.pragma('quick_check', { simple: true }), 'ok');
   assert.equal(verifyDb.prepare('SELECT COUNT(*) AS c FROM videos').get().c, 2);
   verifyDb.close();
+  verifyDb = null;
+
+  try {
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  } catch {
+    // best effort checkpoint before closing
+  }
   db.close();
+  db = null;
 
   console.log('[test-db-hardening] OK: FK cascade, orphan cleanup, FTS5 trigram, and online backup passed.');
 } finally {
-  fs.rmSync(tempDir, { recursive: true, force: true });
+  if (verifyDb) {
+    try { verifyDb.close(); } catch { /* ignore */ }
+  }
+  if (db) {
+    try { db.close(); } catch { /* ignore */ }
+  }
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 120 });
+  } catch {
+    // Windows AV/indexer can briefly lock a freshly closed temp SQLite file.
+  }
 }

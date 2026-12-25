@@ -31,6 +31,7 @@ function Fixture() {
     <main className="library-main" style={{ width, minWidth: 0, flex: '0 0 auto' }}>
       <div className="library-list-header">
         <LibraryToolbar
+          showMediaTabs
           mediaType={mediaType} onMediaTypeChange={setMediaType}
           filteredCount={123456} videoCount={9876543} currentSizeLabel="123.45 TB"
           sortBy={sortBy} onSortByChange={setSortBy}

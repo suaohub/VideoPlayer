@@ -37,7 +37,7 @@ function clock() {
 function setup(rows, cpuCount = 1) {
   const time = clock(), files = new Map(rows.map(row => [row.path, 100]));
   const calls = [], failures = [], progress = [], ready = [];
-  const config = { slow: false, basicDelay: 2, fullDelay: 2, reservedColor: false, stalledHardware: false };
+  const config = { slow: false, slowPaths: null, basicDelay: 2, fullDelay: 2, reservedColor: false, stalledHardware: false };
   const fs = {
     mkdirSync() {}, existsSync: file => files.has(file),
     statSync: file => { if (!files.has(file)) throw new Error('ENOENT'); return { size: files.get(file), isFile: () => files.get(file) !== -1 }; },
@@ -55,15 +55,16 @@ function setup(rows, cpuCount = 1) {
     child.kill = () => { call.killed = true; call.killedAt = time.now(); time.clearTimeout(timer); time.setTimeout(() => child.emit('close', null), 0); return true; };
     const hardware = args.includes('-hwaccels'), probe = bin === 'ffprobe';
     const full = probe && args.join(' ').includes('codec_name');
+    const isSlow = config.slow && (!config.slowPaths || args.some(arg => config.slowPaths.has(arg)));
     const stalledHardware = config.stalledHardware && args.includes('-hwaccel');
     const badColor = config.reservedColor && !args.join(' ').includes('setparams=');
-    const delay = hardware ? 1 : probe ? (full ? config.fullDelay : config.basicDelay) : config.slow || stalledHardware ? 10000 : 2;
+    const delay = hardware ? 1 : probe ? (full ? config.fullDelay : config.basicDelay) : isSlow || stalledHardware ? 10000 : 2;
     timer = time.setTimeout(() => {
       if (hardware) child.stdout.emit('data', 'cuda');
       else if (probe) child.stdout.emit('data', JSON.stringify({ format: { duration: '12' }, streams: [{ codec_type: 'video', width: 640, height: 360, ...(full ? { codec_name: 'h264', pix_fmt: 'yuv420p' } : {}) }] }));
       else if (badColor) child.stderr.emit('data', 'Unsupported input: fmt:nv12 csp:bt709 prim:reserved trc:reserved');
-      else if (!config.slow && !stalledHardware) files.set(args.at(-1), 100);
-      child.emit('close', !hardware && !probe && (config.slow || stalledHardware || badColor) ? 1 : 0);
+      else if (!isSlow && !stalledHardware) files.set(args.at(-1), 100);
+      child.emit('close', !hardware && !probe && (isSlow || stalledHardware || badColor) ? 1 : 0);
     }, delay);
     return child;
   };
@@ -144,7 +145,7 @@ const row = (id, overrides = {}) => ({ id, path: `C:/media/${id}.mp4`, ext: '.mp
 // One 30-second budget includes the initial probe and every decoder fallback.
 {
   const rows = [row(1), row(2)], state = setup(rows);
-  state.config.slow = true; state.config.basicDelay = 4000;
+  state.config.slow = true; state.config.slowPaths = new Set([rows[0].path]); state.config.basicDelay = 4000;
   state.queue.enqueueThumbnails([1, 2]);
   await state.time.advance(29999);
   assert.equal(state.queue.getThumbnailProgress().failed, 0);

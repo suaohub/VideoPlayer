@@ -119,11 +119,11 @@ Object.assign(window, {
     await wait(() => document.querySelector('.merge-excluded')?.textContent === '已排除 2 个', 'Measured duration did not exclude a long clip');
     const h264 = lane('H.264'), hevc = lane('HEVC');
     assert(laneClips(h264) === '1,2,3' && laneClips(hevc) === '4,5', 'Initial grouping excluded audio and duplicates and normalized codec labels');
-    assert(h264.textContent?.includes('需转码合并') && hevc.textContent?.includes('极速无损拼接'),
+    assert(h264.textContent?.includes('需转码') && hevc.textContent?.includes('无损秒拼'),
       'Matching codecs with different frame rates still require encoding');
-    assert(hevc.textContent?.includes('01:20') && hevc.textContent.includes('预估大小'), 'Group totals report duration and source size estimate');
+    assert(hevc.textContent?.includes('01:20') && hevc.textContent.includes('510 MB'), 'Group totals report duration and source size estimate');
     await button('AV1');
-    assert(hevc.hidden && document.body.textContent?.includes('没有符合筛选条件的视频'), 'Codec filter hides unrelated groups');
+    assert(hevc.hidden && document.body.textContent?.includes('因超过 5 分钟被隐藏'), 'Codec filter hides unrelated groups');
     await select('长视频时长阈值', '10');
     assert(laneClips(lane('AV1')) === '6,7', 'Threshold includes videos exactly at the limit');
     await click('[role="switch"]');
@@ -141,7 +141,7 @@ Object.assign(window, {
     assert(laneClips(h264) === '2,3,1' && query<HTMLSelectElement>('select', h264).value === 'manual',
       'Keyboard-accessible manual moves adopt the visible sequence');
     const initialProbes = probes;
-    await button('新建空白分组');
+    await button('新建分组');
     const custom = query('[data-merge-lane^="custom:"]');
     await input(query('input', custom), '混剪草稿');
     await pressCardKey(3, 'ArrowRight');
@@ -149,7 +149,7 @@ Object.assign(window, {
     await pressCardKey(4, 'ArrowRight');
     assert(laneClips(custom) === '3,4' && submit(custom).textContent?.includes('（转码）') && probes === initialProbes,
       'Moving between groups preserves inspection and correctly requires encoding');
-    assert(h264.textContent?.includes('极速无损拼接'), 'Removing the incompatible clip enables direct copy');
+    assert(h264.textContent?.includes('无损秒拼'), 'Removing the incompatible clip enables direct copy');
     await button('H.264');
     assert(laneClips(custom) === '3' && custom.textContent?.includes('提交时包含本组全部片段'), 'Filtering is display-only and reports hidden clips');
     await button('全部');
@@ -170,7 +170,7 @@ Object.assign(window, {
       && submissions[0].outputSettings?.width === 1080 && submissions[0].outputSettings?.fps === 24 && submissions[0].outputSettings?.fit === 'cover',
       'Submit snapshots only the chosen group, in order, with its export settings');
     assert(laneClips(h264) === '2,1' && !submit(h264).disabled, 'Unsubmitted groups stay editable');
-    await button('退出合并模式');
+    await button('退出');
     assert(query('.merge-view').hidden, 'Exit hides the workbench');
     hideBoard = false; render(); await pause();
     assert(query<HTMLInputElement>('input', custom).value === '混剪草稿' && laneClips(custom) === '3,4', 'Reopening restores the draft');
@@ -179,7 +179,7 @@ Object.assign(window, {
       'Reset restores automatic grouping and order');
     await pressCardKey(1, 'Delete');
     assert(laneClips(h264) === '2,3', 'Clip can be removed from the draft');
-    await button('恢复已移出的 1 个片段');
+    await button('恢复已移出 (1)');
     assert(laneClips(h264) === '1,2,3', 'Clip can be restored');
     results.push('Independent sorting, accessible cross-group moves, reset, per-group output and retained draft');
 
@@ -270,7 +270,7 @@ Object.assign(window, {
     submit(hevc).click();
     await wait(() => query('.merge-view .merge-toolbar-status').textContent?.includes('(2)'), 'Second group was not queued');
     assert(started.length === 1 && !document.querySelector('.merge-task-panel'), 'Submission remains in the workbench and uses one encoder at a time');
-    await button('退出合并模式');
+    await button('退出');
     assert(!document.querySelector('.merge-view:not([hidden])') && document.querySelector('.library-content-toolbar'), 'Exit restores the regular library');
     assert(query('.primary-toolbar-row .merge-toolbar-status').textContent?.includes('(2)'), 'Background tasks remain visible in the regular toolbar');
     const firstOutput = 'F:/one/合并成品.mp4';

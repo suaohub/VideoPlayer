@@ -29,7 +29,7 @@ try {
       };
       api.onEnded = cb => { ended.add(cb); return () => ended.delete(cb); };
       window.emitTestAudioEnded = () => { for (const cb of [...ended]) cb(); };` + captionTaskFixture, resolveDir: root, loader: 'tsx' }, bundle: true,
-    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file' },
+    platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.svg': 'dataurl', '.webp': 'file', '.png': 'file' },
     define: { __APP_VERSION__: JSON.stringify(version) },
     outfile: join(directory, 'fixture.js'),
   });
