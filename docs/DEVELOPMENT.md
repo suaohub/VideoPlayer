@@ -1,166 +1,122 @@
-# MediaNest 开发方案与进度
+# MediaNest 开发指南与架构文档（v1.8.6）
 
-> 本文档面向接手开发者。项目只支持 Windows，后续开发不保留 macOS/Linux 兼容路径，避免兼容分支影响 Windows 主路径性能与复杂度。
+> 本文档面向参与或接手开发的工程师。MediaNest 仅面向 **Windows x64**，主路径不维护 macOS/Linux 兼容分支。
 
-## 一、技术选型
+## 一、技术栈与构建链路
 
-| 层 | 选型 | 理由 |
-|---|---|---|
-| 应用框架 | Electron | 复杂 UI（瀑布流、主题、键盘导航）用 Web 技术最快，且能嵌入 mpv |
-| 前端 | React + TypeScript + Vite | 组件化，配合虚拟滚动处理海量列表 |
-| 播放内核 | mpv（libmpv/FFmpeg） | 格式支持最全，硬解成熟，控件可完全自定义 |
-| 缩略图/元数据 | FFmpeg（ffprobe + 抽帧） | 抽关键帧生成缩略图，读分辨率算宽高比 |
-| 本地数据库 | SQLite（better-sqlite3） | 海量元数据的索引、过滤、去重必须落库 |
-| 主进程构建 | esbuild | 快速把 TS 主进程/preload 打包为 CJS |
+| 层次 | 选型 | 说明 |
+| --- | --- | --- |
+| 应用容器 | Electron 31 | 无边框窗口，`contextIsolation: true`，`sandbox: true`，单实例锁 |
+| 前端渲染 | React 19 + TypeScript 7 + Vite 8 | 输出至 `dist/renderer/`，`@dnd-kit` 拖拽，`lucide-react` 图标，`opencc-js` 简繁转换 |
+| 主进程编译 | esbuild（[electron/build.mjs](file:///d:/CodeStore/VideoPlayer/electron/build.mjs)） | 编译 `electron/main.ts` 与 `electron/preload.ts` 为 CJS（`dist/electron/*.cjs`）并同步 `osc.lua` |
+| 本地数据库 | `better-sqlite3`（SQLite WAL + FTS5 trigram） | 主进程独占访问，通过 IPC 向渲染进程提供查询接口 |
+| 外部工具链 | mpv / FFmpeg / ffprobe / whisper.cpp | 播放走 mpv JSON IPC；抽帧、合并、压缩、指纹走 FFmpeg；转写按需下载 whisper.cpp |
+| 安装包打包 | `electron-builder`（NSIS x64） | 输出至 `release/v<version>/`，`better-sqlite3` 走 `asarUnpack` |
 
 ---
 
-## 二、架构
+## 二、代码目录与模块架构
 
+```text
+MediaNest/
+├── electron/
+│   ├── main.ts                 # 生命周期、窗口创建、单实例锁、自定义协议与 IPC 装配入口
+│   ├── preload.ts              # contextBridge 暴露 window.electronAPI
+│   ├── ipc/                    # 按业务域拆分的 IPC 处理器注册模块
+│   │   ├── context.ts          # 共享 IpcContext、路径白名单与活跃任务引用
+│   │   ├── playback.ts         # mpv 播放、快捷键、断点历史、文本/漫画/音乐与音频转文字
+│   │   ├── mediaWorkbench.ts   # 视频合并、压缩、双画面对比、查重、片头片尾、文件分析、悬停预览
+│   │   ├── organize.ts         # 整理分类 CRUD、空目录清理与全库/目录归档移动
+│   │   ├── library.ts          # 导入/刷新、查询、健康中心、缩略图/元数据、收藏与删除/回收站
+│   │   └── system.ts           # 窗口控制、偏好读写、统一任务中心、DB 备份恢复、日志与目录监听
+│   ├── db.ts / queries.ts / dbBackup.ts
+│   ├── scanner.ts / folderWatcher.ts / pathGuard.ts
+│   ├── mpv.ts / mpvInput.ts / osc.lua / shortcuts.ts
+│   ├── thumbnail.ts / thumbnailQueue.ts / thumbnailFailures.ts / mediaMetadata.ts
+│   ├── mediaTools.ts           # FFmpeg/ffprobe 与可选 HEVC FFmpeg 动态探测
+│   ├── merge.ts / compress.ts / duplicates.ts / introOutroTrim.ts / hoverPreview.ts
+│   ├── comics.ts / comicReadingCache.ts / musicArtwork.ts
+│   ├── audioTranscription.ts / audioCaptionTasks.ts
+│   └── health.ts / cacheManager.ts / taskManager.ts / logger.ts
+├── src/
+│   ├── App.tsx                 # 应用主壳、路由视图切换与 React.lazy 按需分包组装
+│   ├── api.ts / types.ts       # 前端 IPC 封装（含浏览器 UI 预览 Mock 回退）
+│   ├── organizePaths.ts        # 整理目标路径与待整理状态纯函数
+│   ├── hooks/                  # 从 App 抽离的领域状态 Hooks
+│   │   ├── usePreferences.ts           # 持久化用户偏好、主题切换、壁纸与输出目录
+│   │   ├── useThemeInteractiveState.ts # 圣诞与诗意主题互动状态
+│   │   ├── useWindowChrome.ts          # 窗口最大化/全屏、侧栏拖拽缩放与移动磁盘轮询
+│   │   ├── useLibraryHealth.ts         # 健康中心诊断、缩略图加速与全速编码探测
+│   │   ├── useOrganizeWorkflow.ts      # 整理分类管理、预览与执行整理
+│   │   └── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
+│   ├── components/             # AppSidebar、Toolbar、Overview、VideoGrid 及各懒加载工作台/阅读器
+│   └── masonry.ts / listLayout.ts / spatialNav.ts / treemap.ts / compressAdvice.ts / merge*.ts
+├── media-tools/                # 可选外部工具目录（media-tools/hevc/ 由 .gitignore 忽略）
+├── scripts/                    # 单元/集成测试运行脚本与辅助工具
+└── tests/                      # Electron 与浏览器夹具测试
 ```
-Electron 主进程 (Node/CJS)
-├─ 文件扫描服务 scanner.ts（递归遍历、目录树与标签入库）
-├─ SQLite 数据层 db.ts + 查询层 queries.ts
-├─ mpv 进程管理 main.ts（spawn mpv + JSON IPC over Windows named pipe）
-└─ IPC 网关（ipcMain.handle）──┐
-                               │ contextBridge (preload.ts)
-渲染进程 (React)               ┘
-├─ 主页面 App.tsx：Toolbar / TagBar / FolderTree / VideoGrid
-├─ 全局状态：过滤条件、焦点、主题、播放状态
-└─ 全屏播放器容器（对接 mpv）
-```
 
-设计原则：重活（扫描、抽帧、解码）全在主进程/独立进程，渲染进程只管 UI。
-
-### mpv 控制机制（已实现）
-
-- 主进程 `spawn` mpv 子进程，带 `--input-ipc-server=<socket>` 开启 JSON IPC
-- socket 固定使用 Windows 命名管道 `\\.\pipe\mpv-*`
-- 主进程连上该 socket，发送命令（`cycle pause`、`seek`、`set_property volume/speed` 等）
-- 通过 `observe_property` 订阅 `time-pos`/`duration`/`pause`/`volume`/`speed`，转发给渲染进程更新 UI（用户用 mpv 原生键位改音量/倍速时，DOM 控制栏也会同步）
-- 通过 `keybind ENTER quit` 让 mpv 内按回车即退出；mpv 退出时主进程把 Electron 窗口拉回前台，实现「回车返回列表」
-
-### 播放策略（重要变更）
-
-早期方案是渲染进程用 HTML5 `<video>` 试播、失败再回退 mpv。因 Chromium 媒体栈解不了 HEVC / 10-bit / MKV / AVI 等（高码率片源常命中），该方案已废弃。
-
-**现在统一走 mpv**（内置 FFmpeg，格式全）：
-- `InternalPlayer.tsx` 挂载即调 `play-video`，mpv 原生窗口嵌入应用内容区
-- 布局为「顶栏（DOM 48px）+ mpv 视频区 + 底部控制栏（DOM 64px）」三段，mpv 窗口几何避开上下两条 DOM 栏，规避 airspace 遮挡
-- 底部控制栏是纯 React/CSS（吃主题变量），复用上面的 IPC 通道
-
-### mpv 窗口嵌入（Windows）
-
-当前用 `SetParent` + `SetWindowPos`（经 PowerShell 调 Win32 API）把独立 mpv 窗口塞进主窗口内容区，随窗口 move/resize 同步几何。可工作。
-> 后续可选清理：改用 mpv 原生 `--wid=<HWND>` 直接嵌入，省掉每次 spawn PowerShell 的开销。
+### 关键架构设计原则
+- **重活隔离**：目录遍历、SQLite 查询、FFmpeg 抽帧/转码/指纹、mpv 进程与 whisper.cpp 推理全部留在主进程或独立子进程，渲染进程仅负责 UI 与交互。
+- **播放期磁盘 I/O 让路**：mpv 播放开始时调用 `setPlaybackIoActive(true)` 主动中止/暂停后台缩略图与编码探测，退出后恢复，避免磁盘与解码器争抢。
+- **自定义协议安全边界**：
+  - `thumb://`：仅限缩略图缓存目录内的 `.jpg`；
+  - `comic://`：经 [pathGuard.ts](file:///d:/CodeStore/VideoPlayer/electron/pathGuard.ts) 校验位于已导入媒体库或缓存内且为图片扩展名；
+  - `media://`：`wallpaper` 与 `compare` 受主进程内存路径白名单保护，`stream/<id>` 仅按数据库 `videos.id` 解析。
+- **外部工具自动探测**：
+  - **mpv**：`MPV_BIN` → `C:\Program Files\MPV Player\mpv.exe` → `PATH`；
+  - **FFmpeg / ffprobe**（[electron/mediaTools.ts](file:///d:/CodeStore/VideoPlayer/electron/mediaTools.ts)）：`FFMPEG_BIN`/`FFPROBE_BIN` → `resources/media-tools` → 常见安装目录 → 动态扫描 `%LOCALAPPDATA%\Microsoft\WinGet\Packages` 与 `WinGet\Links` → `PATH`。
 
 ---
 
-## 三、里程碑与进度
+## 三、开发环境搭建
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| M0 预研 | mpv 集成、IPC 控制、回车返回列表 | ✅ 完成 |
-| M1 导入分类 | 数据层、扫描、扁平标签、目录树、过滤 UI | ✅ Windows 上 SQLite 已跑通 |
-| M2 列表 | 缩略图生成（FFmpeg 抽帧）、瀑布流、横竖卡片 | ✅ 完成（虚拟滚动待补） |
-| M3 播放器 | mpv 主力播放 + 底部控制栏（进度/音量/倍速） | 🚧 控制栏完成；三种全屏模式待做 |
-| M4 交互 | 键盘方向导航 + 对角组合键、随机打乱/连播 | ✅ 空间导航 + 打乱完成（连播待补） |
-| M5 打磨 | 悬浮预览、进度记忆、性能优化、异常处理、打包 | ⬜ 未开始 |
+### 1. 环境依赖
+- Windows 10 / 11（x64）
+- Node.js 22+（CI 使用 Node 22）
+- Visual Studio Build Tools（编译 `better-sqlite3` 原生模块所需）
+- mpv、FFmpeg 与 ffprobe
 
-### M0 已完成细节
-
-- Electron + Vite + React + esbuild 工程化
-- mpv 播放 + IPC 控制：播放/暂停、seek、音量、倍速
-- 回车关闭 mpv 并返回列表
-
-### M1 已完成代码
-
-- `db.ts`：SQLite 表结构（videos/folders/tags/video_tags/settings）
-- `scanner.ts`：递归扫描、目录树与标签入库、导入进度回调
-- `queries.ts`：视频列表过滤、标签、目录树、设置读写
-- `main.ts`：`select-folders`/`import-folders`/`get-tags`/`get-folder-tree`/`get-videos`/`get-video-count`/`get-setting`/`set-setting` 等 IPC
-- `preload.ts`：contextBridge 暴露上述 API
-- UI：Toolbar / TagBar / FolderTree / VideoGrid + 三套主题
-
----
-
-## 四、环境搭建
-
-### 1. 安装依赖
-
+### 2. 安装与原生模块重建
 ```bash
 npm install
+npm run rebuild:electron
 ```
+> 若遇到 `better-sqlite3` 跳过源码编译导致 Electron 运行时 ABI 不匹配，可手动在 `node_modules/better-sqlite3` 下执行：
+> `npx node-gyp rebuild --force_build=1 --runtime=electron --target=31.3.1 --dist-url=https://electronjs.org/headers`
 
-### 2. native 模块编译（关键）
-
-`better-sqlite3` 是原生模块，必须针对 **Electron 的 ABI** 从源码编译，否则运行时崩溃。
-
-⚠️ **踩坑记录**：`better-sqlite3` v13 使用 prebuild 机制，普通的 `npm rebuild` / `electron-rebuild` **不会真正编译源码**——binding.gyp 里有条件 `force_build==1 or prebuild_exists==0`，当 `prebuilds/` 下存在预编译产物时会跳过编译，只 TOUCH stamp 文件。**必须显式传 `--force_build=1`**：
-
+### 3. 常用命令
 ```bash
-cd node_modules/better-sqlite3
-npx node-gyp rebuild --force_build=1 \
-  --runtime=electron --target=31.3.1 \
-  --dist-url=https://electronjs.org/headers
-```
-
-（`--target` 对应 package.json 里的 electron 版本；Windows 无需 `--arch`，默认取本机架构。）
-
-编译成功的标志是看到 `CXX(target) ... better_sqlite3.o` 与 `SOLINK_MODULE(target) ... better_sqlite3.node`，并且 `node_modules/better-sqlite3/build/Release/better_sqlite3.node` 存在（约 1.9MB）。
-
-### 3. 启动开发
-
-```bash
-npm run dev
-```
-
-会并行启动 Vite（React 热重载）、esbuild watch（主进程编译）、Electron。
-
-### 4. 构建生产版本
-
-```bash
-npm run build && npm start
+npm run dev          # 并行启动 Vite、esbuild watch 与 Electron
+npm run typecheck    # 同时检查渲染进程（tsconfig.json）与主进程（tsconfig.node.json）
+npm run build        # typecheck + Vite 构建 + esbuild 主进程构建
+npm start            # 启动已构建的 Electron 应用
+npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 ```
 
 ---
-## 五、平台与环境说明（仅支持 Windows）
 
-项目运行、嵌入播放、打包目标均为 **Windows**。代码不保留 macOS/Linux fallback。
+## 四、测试与回归校验
 
-### 1. mpv 二进制路径
+| 命令 | 覆盖范围 |
+| --- | --- |
+| `npm test` | 核心测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:comic-cache` |
+| `npm run test:db-hardening` | 外键约束、孤儿记录自愈、FTS5 trigram 检索与在线热备份（检测到 Node/Electron ABI 不一致时自动切换 `ELECTRON_RUN_AS_NODE=1` 执行） |
+| `npm run test:mpv-input` | mpv 输入绑定、旋转/镜像、回车退出与最小化任务栏行为 |
+| `npm run test:shortcuts` | 快捷键持久化、标准化、冲突检测与 mpv 映射 |
+| `npm run test:comic-cache` | 漫画超大页按需缩放缓存与并发复用（需本机可用 `ffmpeg`/`ffprobe`） |
+| `npm run test:thumbnails` | 缩略图超时、失败日志与播放期间磁盘让路回归 |
+| `npm run test:startup` | 开屏场景、数据就绪等待与退出过渡（Electron 无头/窗口测试） |
+| `npm run test:list` | 紧凑列表布局与交互回归 |
 
-已由 `main.ts` 的 `resolveMpvBin()` 处理：优先 `MPV_BIN` 环境变量 → 默认 `C:\Program Files\MPV Player\mpv.exe` → PATH 里的 `mpv`。无需改代码，装在别处设环境变量即可。
-
-### 2. mpv 窗口嵌入
-
-Windows 上已实现嵌入：用 `SetParent` + `SetWindowPos`（PowerShell 调 Win32）把 mpv 窗口塞进主窗口内容区，随窗口变化同步几何。
-- **airspace**：原生子窗口永远盖在 Chromium 内容之上，所以控制栏放在 mpv 视频区**外**（底部独立一栏），用 React/CSS 自绘。
-- 后续可选：改用 mpv 原生 `--wid=<HWND>` 省掉 PowerShell 开销。
-
-### 3. socket 路径
-
-固定使用 Windows 命名管道 `\\.\pipe\mpv-*`。
-
-### 4. native 模块
-
-`better-sqlite3` 需针对 Electron ABI 编译（见第四节）。Windows 需要 Visual Studio Build Tools 提供 MSVC 与 `node-gyp` 依赖。
+### CI 流程（[.github/workflows/ci.yml](file:///d:/CodeStore/VideoPlayer/.github/workflows/ci.yml)）
+- 每次 push / PR 到 `main`/`master` 在 `windows-latest` 执行：`npm ci` → `npm run build` → `test:db-hardening` / `test:mpv-input` / `test:shortcuts`。
+- 推送 `v*` 标签时自动执行 `electron-builder --win --x64 --publish never` 并上传安装程序产物。`media-tools/README.md` 保证空工具目录下 `extraResources` 始终存在；如需本地打包内置 HEVC FFmpeg，可将二进制放入 `media-tools/hevc/ffmpeg.exe`（默认已被 `.gitignore` 忽略）。
 
 ---
 
-## 六、已知遗留 / 待办
+## 五、协作与提交建议
 
-- **虚拟滚动**：当前瀑布流一次性渲染全部卡片，海量视频（数千）下需补虚拟滚动。
-- **三种全屏模式**：目前是「嵌入应用内容区」一种，App 内全屏 / 窗口全屏 / 独立桌面全屏尚未实现。
-- **控制栏焦点**：mpv 获焦时 DOM 控制栏鼠标点击的可靠性需实测（详见 M3）。
-- **增量导入**：`scanner.ts` 按 path `INSERT OR IGNORE` 去重，能识别新增；文件被修改（mtime 变化）暂不更新。
-
----
-
-## 七、下一步开发建议顺序
-
-1. 实测嵌入播放 + 控制栏交互（点击、resize 对齐、焦点）
-2. 三种全屏模式
-3. 瀑布流虚拟滚动
-4. 播放进度记忆、随机连播
-5. M5 打磨与打包（electron-builder，已在 devDependencies）
+- 推荐遵循 **Conventional Commits**（如 `feat(merge): ...`、`fix(db): ...`、`refactor(ipc): ...`、`docs: ...`），方便版本回溯与变更日志整理。
+- 新增 IPC 接口请按业务归属放入 `electron/ipc/` 对应模块，并同步更新 [electron/preload.ts](file:///d:/CodeStore/VideoPlayer/electron/preload.ts) 与 [src/api.ts](file:///d:/CodeStore/VideoPlayer/src/api.ts)。
+- 新增跨组件状态优先抽离至 `src/hooks/` 或纯逻辑模块，避免再次堆积到 [src/App.tsx](file:///d:/CodeStore/VideoPlayer/src/App.tsx)。
