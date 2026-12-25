@@ -516,6 +516,11 @@
     closeMusicPlayer: async () => {
       await click(document.querySelector('[aria-label="关闭播放器"]'));
       await wait(() => !document.querySelector('.music-player'));
+      const stopMini = document.querySelector('[aria-label="停止并关闭音频"]');
+      if (stopMini) {
+        await click(stopMini);
+        await wait(() => !document.querySelector('[aria-label="停止并关闭音频"]'));
+      }
     },
     closeTextReader: async () => {
       await click(document.querySelector('[title="关闭 (Esc)"]'));

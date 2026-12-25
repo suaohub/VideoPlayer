@@ -20,7 +20,7 @@
   background: color-mix(in srgb, var(--bg-card) 94%, transparent);
   cursor: pointer;
   transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease,
-    transform var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+    box-shadow var(--motion-fast) ease;
 }
 
 .video-list-row.is-selection-mode {
@@ -39,7 +39,6 @@
   background: color-mix(in srgb, var(--accent-soft) 58%, var(--bg-card));
   box-shadow: var(--shadow-card);
   outline: none;
-  transform: translateX(2px);
 }
 
 .video-list-row.is-selected {
