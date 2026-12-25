@@ -8,6 +8,9 @@ export const THEME_PALETTES = [
   { id: 'aurora', name: '极光汐语', description: '冰海青紫 · 极光流纱' },
   { id: 'arina', name: '有菜星光', description: '珍珠柔粉 · 舞台星芒' },
   { id: 'christmas', name: '圣诞夜语', description: '松林暖金 · 彩灯飞雪' },
+  { id: 'cinema', name: '胶片放映室', description: '暖钨琥珀 · 35mm 胶片质感' },
+  { id: 'twilight', name: '云端黄昏', description: '盛夏云霞 · 紫金逢魔彗星' },
+  { id: 'ink', name: '东方水墨', description: '宣纸朱砂 · 青绿千里江山' },
 ] as const;
 
 export type ThemePalette = (typeof THEME_PALETTES)[number]['id'];

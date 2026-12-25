@@ -23,6 +23,13 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Local preview, debug caches & temporary fixtures
+.preview-user-data*/
+.empty-preview-data/
+layout-debug/
+testframes/
+package.json.full
+
 # Environment files
 .env
 .env.*

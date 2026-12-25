@@ -41,14 +41,37 @@ export interface FolderRecord {
 }
 
 let db: Database.Database;
+let dbFilePath = '';
+let videosFtsReady = false;
+
+export function getDatabasePath(): string {
+  return dbFilePath || join(app.getPath('userData'), 'videoplayer.db');
+}
+
+export function isVideosFtsEnabled(): boolean {
+  return videosFtsReady;
+}
+
+export function closeDatabase(): void {
+  if (db && db.open) {
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch {
+      // best effort checkpoint before closing
+    }
+    db.close();
+  }
+}
 
 // 初始化数据库
 export function initDatabase(): Database.Database {
-  const dbPath = join(app.getPath('userData'), 'videoplayer.db');
-  console.log('[db] Database path:', dbPath);
+  dbFilePath = join(app.getPath('userData'), 'videoplayer.db');
+  console.log('[db] Database path:', dbFilePath);
 
-  db = new Database(dbPath);
+  db = new Database(dbFilePath);
   db.pragma('journal_mode = WAL'); // 提升并发写入性能
+  db.pragma('synchronous = NORMAL');
+  db.pragma('busy_timeout = 5000');
 
   // 文件夹表：保存原始目录树结构
   db.exec(`
@@ -280,6 +303,58 @@ export function initDatabase(): Database.Database {
   `);
   db.exec(`CREATE INDEX IF NOT EXISTS idx_videos_marked_for_deletion_at
     ON videos(marked_for_deletion, marked_for_deletion_at DESC);`);
+
+  // 开启外键约束前，先对历史库做一次幂等孤儿引用自愈，防止老用户库升级时触发外键异常。
+  const sanitizeOrphans = db.transaction(() => {
+    db.prepare(`DELETE FROM video_tags WHERE video_id NOT IN (SELECT id FROM videos) OR tag_id NOT IN (SELECT id FROM tags)`).run();
+    db.prepare(`DELETE FROM video_organize_categories WHERE video_id NOT IN (SELECT id FROM videos) OR category_id NOT IN (SELECT id FROM organize_categories)`).run();
+    db.prepare(`UPDATE folders SET parent_id = NULL WHERE parent_id IS NOT NULL AND parent_id NOT IN (SELECT id FROM folders)`).run();
+    db.prepare(`UPDATE videos SET folder_id = NULL WHERE folder_id IS NOT NULL AND folder_id NOT IN (SELECT id FROM folders)`).run();
+  });
+  sanitizeOrphans();
+  db.pragma('foreign_keys = ON');
+
+  // 建立 FTS5 trigram 全文检索索引（兼容中文子串模糊搜索），若当前 SQLite 构建不支持则静默降级为 LIKE。
+  videosFtsReady = false;
+  try {
+    const existed = Boolean(
+      db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'videos_fts'`).get(),
+    );
+    db.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS videos_fts USING fts5(
+        name,
+        content='videos',
+        content_rowid='id',
+        tokenize='trigram'
+      );
+      CREATE TRIGGER IF NOT EXISTS videos_fts_ai AFTER INSERT ON videos BEGIN
+        INSERT INTO videos_fts(rowid, name) VALUES (new.id, new.name);
+      END;
+      CREATE TRIGGER IF NOT EXISTS videos_fts_ad AFTER DELETE ON videos BEGIN
+        INSERT INTO videos_fts(videos_fts, rowid, name) VALUES ('delete', old.id, old.name);
+      END;
+      CREATE TRIGGER IF NOT EXISTS videos_fts_au AFTER UPDATE OF name ON videos BEGIN
+        INSERT INTO videos_fts(videos_fts, rowid, name) VALUES ('delete', old.id, old.name);
+        INSERT INTO videos_fts(rowid, name) VALUES (new.id, new.name);
+      END;
+    `);
+    let needsRebuild = !existed;
+    if (!needsRebuild) {
+      const videoCount = (db.prepare(`SELECT COUNT(*) AS c FROM videos`).get() as { c: number }).c;
+      const indexedCount = (db.prepare(`SELECT COUNT(*) AS c FROM videos_fts_docsize`).get() as { c: number }).c;
+      if (videoCount !== indexedCount) {
+        needsRebuild = true;
+      }
+    }
+    if (needsRebuild) {
+      db.exec(`INSERT INTO videos_fts(videos_fts) VALUES('rebuild');`);
+      console.log('[db] Built videos_fts trigram search index');
+    }
+    videosFtsReady = true;
+  } catch (error) {
+    console.warn('[db] FTS5 trigram unavailable, falling back to LIKE search:', error);
+    videosFtsReady = false;
+  }
 
   console.log('[db] Initialized');
   return db;

@@ -898,6 +898,60 @@ export const api = {
   onWindowUnmaximized(cb: () => void) {
     return window.electronAPI?.onWindowUnmaximized?.(cb);
   },
+  async getBackgroundTasks(): Promise<import('./types').BackgroundTaskSummary[]> {
+    if (USE_MOCK) return [];
+    return window.electronAPI?.getBackgroundTasks?.() ?? [];
+  },
+  async cancelBackgroundTask(taskId: string): Promise<{ success: boolean }> {
+    if (USE_MOCK) return { success: true };
+    return window.electronAPI?.cancelBackgroundTask?.(taskId) ?? { success: false };
+  },
+  async dismissBackgroundTask(taskId: string): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI?.dismissBackgroundTask?.(taskId);
+  },
+  async dismissCompletedBackgroundTasks(): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI?.dismissCompletedBackgroundTasks?.();
+  },
+  onBackgroundTasksChanged(cb: (tasks: import('./types').BackgroundTaskSummary[]) => void) {
+    if (!USE_MOCK && window.electronAPI?.onBackgroundTasksChanged) {
+      return window.electronAPI.onBackgroundTasksChanged(cb);
+    }
+    return undefined;
+  },
+  async getDbBackups(): Promise<import('./types').DbBackupSummary> {
+    if (USE_MOCK) return { backupDir: '', dbSizeBytes: 0, backups: [] };
+    return window.electronAPI.getDbBackups();
+  },
+  async createDbBackup(): Promise<{ success: boolean; backup?: import('./types').DbBackupItem; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览不支持数据库备份' };
+    return window.electronAPI.createDbBackup();
+  },
+  async exportDbBackup(): Promise<{ success: boolean; canceled?: boolean; filePath?: string; sizeBytes?: number; error?: string }> {
+    if (USE_MOCK) return { success: false, canceled: true };
+    return window.electronAPI.exportDbBackup();
+  },
+  async restoreDbBackup(filePath?: string): Promise<{ success: boolean; canceled?: boolean; restoredFrom?: string; error?: string }> {
+    if (USE_MOCK) return { success: false, canceled: true };
+    return window.electronAPI.restoreDbBackup(filePath);
+  },
+  async openDbBackupsDir(): Promise<{ success: boolean; error?: string }> {
+    if (USE_MOCK) return { success: false, error: 'mock' };
+    return window.electronAPI.openDbBackupsDir();
+  },
+  async openLogsDir(): Promise<{ success: boolean; error?: string }> {
+    if (USE_MOCK) return { success: false, error: 'mock' };
+    return window.electronAPI.openLogsDir();
+  },
+  async setFolderWatchEnabled(enabled: boolean): Promise<{ success: boolean; enabled: boolean }> {
+    if (USE_MOCK) return { success: true, enabled };
+    return window.electronAPI.setFolderWatchEnabled(enabled);
+  },
+  onLibraryAutoSynced(cb: () => void) {
+    if (!USE_MOCK && window.electronAPI?.onLibraryAutoSynced) {
+      return window.electronAPI.onLibraryAutoSynced(cb);
+    }
+    return undefined;
+  },
 };
 
 export const IS_MOCK = USE_MOCK;

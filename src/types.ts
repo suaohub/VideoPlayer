@@ -246,6 +246,40 @@ export interface VideoFilter {
   sortDir?: SortDir;
   /** 最多返回的记录数；未设置时返回全部匹配项。 */
   limit?: number;
+  /** 分页偏移量（需配合 limit 使用）。 */
+  offset?: number;
+}
+
+export type BackgroundTaskKind = 'compress' | 'merge' | 'trim' | 'caption' | 'thumbnail';
+export type BackgroundTaskStatus = 'running' | 'paused' | 'canceling' | 'completed' | 'failed' | 'canceled';
+
+export interface BackgroundTaskSummary {
+  id: string;
+  kind: BackgroundTaskKind;
+  title: string;
+  detail?: string;
+  status: BackgroundTaskStatus;
+  progress: number | null;
+  current?: number;
+  total?: number;
+  canNavigate?: boolean;
+  canCancel?: boolean;
+  startedAt: number;
+  updatedAt: number;
+}
+
+export interface DbBackupItem {
+  fileName: string;
+  filePath: string;
+  sizeBytes: number;
+  createdAt: number;
+  kind: 'auto' | 'manual' | 'prerestore';
+}
+
+export interface DbBackupSummary {
+  backupDir: string;
+  dbSizeBytes: number;
+  backups: DbBackupItem[];
 }
 
 export type CacheCategoryKey = 'orphanThumbnails' | 'hoverSprites' | 'comicCache' | 'whisperCache';
@@ -540,6 +574,20 @@ export interface ElectronAPI {
   toggleFullscreen: () => Promise<boolean>;
   getFullscreen: () => Promise<boolean>;
   onFullscreenChanged: (cb: (on: boolean) => void) => (() => void) | void;
+  // ---------- 统一后台任务中心 / 数据库备份 / 日志 / 目录自动监听 ----------
+  getBackgroundTasks: () => Promise<BackgroundTaskSummary[]>;
+  cancelBackgroundTask: (taskId: string) => Promise<{ success: boolean }>;
+  dismissBackgroundTask: (taskId: string) => Promise<void>;
+  dismissCompletedBackgroundTasks: () => Promise<void>;
+  onBackgroundTasksChanged: (cb: (tasks: BackgroundTaskSummary[]) => void) => (() => void) | void;
+  getDbBackups: () => Promise<DbBackupSummary>;
+  createDbBackup: () => Promise<{ success: boolean; backup?: DbBackupItem; error?: string }>;
+  exportDbBackup: () => Promise<{ success: boolean; canceled?: boolean; filePath?: string; sizeBytes?: number; error?: string }>;
+  restoreDbBackup: (filePath?: string) => Promise<{ success: boolean; canceled?: boolean; restoredFrom?: string; error?: string }>;
+  openDbBackupsDir: () => Promise<{ success: boolean; error?: string }>;
+  openLogsDir: () => Promise<{ success: boolean; error?: string }>;
+  setFolderWatchEnabled: (enabled: boolean) => Promise<{ success: boolean; enabled: boolean }>;
+  onLibraryAutoSynced: (cb: () => void) => (() => void) | void;
 }
 
 export type AudioCaptionFormat = 'lrc' | 'srt';

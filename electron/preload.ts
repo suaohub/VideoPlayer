@@ -285,4 +285,27 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('operation-progress', listener);
     return () => ipcRenderer.removeListener('operation-progress', listener);
   },
+
+  // ---------- 统一后台任务中心 / 数据库备份 / 日志 / 目录自动监听 ----------
+  getBackgroundTasks: () => ipcRenderer.invoke('get-background-tasks'),
+  cancelBackgroundTask: (taskId: string) => ipcRenderer.invoke('cancel-background-task', taskId),
+  dismissBackgroundTask: (taskId: string) => ipcRenderer.invoke('dismiss-background-task', taskId),
+  dismissCompletedBackgroundTasks: () => ipcRenderer.invoke('dismiss-completed-background-tasks'),
+  onBackgroundTasksChanged: (callback: (tasks: import('../src/types').BackgroundTaskSummary[]) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, tasks: import('../src/types').BackgroundTaskSummary[]) => callback(tasks);
+    ipcRenderer.on('background-tasks-changed', listener);
+    return () => ipcRenderer.removeListener('background-tasks-changed', listener);
+  },
+  getDbBackups: () => ipcRenderer.invoke('get-db-backups'),
+  createDbBackup: () => ipcRenderer.invoke('create-db-backup'),
+  exportDbBackup: () => ipcRenderer.invoke('export-db-backup'),
+  restoreDbBackup: (filePath?: string) => ipcRenderer.invoke('restore-db-backup', filePath),
+  openDbBackupsDir: () => ipcRenderer.invoke('open-db-backups-dir'),
+  openLogsDir: () => ipcRenderer.invoke('open-logs-dir'),
+  setFolderWatchEnabled: (enabled: boolean) => ipcRenderer.invoke('set-folder-watch-enabled', enabled),
+  onLibraryAutoSynced: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('library-auto-synced', listener);
+    return () => ipcRenderer.removeListener('library-auto-synced', listener);
+  },
 });

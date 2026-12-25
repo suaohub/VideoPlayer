@@ -144,6 +144,45 @@ html[data-theme='day'][data-palette='christmas'] #boot-splash {
   --splash-accent-2: #d9a03b;
 }
 
+html[data-palette='cinema'] #boot-splash {
+  --splash-bg: #120e0b;
+  --splash-curtain: rgba(14, 10, 7, 0.82);
+  --splash-accent: #f0b35a;
+  --splash-accent-2: #e07a47;
+}
+html[data-theme='day'][data-palette='cinema'] #boot-splash {
+  --splash-bg: #faf5ec;
+  --splash-curtain: rgba(250, 244, 234, 0.82);
+  --splash-accent: #9a5b20;
+  --splash-accent-2: #d4883b;
+}
+
+html[data-palette='twilight'] #boot-splash {
+  --splash-bg: #101028;
+  --splash-curtain: rgba(12, 11, 30, 0.78);
+  --splash-accent: #ff9c7a;
+  --splash-accent-2: #79c8ff;
+}
+html[data-theme='day'][data-palette='twilight'] #boot-splash {
+  --splash-bg: #eff6ff;
+  --splash-curtain: rgba(244, 249, 255, 0.8);
+  --splash-accent: #2563c9;
+  --splash-accent-2: #f48c68;
+}
+
+html[data-palette='ink'] #boot-splash {
+  --splash-bg: #0c1617;
+  --splash-curtain: rgba(8, 17, 18, 0.8);
+  --splash-accent: #e5c16c;
+  --splash-accent-2: #58c4b8;
+}
+html[data-theme='day'][data-palette='ink'] #boot-splash {
+  --splash-bg: #f7f3ea;
+  --splash-curtain: rgba(248, 244, 236, 0.82);
+  --splash-accent: #b83227;
+  --splash-accent-2: #3d6b66;
+}
+
 .splash-stop-a { stop-color: var(--splash-accent); }
 .splash-stop-b { stop-color: var(--splash-accent-2); }
 

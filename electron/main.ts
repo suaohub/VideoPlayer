@@ -1,9 +1,30 @@
 import { app, BrowserWindow, ipcMain, dialog, protocol, shell, nativeTheme } from 'electron';
 import { WINDOW_MIN_WIDTH } from '../src/layout';
-import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync, mkdirSync, renameSync, copyFileSync, rmSync, rmdirSync, statSync } from 'fs';
-import { readFile as readFileAsync, rm as rmAsync, stat as statAsync, unlink as unlinkAsync } from 'fs/promises';
-import { isAbsolute, join, parse, relative, resolve, sep } from 'path';
+import { existsSync, readdirSync, unlinkSync, writeFileSync, mkdirSync, renameSync, copyFileSync, rmSync, rmdirSync, statSync } from 'fs';
+import { readFile as readFileAsync, stat as statAsync, unlink as unlinkAsync } from 'fs/promises';
+import { isAbsolute, join, parse, relative, resolve, sep, basename } from 'path';
 import { initDatabase, getDb } from './db';
+import { installProcessCrashHandlers, attachWindowCrashHandlers, getLogDir, logError, logInfo } from './logger';
+import { isPathInImportedLibrary, invalidateLibraryPathCache } from './pathGuard';
+import {
+  cancelBackgroundTask,
+  dismissBackgroundTask,
+  dismissCompletedBackgroundTasks,
+  getActiveBackgroundTaskTitles,
+  getBackgroundTasksSnapshot,
+  registerBackgroundTaskCanceler,
+  setBackgroundTaskListener,
+  upsertBackgroundTask,
+} from './taskManager';
+import {
+  createDbBackup,
+  exportDbBackupToFile,
+  getDbBackupDir,
+  listDbBackups,
+  maybeRunScheduledDbBackup,
+  restoreDbBackupFromFile,
+} from './dbBackup';
+import { stopFolderWatchers, syncFolderWatchers } from './folderWatcher';
 import {
   initMpv, playVideo, stopMpv, togglePause, seek, seekRelative, setVolume, setSpeed, setMute, applyPlayerShortcuts,
   syncMpvWindowBounds, hideMpvWindow, writeWallpaperJpeg,
@@ -51,6 +72,20 @@ if (customUserDataPath) {
   app.setPath('userData', customUserDataPath);
 }
 
+// 启用滚动诊断日志与未捕获异常保护，并申请单实例锁防止多开争抢 SQLite/mpv。
+installProcessCrashHandlers();
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+}
+
 // 图片扩展名 → MIME，用于 comic:// 协议响应头
 const IMAGE_MIME: Record<string, string> = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
@@ -86,7 +121,14 @@ let stopBeforeQuitStarted = false;
 let allowCloseWithActiveTasks = false;
 let closeConfirmDialogOpen = false;
 
+function notifyLibraryAutoSynced(): void {
+  invalidateLibraryPathCache();
+  mainWindow?.webContents.send('library-auto-synced');
+}
+
 function getActiveBackgroundTaskNames(): string[] {
+  const fromManager = getActiveBackgroundTaskTitles();
+  if (fromManager.length > 0) return fromManager;
   const tasks: string[] = [];
   if (activeCompress) tasks.push('视频高画质压缩');
   if (activeMerge) tasks.push('视频合并');
@@ -112,12 +154,15 @@ const BOOT_WINDOW_BACKGROUNDS: Record<string, { night: string; day: string }> = 
   aurora: { night: '#07101b', day: '#f1fbfa' },
   arina: { night: '#140b16', day: '#fef7fa' },
   christmas: { night: '#081511', day: '#fdf9f2' },
+  cinema: { night: '#120e0b', day: '#faf5ec' },
+  twilight: { night: '#101028', day: '#eff6ff' },
+  ink: { night: '#0c1617', day: '#f7f3ea' },
 };
 
 function createWindow() {
   const bootTheme = getSetting('theme') === 'day' ? 'day' : 'night';
   const savedPalette = getSetting('themePalette');
-  const bootPalette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina', 'christmas'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
+  const bootPalette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina', 'christmas', 'cinema', 'twilight', 'ink'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
   const bootQuery = new URLSearchParams({ theme: bootTheme, palette: bootPalette });
   const bootBackground = BOOT_WINDOW_BACKGROUNDS[bootPalette]?.[bootTheme] ?? (bootTheme === 'day' ? '#f5f7fb' : '#080b12');
   mainWindow = new BrowserWindow({
@@ -134,8 +179,10 @@ function createWindow() {
       preload: join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: true,
     },
   });
+  attachWindowCrashHandlers(mainWindow);
   mainWindow.center();
 
   if (process.env.NODE_ENV === 'development') {
@@ -194,6 +241,7 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
   protocol.handle('thumb', async (request) => {
     const filePath = thumbnailFilePathFromUrl(request.url);
     if (!filePath) {
@@ -212,10 +260,11 @@ app.whenReady().then(async () => {
     }
   });
 
-  // 漫画页图片：comic:///<encodeURIComponent(路径)> → 读取本地图片（仅限图片扩展名）
+  // 漫画页图片：comic:///<encodeURIComponent(路径)> → 读取本地图片（限图片扩展名且位于已导入媒体库或缓存内）
   protocol.handle('comic', async (request) => {
     const filePath = comicFilePathFromUrl(request.url);
     if (!filePath) return new Response(null, { status: 404 });
+    if (!isPathInImportedLibrary(filePath)) return new Response(null, { status: 403 });
     let fileSize: number;
     try {
       fileSize = (await statAsync(filePath)).size;
@@ -343,15 +392,61 @@ app.whenReady().then(async () => {
   await migrateComicLibrary();
   nativeTheme.themeSource = getSetting('theme') === 'day' ? 'light' : 'dark';
 
-  // 注册缩略图队列事件 → 转发给渲染进程（生成一张就地替换一张卡 + 进度）
+  // 注册缩略图队列事件 → 转发给渲染进程（生成一张就地替换一张卡 + 进度）并同步至统一任务中心
   setThumbnailListeners(
     (payload) => mainWindow?.webContents.send('thumbnail-ready', payload),
-    (progress) => mainWindow?.webContents.send('thumbnail-progress', progress),
+    (progress) => {
+      mainWindow?.webContents.send('thumbnail-progress', progress);
+      if (progress.total > 0) {
+        const ratio = Math.min(1, progress.done / progress.total);
+        const status = progress.finished
+          ? (progress.failed > 0 && progress.completed === 0 ? 'failed' : 'completed')
+          : progress.paused
+            ? 'paused'
+            : 'running';
+        upsertBackgroundTask({
+          id: 'thumbnail-queue',
+          kind: 'thumbnail',
+          title: progress.boosted ? '全速生成缩略图' : '生成视频缩略图',
+          detail: progress.finished
+            ? `已完成 ${progress.completed}/${progress.total}${progress.failed > 0 ? `（失败 ${progress.failed}）` : ''}`
+            : `${progress.done}/${progress.total}`,
+          status,
+          progress: ratio,
+          current: progress.done,
+          total: progress.total,
+          canNavigate: true,
+          canCancel: false,
+        });
+      }
+    },
     (payload) => mainWindow?.webContents.send('media-metadata-ready', payload),
   );
 
+  // 统一后台任务状态广播给渲染进程
+  setBackgroundTaskListener((tasks) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.send('background-tasks-changed', tasks);
+      }
+    }
+  });
+
   initMpv(() => mainWindow);
   createWindow();
+
+  // 若用户启用了「自动监听目录文件变更」，在启动后挂载增量监听。
+  if (getSetting('autoWatchFolders') === '1') {
+    syncFolderWatchers(true, notifyLibraryAutoSynced);
+  }
+
+  // 启动 30 秒后后台静默检查是否需要每日在线快照备份，不拖慢首屏启动。
+  const autoBackupTimer = setTimeout(() => {
+    void maybeRunScheduledDbBackup().then((created) => {
+      if (created) logInfo('db-backup', `Created scheduled backup ${created.fileName}`);
+    });
+  }, 30_000);
+  autoBackupTimer.unref();
   // 不在启动时自动扫描历史缺图，避免单个异常文件让每次启动都显示补图进度。
   // 新导入或内容发生变化的文件会在扫描时入队；历史缺图通过健康中心手动生成。
 });
@@ -368,6 +463,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (stopBeforeQuitStarted) return;
   stopBeforeQuitStarted = true;
+  stopFolderWatchers();
   activeTrimScan?.abort();
   activeTrimBatch?.abort();
   activeMerge?.controller.abort();
@@ -606,17 +702,26 @@ ipcMain.handle('save-wallpaper-frame', async (event, dataUrl: string) => {
 });
 
 // 读取文本文件内容，自动识别编码（UTF-8 / GB18030）。
-// 中文小说 txt 大多是 GBK/GB18030 编码，UTF-8 严格解码会失败，此时回退。
-ipcMain.handle('read-text-file', async (event, filePath: string) => {
+// 先校验库内路径与文件大小，再异步读取，避免误点超大文件卡死主进程或 OOM。
+ipcMain.handle('read-text-file', async (_event, filePath: string) => {
   try {
-    if (!filePath || !existsSync(filePath)) {
+    if (!filePath || !isPathInImportedLibrary(filePath)) {
+      return { success: false, error: '该文本不在已导入媒体库范围内' };
+    }
+    let info;
+    try {
+      info = await statAsync(filePath);
+    } catch {
       return { success: false, error: '文件不存在，所在磁盘可能未挂载' };
     }
-    const buffer = readFileSync(filePath);
-    // 上限保护：超大文件（>40MB）暂不支持一次性加载
-    if (buffer.byteLength > 40 * 1024 * 1024) {
+    if (!info.isFile()) {
+      return { success: false, error: '目标不是可读取的文本文件' };
+    }
+    // 上限保护：超大文件（>40MB）在读取前拦截，防止整文件载入内存
+    if (info.size > 40 * 1024 * 1024) {
       return { success: false, error: '文件过大（>40MB），暂不支持' };
     }
+    const buffer = await readFileAsync(filePath);
 
     let content: string;
     let encoding: string;
@@ -652,6 +757,9 @@ ipcMain.handle('read-text-file', async (event, filePath: string) => {
 // 列出一部漫画（文件夹）里的所有页图片，返回自然排序后的 comic:// URL 数组
 ipcMain.handle('get-comic-book', async (_event, directory: string) => {
   try {
+    if (!directory || !isPathInImportedLibrary(directory)) {
+      return { success: false, error: '该作品目录不在已导入媒体库范围内' };
+    }
     const source = getDb().prepare(`SELECT COALESCE(root.path, f.path) importRoot FROM videos v
       JOIN folders f ON v.folder_id = f.id LEFT JOIN folders root ON root.id = f.import_root_id WHERE v.path = ?`).get(directory) as { importRoot: string } | undefined;
     const workPath = source ? comicWorkPath(directory, source.importRoot) : directory;
@@ -687,6 +795,52 @@ const broadcastAudioCaptionTask = (nextTask: AudioCaptionTask | null) => {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.webContents.isDestroyed()) window.webContents.send('audio-caption-task-changed', nextTask);
   }
+  if (!nextTask) {
+    dismissBackgroundTask('audio-caption');
+    return;
+  }
+  const totalCount = nextTask.items.length;
+  const doneCount = nextTask.items.filter((item) => (
+    item.status === 'generated'
+    || item.status === 'migrated'
+    || item.status === 'skipped'
+    || item.status === 'failed'
+    || item.status === 'canceled'
+  )).length;
+  const currentItem = nextTask.items[nextTask.currentIndex];
+  const ratio = nextTask.status === 'completed'
+    ? 1
+    : totalCount > 0
+      ? Math.min(1, doneCount / totalCount)
+      : null;
+  const status = nextTask.status === 'running'
+    ? 'running'
+    : nextTask.status === 'canceling'
+      ? 'canceling'
+      : nextTask.status === 'canceled'
+        ? 'canceled'
+        : nextTask.status === 'failed'
+          ? 'failed'
+          : 'completed';
+  registerBackgroundTaskCanceler(
+    'audio-caption',
+    status === 'running' || status === 'canceling'
+      ? () => { cancelAudioCaptionTask(nextTask.id); }
+      : null,
+  );
+  upsertBackgroundTask({
+    id: 'audio-caption',
+    kind: 'caption',
+    title: '音频转文字识别',
+    detail: currentItem?.name
+      ? `${currentItem.name}（${doneCount}/${totalCount}）`
+      : `${doneCount}/${totalCount}`,
+    status,
+    progress: ratio,
+    current: doneCount,
+    total: totalCount,
+    canNavigate: true,
+  });
 };
 ipcMain.handle('inspect-audio-caption-statuses', (_event, paths: string[]) => (
   inspectAudioCaptionStatuses(app.getPath('userData'), Array.isArray(paths) ? paths : [])
@@ -710,9 +864,12 @@ ipcMain.handle('get-audio-caption-task', () => getAudioCaptionTask());
 ipcMain.handle('cancel-audio-caption-task', (_event, taskId: string) => cancelAudioCaptionTask(taskId));
 ipcMain.handle('dismiss-audio-caption-task', (_event, taskId: string) => dismissAudioCaptionTask(taskId));
 
-ipcMain.handle('list-comic-pages', async (event, comicDir: string) => {
+ipcMain.handle('list-comic-pages', async (_event, comicDir: string) => {
   try {
-    if (!comicDir || !existsSync(comicDir)) {
+    if (!comicDir || !isPathInImportedLibrary(comicDir)) {
+      return { success: false, error: '该漫画文件夹不在已导入媒体库范围内', pages: [] };
+    }
+    if (!existsSync(comicDir)) {
       return { success: false, error: '漫画文件夹不存在，所在磁盘可能未挂载', pages: [] };
     }
     const pages = listComicPages(comicDir);
@@ -792,6 +949,16 @@ ipcMain.handle('merge-videos', async ({ sender }, videoPaths: string[], _totalDu
   const controller = new AbortController();
   const abort = () => controller.abort();
   activeMerge = { sender, controller };
+  registerBackgroundTaskCanceler('video-merge', abort);
+  upsertBackgroundTask({
+    id: 'video-merge',
+    kind: 'merge',
+    title: '视频合并',
+    detail: `共 ${videoPaths.length} 个片段`,
+    status: 'running',
+    progress: 0,
+    canNavigate: true,
+  }, true);
   sender.once('destroyed', abort);
   try {
     const paths = await validateMergePaths(videoPaths, controller.signal);
@@ -820,22 +987,54 @@ ipcMain.handle('merge-videos', async ({ sender }, videoPaths: string[], _totalDu
       noOverwrite: true,
       signal: controller.signal, nextOutput,
       outputSettings,
-      onProgress: (ratio, info) => { if (!sender.isDestroyed()) sender.send('merge-progress', ratio, info); },
+      onProgress: (ratio, info) => {
+        if (!sender.isDestroyed()) sender.send('merge-progress', ratio, info);
+        const phaseLabel = info?.note || info?.phase || `共 ${videoPaths.length} 个片段`;
+        upsertBackgroundTask({
+          id: 'video-merge',
+          kind: 'merge',
+          title: '视频合并',
+          detail: phaseLabel,
+          status: 'running',
+          progress: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : null,
+        });
+      },
     });
     let warning: string | undefined;
     try {
       importFiles([output]);
+      invalidateLibraryPathCache();
       if (!sender.isDestroyed()) sender.send('import-done');
     } catch (error) {
       warning = '合并文件已保存，但导入媒体库失败：' + String(error);
     }
+    upsertBackgroundTask({
+      id: 'video-merge',
+      kind: 'merge',
+      title: '视频合并',
+      detail: basename(output),
+      status: 'completed',
+      progress: 1,
+    }, true);
     return { success: true, path: output, warning };
   } catch (error) {
-    if (controller.signal.aborted) return { success: false, canceled: true };
-    console.error('[merge] failed', error);
+    if (controller.signal.aborted) {
+      upsertBackgroundTask({ id: 'video-merge', kind: 'merge', title: '视频合并', detail: '已取消', status: 'canceled', progress: null }, true);
+      return { success: false, canceled: true };
+    }
+    logError('merge', 'Video merge failed', error);
+    upsertBackgroundTask({
+      id: 'video-merge',
+      kind: 'merge',
+      title: '视频合并',
+      detail: error instanceof Error ? error.message : String(error),
+      status: 'failed',
+      progress: null,
+    }, true);
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   } finally {
     sender.removeListener('destroyed', abort);
+    registerBackgroundTaskCanceler('video-merge', null);
     activeMerge = null;
   }
 });
@@ -848,6 +1047,17 @@ ipcMain.handle('compress-video', async (event, videoId: number, videoPath: strin
   activeCompress = controller;
   const sender = event.sender;
   const abort = () => controller.abort();
+  const compressFileName = basename(videoPath);
+  registerBackgroundTaskCanceler('video-compress', abort);
+  upsertBackgroundTask({
+    id: 'video-compress',
+    kind: 'compress',
+    title: '视频高画质压缩',
+    detail: compressFileName,
+    status: 'running',
+    progress: 0,
+    canNavigate: true,
+  }, true);
   sender.once('destroyed', abort);
   try {
     const appDataUserData = process.env.APPDATA ? join(process.env.APPDATA, 'videoplayer') : '';
@@ -871,6 +1081,14 @@ ipcMain.handle('compress-video', async (event, videoId: number, videoPath: strin
       signal: controller.signal,
       onProgress: (ratio, info) => {
         if (!sender.isDestroyed()) sender.send('compress-progress', ratio, info);
+        upsertBackgroundTask({
+          id: 'video-compress',
+          kind: 'compress',
+          title: '视频高画质压缩',
+          detail: info?.phase ? `${compressFileName} · ${info.phase}` : compressFileName,
+          status: 'running',
+          progress: Number.isFinite(ratio) ? Math.max(0, Math.min(1, ratio)) : null,
+        });
       },
     });
     if (result.success && !result.skipped && result.path) {
@@ -879,6 +1097,7 @@ ipcMain.handle('compress-video', async (event, videoId: number, videoPath: strin
       let warning: string | undefined;
       try {
         importFiles([result.path]);
+        invalidateLibraryPathCache();
         if (!sender.isDestroyed()) sender.send('import-done');
       } catch (error) {
         warning = '压缩文件已保存，但导入媒体库失败：' + String(error);
@@ -890,15 +1109,43 @@ ipcMain.handle('compress-video', async (event, videoId: number, videoPath: strin
           warning = [warning, '原视频移入回收站失败：' + String(error)].filter(Boolean).join('；');
         }
       }
+      upsertBackgroundTask({
+        id: 'video-compress',
+        kind: 'compress',
+        title: '视频高画质压缩',
+        detail: `${compressFileName} 已完成`,
+        status: 'completed',
+        progress: 1,
+      }, true);
       return { ...result, warning };
     }
+    upsertBackgroundTask({
+      id: 'video-compress',
+      kind: 'compress',
+      title: '视频高画质压缩',
+      detail: result.canceled ? '已取消' : (result.error ?? `${compressFileName} 已跳过`),
+      status: result.canceled ? 'canceled' : result.success ? 'completed' : 'failed',
+      progress: result.success ? 1 : null,
+    }, true);
     return result;
   } catch (error) {
-    if (controller.signal.aborted) return { success: false, canceled: true };
-    console.error('[compress] failed', error);
+    if (controller.signal.aborted) {
+      upsertBackgroundTask({ id: 'video-compress', kind: 'compress', title: '视频高画质压缩', detail: '已取消', status: 'canceled', progress: null }, true);
+      return { success: false, canceled: true };
+    }
+    logError('compress', 'Video compression failed', error);
+    upsertBackgroundTask({
+      id: 'video-compress',
+      kind: 'compress',
+      title: '视频高画质压缩',
+      detail: error instanceof Error ? error.message : String(error),
+      status: 'failed',
+      progress: null,
+    }, true);
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   } finally {
     sender.removeListener('destroyed', abort);
+    registerBackgroundTaskCanceler('video-compress', null);
     activeCompress = null;
   }
 });
@@ -913,6 +1160,8 @@ ipcMain.handle('import-folders', async (event, folderPaths: string[]) => {
     results.push(result);
   }
   mainWindow?.webContents.send('import-done');
+  invalidateLibraryPathCache();
+  if (getSetting('autoWatchFolders') === '1') syncFolderWatchers(true, notifyLibraryAutoSynced);
   return results;
 });
 
@@ -957,6 +1206,7 @@ ipcMain.handle('import-video-files', async (event, filePaths: string[]) => {
     mainWindow?.webContents.send('import-progress', { current, total, file, folderPath: '' });
   });
   mainWindow?.webContents.send('import-done');
+  invalidateLibraryPathCache();
   return [result];
 });
 
@@ -1153,6 +1403,11 @@ function cleanupEmptyVideoFolders(targets: Array<{
 }
 
 ipcMain.handle('organize-folders', async (event, folderIds: number[], destinationRootPath?: string, confirmExisting = false) => {
+  const resumeWatchAfterOrganize = getSetting('autoWatchFolders') === '1';
+  if (resumeWatchAfterOrganize) {
+    // 整理过程会大批量移动文件并删空目录，暂停监听避免 Windows 句柄占用与自触发扫盘。
+    stopFolderWatchers();
+  }
   try {
     const requestedIds = Array.isArray(folderIds)
       ? Array.from(new Set(folderIds.filter((id) => Number.isInteger(id))))
@@ -1402,6 +1657,7 @@ ipcMain.handle('organize-folders', async (event, folderIds: number[], destinatio
     // refreshImportedSubfolders 会清理普通子目录的数据库记录；被物理删除的导入根
     // 会被它刻意保留，因此这里再按实际删除路径清理一次对应的空记录。
     removeEmptyFolderRecords(deletedSourceFolderPaths);
+    invalidateLibraryPathCache();
 
     return {
       success: true,
@@ -1419,6 +1675,10 @@ ipcMain.handle('organize-folders', async (event, folderIds: number[], destinatio
   } catch (error) {
     console.error('[organize-folders] failed:', error);
     return { success: false, error: String(error) };
+  } finally {
+    if (resumeWatchAfterOrganize) {
+      syncFolderWatchers(true, notifyLibraryAutoSynced);
+    }
   }
 });
 
@@ -1474,16 +1734,57 @@ ipcMain.handle('scan-intro-outro-groups', async (event, options: TrimScanOptions
   activeTrimScan = controller;
   const sender = event.sender;
   const onDestroyed = () => controller.abort();
+  registerBackgroundTaskCanceler('trim-scan', onDestroyed);
+  upsertBackgroundTask({
+    id: 'trim-scan',
+    kind: 'trim',
+    title: '片头片尾智能识别',
+    detail: '准备扫描视频画面指纹',
+    status: 'running',
+    progress: 0,
+    canNavigate: true,
+  }, true);
   sender.once('destroyed', onDestroyed);
   try {
-    return await scanIntroOutroGroups(options ?? { scanSide: 'both' }, {
+    const result = await scanIntroOutroGroups(options ?? { scanSide: 'both' }, {
       signal: controller.signal,
       onProgress: (progress) => {
         if (!sender.isDestroyed()) sender.send('intro-outro-scan-progress', progress);
+        const total = Math.max(1, progress.total);
+        upsertBackgroundTask({
+          id: 'trim-scan',
+          kind: 'trim',
+          title: '片头片尾智能识别',
+          detail: progress.message || `${progress.current}/${progress.total}`,
+          status: 'running',
+          progress: progress.total > 0 ? Math.min(1, progress.current / total) : null,
+          current: progress.current,
+          total: progress.total,
+        });
       },
     });
+    upsertBackgroundTask({
+      id: 'trim-scan',
+      kind: 'trim',
+      title: '片头片尾智能识别',
+      detail: result.canceled ? '已取消' : `已识别 ${result.totalGroups} 组（共 ${result.groupedVideos} 个视频）`,
+      status: result.canceled ? 'canceled' : 'completed',
+      progress: result.canceled ? null : 1,
+    }, true);
+    return result;
+  } catch (error) {
+    upsertBackgroundTask({
+      id: 'trim-scan',
+      kind: 'trim',
+      title: '片头片尾智能识别',
+      detail: error instanceof Error ? error.message : String(error),
+      status: 'failed',
+      progress: null,
+    }, true);
+    throw error;
   } finally {
     sender.removeListener('destroyed', onDestroyed);
+    registerBackgroundTaskCanceler('trim-scan', null);
     if (activeTrimScan === controller) activeTrimScan = null;
   }
 });
@@ -1526,16 +1827,53 @@ ipcMain.handle('execute-intro-outro-trim-batch', async (event, request: TrimBatc
   activeTrimBatch = controller;
   const sender = event.sender;
   const onDestroyed = () => controller.abort();
+  registerBackgroundTaskCanceler('trim-batch', onDestroyed);
+  upsertBackgroundTask({
+    id: 'trim-batch',
+    kind: 'trim',
+    title: '片头片尾批量裁剪',
+    detail: `共 ${request.items?.length ?? 0} 个视频`,
+    status: 'running',
+    progress: 0,
+    current: 0,
+    total: request.items?.length ?? 0,
+    canNavigate: true,
+  }, true);
   sender.once('destroyed', onDestroyed);
   try {
-    return await executeIntroOutroTrimBatch(request, {
+    const result = await executeIntroOutroTrimBatch(request, {
       signal: controller.signal,
       onProgress: (progress) => {
         if (!sender.isDestroyed()) sender.send('intro-outro-trim-progress', progress);
+        const total = Math.max(1, progress.total);
+        upsertBackgroundTask({
+          id: 'trim-batch',
+          kind: 'trim',
+          title: '片头片尾批量裁剪',
+          detail: `${progress.name}（${progress.current}/${progress.total}）`,
+          status: 'running',
+          progress: Math.min(1, progress.current / total),
+          current: progress.current,
+          total: progress.total,
+        });
       },
     });
+    upsertBackgroundTask({
+      id: 'trim-batch',
+      kind: 'trim',
+      title: '片头片尾批量裁剪',
+      detail: result.canceled
+        ? '已取消'
+        : `成功 ${result.succeeded} / ${result.total}${result.failed > 0 ? `（失败 ${result.failed}）` : ''}`,
+      status: result.canceled ? 'canceled' : result.failed > 0 && result.succeeded === 0 ? 'failed' : 'completed',
+      progress: result.canceled ? null : 1,
+      current: result.succeeded,
+      total: result.total,
+    }, true);
+    return result;
   } finally {
     sender.removeListener('destroyed', onDestroyed);
+    registerBackgroundTaskCanceler('trim-batch', null);
     if (activeTrimBatch === controller) activeTrimBatch = null;
   }
 });
@@ -1787,14 +2125,20 @@ ipcMain.handle('clear-cache', async () => {
     const db = getDb();
 
     // 清空数据库：视频、文件夹、标签（保留 settings 主题/卡片大小等偏好）
-    db.prepare('DELETE FROM video_tags').run();
-    db.prepare('DELETE FROM video_organize_categories').run();
-    db.prepare('DELETE FROM playback_history').run();
-    clearAllSequenceCache();
-    db.prepare('DELETE FROM videos').run();
-    db.prepare('DELETE FROM hidden_folder_paths').run();
-    db.prepare('DELETE FROM folders').run();
-    db.prepare('DELETE FROM tags').run();
+    // 事务内先解除 folders 自引用 parent_id，确保开启外键约束后也能安全清空。
+    db.transaction(() => {
+      db.prepare('DELETE FROM video_tags').run();
+      db.prepare('DELETE FROM video_organize_categories').run();
+      db.prepare('DELETE FROM playback_history').run();
+      clearAllSequenceCache();
+      db.prepare('DELETE FROM videos').run();
+      db.prepare('DELETE FROM hidden_folder_paths').run();
+      db.prepare('UPDATE folders SET parent_id = NULL').run();
+      db.prepare('DELETE FROM folders').run();
+      db.prepare('DELETE FROM tags').run();
+    })();
+    invalidateLibraryPathCache();
+    if (getSetting('autoWatchFolders') === '1') syncFolderWatchers(true, notifyLibraryAutoSynced);
 
     // 清空缩略图文件
     const thumbDir = getThumbnailDir();
@@ -1828,6 +2172,8 @@ ipcMain.handle('delete-folder', async (event, folderId: number) => {
       }
       sendOperationProgress('delete', index + 1, thumbnailUrls.length, '清理缩略图');
     }
+    invalidateLibraryPathCache();
+    if (getSetting('autoWatchFolders') === '1') syncFolderWatchers(true, notifyLibraryAutoSynced);
     return { success: true, videoCount, thumbCount: thumbnailUrls.length };
   } catch (error) {
     console.error('[delete-folder] failed:', error);
@@ -1837,6 +2183,11 @@ ipcMain.handle('delete-folder', async (event, folderId: number) => {
 
 // 删除目录及其磁盘内容：只有物理删除成功（或目录本来就不存在）后，才清理导入记录。
 ipcMain.handle('delete-folders-from-disk', async (event, folderIds: number[]) => {
+  const resumeWatchAfterDelete = getSetting('autoWatchFolders') === '1';
+  if (resumeWatchAfterDelete) {
+    // Windows 下 fs.watch 持有目录句柄会导致物理删除报 EBUSY，删前先释放监听。
+    stopFolderWatchers();
+  }
   try {
     const requestedIds = Array.isArray(folderIds)
       ? Array.from(new Set(folderIds.filter((id) => Number.isInteger(id))))
@@ -1897,6 +2248,7 @@ ipcMain.handle('delete-folders-from-disk', async (event, folderIds: number[]) =>
       }
     }
     sendOperationProgress('delete', effectiveTargets.length, effectiveTargets.length);
+    invalidateLibraryPathCache();
 
     return {
       success: errors.length === 0,
@@ -1909,6 +2261,10 @@ ipcMain.handle('delete-folders-from-disk', async (event, folderIds: number[]) =>
   } catch (error) {
     console.error('[delete-folders-from-disk] failed:', error);
     return { success: false, errors: [], failedFolderIds: [], error: String(error) };
+  } finally {
+    if (resumeWatchAfterDelete) {
+      syncFolderWatchers(true, notifyLibraryAutoSynced);
+    }
   }
 });
 
@@ -2142,5 +2498,145 @@ ipcMain.handle('export-marked-for-deletion-list', async () => {
     console.error('[export-marked-for-deletion-list] failed:', error);
     return { success: false, error: String(error) };
   }
+});
+
+// ---------- 统一后台任务中心 IPC ----------
+ipcMain.handle('get-background-tasks', () => getBackgroundTasksSnapshot());
+ipcMain.handle('cancel-background-task', async (_event, taskId: string) => {
+  const ok = await cancelBackgroundTask(taskId);
+  return { success: ok };
+});
+ipcMain.handle('dismiss-background-task', (_event, taskId: string) => {
+  dismissBackgroundTask(taskId);
+});
+ipcMain.handle('dismiss-completed-background-tasks', () => {
+  dismissCompletedBackgroundTasks();
+});
+
+// ---------- SQLite 在线备份 / 恢复 / 诊断日志 IPC ----------
+ipcMain.handle('get-db-backups', async () => listDbBackups());
+
+ipcMain.handle('create-db-backup', async () => {
+  try {
+    const backup = await createDbBackup('manual');
+    logInfo('db-backup', `Created manual backup ${backup.fileName}`);
+    return { success: true, backup };
+  } catch (error) {
+    logError('db-backup', 'Manual backup failed', error);
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('export-db-backup', async () => {
+  if (!mainWindow) return { success: false, error: '窗口未就绪' };
+  const stamp = new Date().toISOString().slice(0, 10);
+  const picked = await dialog.showSaveDialog(mainWindow, {
+    title: '导出 MediaNest 数据库备份',
+    defaultPath: `medianest-backup-${stamp}.db`,
+    filters: [
+      { name: 'SQLite Database', extensions: ['db'] },
+      { name: 'All Files', extensions: ['*'] },
+    ],
+  });
+  if (picked.canceled || !picked.filePath) {
+    return { success: false, canceled: true };
+  }
+  try {
+    const exported = await exportDbBackupToFile(picked.filePath);
+    logInfo('db-backup', `Exported backup to ${exported.filePath}`);
+    return { success: true, ...exported };
+  } catch (error) {
+    logError('db-backup', 'Export backup failed', error);
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('restore-db-backup', async (_event, filePath?: string) => {
+  if (!mainWindow) return { success: false, error: '窗口未就绪' };
+  let sourcePath = filePath;
+  if (!sourcePath) {
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: '选择要恢复的 MediaNest 数据库备份',
+      defaultPath: getDbBackupDir(),
+      properties: ['openFile'],
+      filters: [
+        { name: 'SQLite Database', extensions: ['db'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || !picked.filePaths[0]) {
+      return { success: false, canceled: true };
+    }
+    sourcePath = picked.filePaths[0];
+  }
+
+  const activeTasks = getActiveBackgroundTaskNames();
+  if (activeTasks.length > 0) {
+    return { success: false, error: `仍有后台任务运行中（${activeTasks.join('、')}），请先等待完成或取消后再恢复数据库` };
+  }
+
+  const confirm = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    title: '确认恢复数据库备份',
+    message: `确定要用「${basename(sourcePath)}」覆盖当前媒体库记录吗？`,
+    detail: '系统会在覆盖前自动保存一份当前库的保护快照；恢复完成后应用将自动重启生效（不会修改硬盘上的视频文件）。',
+    buttons: ['取消', '确认恢复并重启'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (confirm.response !== 1) {
+    return { success: false, canceled: true };
+  }
+
+  const resumeWatchOnFailure = getSetting('autoWatchFolders') === '1';
+  stopFolderWatchers();
+  setThumbnailGenerationPaused(true);
+  await stopMpv().catch(() => {});
+  const restored = await restoreDbBackupFromFile(sourcePath);
+  if (!restored.success) {
+    setThumbnailGenerationPaused(false);
+    if (resumeWatchOnFailure) syncFolderWatchers(true, notifyLibraryAutoSynced);
+    return restored;
+  }
+
+  logInfo('db-backup', `Restored database from ${restored.restoredFrom}; relaunching`);
+  allowCloseWithActiveTasks = true;
+  quittingAfterMpvStop = true;
+  // 先释放单实例锁，避免 Windows 下重启出的新进程与旧进程竞争互斥锁而静默退出。
+  app.releaseSingleInstanceLock();
+  app.relaunch();
+  app.exit(0);
+  return { success: true, restoredFrom: restored.restoredFrom };
+});
+
+ipcMain.handle('open-db-backups-dir', async () => {
+  try {
+    const dir = getDbBackupDir();
+    mkdirSync(dir, { recursive: true });
+    const err = await shell.openPath(dir);
+    return err ? { success: false, error: err } : { success: true };
+  } catch (error) {
+    return { success: false, error: String(error) };
+  }
+});
+
+ipcMain.handle('open-logs-dir', async () => {
+  try {
+    const dir = getLogDir();
+    mkdirSync(dir, { recursive: true });
+    const err = await shell.openPath(dir);
+    return err ? { success: false, error: err } : { success: true };
+  } catch (error) {
+    return { success: false, error: String(error) };
+  }
+});
+
+// ---------- 本地目录增量自动监听 IPC ----------
+ipcMain.handle('set-folder-watch-enabled', (_event, enabled: boolean) => {
+  const next = Boolean(enabled);
+  setSetting('autoWatchFolders', next ? '1' : '0');
+  syncFolderWatchers(next, notifyLibraryAutoSynced);
+  return { success: true, enabled: next };
 });
 

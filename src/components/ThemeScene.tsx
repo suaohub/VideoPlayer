@@ -135,6 +135,39 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
             <span className="fg-xmas-spark fg-xmas-spark-4" />
           </>
         )}
+        {palette === 'cinema' && (
+          <>
+            <span className="fg-cinema-rail is-left" />
+            <span className="fg-cinema-rail is-right" />
+            <span className="fg-cinema-dust fg-cinema-dust-1" />
+            <span className="fg-cinema-dust fg-cinema-dust-2" />
+            <span className="fg-cinema-dust fg-cinema-dust-3" />
+            <span className="fg-cinema-dust fg-cinema-dust-4" />
+            <span className="fg-cinema-dust fg-cinema-dust-5" />
+            <span className="fg-cinema-dust fg-cinema-dust-6" />
+          </>
+        )}
+        {palette === 'twilight' && (
+          <>
+            <span className="fg-twilight-spark fg-twilight-spark-1" />
+            <span className="fg-twilight-spark fg-twilight-spark-2" />
+            <span className="fg-twilight-spark fg-twilight-spark-3" />
+            <span className="fg-twilight-spark fg-twilight-spark-4" />
+            <span className="fg-twilight-spark fg-twilight-spark-5" />
+            <span className="fg-twilight-spark fg-twilight-spark-6" />
+            <span className="fg-twilight-spark fg-twilight-spark-7" />
+          </>
+        )}
+        {palette === 'ink' && (
+          <>
+            <span className="fg-ink-leaf fg-ink-leaf-1" />
+            <span className="fg-ink-leaf fg-ink-leaf-2" />
+            <span className="fg-ink-leaf fg-ink-leaf-3" />
+            <span className="fg-ink-leaf fg-ink-leaf-4" />
+            <span className="fg-ink-leaf fg-ink-leaf-5" />
+            <span className="fg-ink-leaf fg-ink-leaf-6" />
+          </>
+        )}
       </div>
     );
   }
@@ -234,6 +267,45 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
               />
               <circle className="ambient-xmas-tree-star" cx="924" cy="76" r="4.2" fill="currentColor" />
               <circle className="ambient-xmas-tree-star ambient-xmas-tree-star-2" cx="1106" cy="65" r="5" fill="currentColor" />
+            </svg>
+          </>
+        )}
+        {palette === 'cinema' && (
+          <>
+            <span className="ambient-cinema-beam" />
+            <span className="ambient-cinema-glow" />
+            <svg className="ambient-cinema-reel" viewBox="0 0 180 180" fill="none">
+              <circle cx="90" cy="90" r="82" stroke="currentColor" strokeWidth="2.5" opacity="0.22" />
+              <circle cx="90" cy="90" r="22" stroke="currentColor" strokeWidth="2" opacity="0.26" />
+              <circle cx="90" cy="42" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
+              <circle cx="131.6" cy="66" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
+              <circle cx="131.6" cy="114" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
+              <circle cx="90" cy="138" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
+              <circle cx="48.4" cy="114" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
+              <circle cx="48.4" cy="66" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
+            </svg>
+          </>
+        )}
+        {palette === 'twilight' && (
+          <>
+            <span className="ambient-twilight-horizon" />
+            <span className="ambient-twilight-star ambient-twilight-star-1" />
+            <span className="ambient-twilight-star ambient-twilight-star-2" />
+            <span className="ambient-twilight-star ambient-twilight-star-3" />
+            <span className="ambient-twilight-star ambient-twilight-star-4" />
+            <svg className="ambient-twilight-clouds" viewBox="0 0 1200 200" preserveAspectRatio="none">
+              <path d="M0 200 L0 144 Q110 92 230 122 Q330 62 460 112 Q570 76 690 128 Q810 48 950 104 Q1075 70 1200 118 L1200 200 Z" fill="currentColor" opacity="0.16" />
+              <path d="M0 200 L0 162 Q180 126 360 156 T760 142 T1200 154 L1200 200 Z" fill="currentColor" opacity="0.24" />
+            </svg>
+          </>
+        )}
+        {palette === 'ink' && (
+          <>
+            <span className="ambient-ink-sun" />
+            <svg className="ambient-ink-mountains" viewBox="0 0 1200 210" preserveAspectRatio="none">
+              <path d="M0 210 L0 132 Q180 42 360 114 Q520 26 700 108 Q890 34 1060 96 L1200 72 L1200 210 Z" fill="currentColor" opacity="0.1" />
+              <path d="M0 210 L0 156 Q210 86 430 146 Q640 72 860 138 Q1040 84 1200 128 L1200 210 Z" fill="currentColor" opacity="0.16" />
+              <path d="M0 210 L0 176 Q290 136 580 170 T1200 152 L1200 210 Z" fill="currentColor" opacity="0.24" />
             </svg>
           </>
         )}
@@ -360,6 +432,32 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
           <span className="scene-xmas-flake scene-xmas-flake-2" />
           <span className="scene-xmas-flake scene-xmas-flake-3" />
           <span className="scene-xmas-flake scene-xmas-flake-4" />
+        </>
+      )}
+      {palette === 'cinema' && (
+        <>
+          <span className="scene-cinema-beam" />
+          <span className="scene-poem-seal scene-cinema-seal">映</span>
+          <span className="scene-cinema-mote scene-cinema-mote-1" />
+          <span className="scene-cinema-mote scene-cinema-mote-2" />
+          <span className="scene-cinema-mote scene-cinema-mote-3" />
+        </>
+      )}
+      {palette === 'twilight' && (
+        <>
+          <span className="scene-twilight-halo" />
+          <span className="scene-poem-seal scene-twilight-seal">暮</span>
+          <span className="scene-twilight-glint scene-twilight-glint-1" />
+          <span className="scene-twilight-glint scene-twilight-glint-2" />
+          <span className="scene-twilight-glint scene-twilight-glint-3" />
+        </>
+      )}
+      {palette === 'ink' && (
+        <>
+          <span className="scene-ink-wash" />
+          <span className="scene-poem-seal scene-ink-seal">墨</span>
+          <span className="scene-ink-stroke scene-ink-stroke-1" />
+          <span className="scene-ink-stroke scene-ink-stroke-2" />
         </>
       )}
     </div>

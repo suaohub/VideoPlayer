@@ -3,8 +3,10 @@ import { flushSync } from 'react-dom';
 import './themes.css';
 import { revealApplication, setBootStage } from './bootTransition';
 import { SIDEBAR_MIN_WIDTH, CONTENT_MIN_WIDTH, clampSidebarWidth } from './layout';
-import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, MediaNavMode, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress, TrimBackgroundStatus } from './types';
+import { Video, Folder, Theme, ImportProgress, OperationProgress, VideoFilter, MediaType, MediaNavMode, SortBy, SortDir, FolderSortBy, OrganizeCategory, RecentPlayback, MediaLibraryHealth, LibraryViewMode, MetadataGenerationProgress, ThumbnailProgress, TrimBackgroundStatus, BackgroundTaskKind, BackgroundTaskSummary } from './types';
 import { api, IS_MOCK } from './api';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { TaskCenter } from './components/TaskCenter';
 import { Toolbar } from './components/Toolbar';
 import { LibraryToolbar } from './components/LibraryToolbar';
 import { ToolbarMenu } from './components/ToolbarMenu';
@@ -38,6 +40,13 @@ import { isAudioFile, isTextFile, isComicExt, isPlayableInBrowser, isVideoFile }
 import { readThemePalette, type ThemePalette } from './themePalettes';
 import { ThemeScene } from './components/ThemeScene';
 import { ChristmasOverlay, ChristmasSidebarCard, type ChristmasLightMode } from './components/ChristmasInteractive';
+import {
+  ThemeInteractiveOverlay,
+  ThemeInteractiveSidebarCard,
+  getPoeticFxModeLabel,
+  isPoeticInteractivePalette,
+  type ThemeFxIntensity,
+} from './components/ThemeInteractive';
 import { Activity, ArrowDown, ArrowDownUp, ArrowUp, AudioLines, BookOpen, ChevronDown, Clock3, Eye, FileVideo, Film, FolderOpen, HardDrive, Heart, Home, Images, Info, LayoutGrid, ListChecks, Loader2, Minimize2, Music2, PanelLeftClose, Search, SkipForward, Trash2 } from 'lucide-react';
 import './themePalettes.css';
 
@@ -211,6 +220,34 @@ function App() {
     const label = next === 'twinkle' ? '缤纷彩灯' : next === 'hearth' ? '壁炉暖金' : '圣诞飞雪';
     notify(`圣诞氛围已切换为「${label}」`, 'info');
   }, [xmasLightMode, notify]);
+
+  // 其余 7 套诗意主题的统一互动状态（彩蛋飞行物 / 粒子爆发 / 氛围档位）
+  const [poeticFxMode, setPoeticFxMode] = useState<ThemeFxIntensity>('normal');
+  const [poeticSummonRunId, setPoeticSummonRunId] = useState(0);
+  const [poeticBurst, setPoeticBurst] = useState<{ id: number; x?: number; y?: number } | null>(null);
+  const poeticBurstIdRef = useRef(0);
+  useEffect(() => {
+    setPoeticBurst(null);
+    setPoeticSummonRunId(0);
+  }, [themePalette]);
+  useEffect(() => {
+    if (isPoeticInteractivePalette(themePalette)) {
+      document.documentElement.dataset.themeFx = poeticFxMode;
+    } else {
+      delete document.documentElement.dataset.themeFx;
+    }
+  }, [themePalette, poeticFxMode]);
+  const triggerPoeticBurst = useCallback((x?: number, y?: number, wish?: string) => {
+    poeticBurstIdRef.current += 1;
+    setPoeticBurst({ id: poeticBurstIdRef.current, x, y });
+    if (wish) notify(wish, 'success');
+  }, [notify]);
+  const cyclePoeticFxMode = useCallback(() => {
+    if (!isPoeticInteractivePalette(themePalette)) return;
+    const next: ThemeFxIntensity = poeticFxMode === 'normal' ? 'vivid' : poeticFxMode === 'vivid' ? 'calm' : 'normal';
+    setPoeticFxMode(next);
+    notify(getPoeticFxModeLabel(themePalette, next), 'info');
+  }, [themePalette, poeticFxMode, notify]);
   const runThemeTransition = useCallback((apply: () => void) => {
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const viewTransition = (document as Document & {
@@ -1154,6 +1191,9 @@ function App() {
     };
   }, [loadLibraryHealth, loadOverview, notify]);
 
+  // 统一后台任务中心状态
+  const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTaskSummary[]>([]);
+
   // 删除和整理由主进程执行，显示逐项进度，避免长操作看起来像卡死。
   useEffect(() => {
     let clearTimer: number | undefined;
@@ -1169,6 +1209,59 @@ function App() {
       if (clearTimer !== undefined) window.clearTimeout(clearTimer);
     };
   }, []);
+
+  // 订阅统一后台任务中心与本地目录自动监听增量刷新
+  useEffect(() => {
+    let disposed = false;
+    void api.getBackgroundTasks().then((list) => {
+      if (!disposed) setBackgroundTasks(list);
+    }).catch(() => {});
+    const offTasks = api.onBackgroundTasksChanged((list) => {
+      setBackgroundTasks(list);
+    });
+    const offWatch = api.onLibraryAutoSynced(() => {
+      void refreshWorkspace();
+    });
+    return () => {
+      disposed = true;
+      offTasks?.();
+      offWatch?.();
+    };
+  }, [refreshWorkspace]);
+
+  const handleNavigateBackgroundTask = useCallback((kind: BackgroundTaskKind) => {
+    if (kind === 'compress') {
+      if (compressWorkbench) {
+        setCompressWorkbenchOpen(true);
+      } else {
+        notify('压缩任务记录已关闭，请在媒体列表中重新选择视频进入压缩台。', 'info');
+      }
+      return;
+    }
+    if (kind === 'merge') {
+      hideCompressWorkbench();
+      setMergeTaskOpen(true);
+      return;
+    }
+    if (kind === 'trim') {
+      hideCompressWorkbench();
+      setMergeSelectionMode(false);
+      setSidebarFolderTab('source');
+      setActivePage('trim');
+      return;
+    }
+    if (kind === 'caption') {
+      hideCompressWorkbench();
+      openAudioCaptionWorkbench(null);
+      return;
+    }
+    if (kind === 'thumbnail') {
+      hideCompressWorkbench();
+      setMergeSelectionMode(false);
+      setActivePage('health');
+      void loadLibraryHealth();
+    }
+  }, [compressWorkbench, hideCompressWorkbench, loadLibraryHealth, notify, openAudioCaptionWorkbench]);
 
   // 过滤条件变化时重新加载（跳过冷启动首次 bootContentReady 变 true，因为初始化流程已加载过一次）
   const initialVideosLoadedRef = useRef(false);
@@ -2489,6 +2582,15 @@ function App() {
           onSleighClick={(x, y) => triggerXmasBurst(x, y, '🎅 捉到圣诞老人啦！祝你圣诞快乐、片单满满！')}
         />
       )}
+      {isPoeticInteractivePalette(themePalette) && (
+        <ThemeInteractiveOverlay
+          palette={themePalette}
+          fxMode={poeticFxMode}
+          summonRunId={poeticSummonRunId}
+          burstRequest={poeticBurst}
+          onFlyerClick={(x, y, wish) => triggerPoeticBurst(x, y, wish)}
+        />
+      )}
       <div className="app-content">
         {IS_MOCK && (
           <div className="mock-banner">
@@ -2496,7 +2598,16 @@ function App() {
           </div>
         )}
         <Toolbar
-          captionTaskStatus={audioCaptionTask && <AudioCaptionTaskStatus task={audioCaptionTask}
+          taskCenterSlot={
+            <TaskCenter
+              tasks={backgroundTasks}
+              onNavigateTask={handleNavigateBackgroundTask}
+              onCancelTask={(taskId) => { void api.cancelBackgroundTask(taskId); }}
+              onDismissTask={(taskId) => { void api.dismissBackgroundTask(taskId); }}
+              onDismissCompleted={() => { void api.dismissCompletedBackgroundTasks(); }}
+            />
+          }
+          captionTaskStatus={audioCaptionTask && !backgroundTasks.some((task) => task.kind === 'caption') && <AudioCaptionTaskStatus task={audioCaptionTask}
             onOpen={() => setCaptionTaskOpen(true)}
             onDismiss={() => { void api.dismissAudioCaptionTask(audioCaptionTask.id); }} />}
           theme={theme}
@@ -2799,6 +2910,20 @@ function App() {
                   }}
                 />
               )}
+              {isPoeticInteractivePalette(themePalette) && (
+                <ThemeInteractiveSidebarCard
+                  palette={themePalette}
+                  fxMode={poeticFxMode}
+                  musicPlaying={Boolean(playingAudio)}
+                  onCycleFxMode={cyclePoeticFxMode}
+                  onTriggerBurst={(x, y, wish) => triggerPoeticBurst(x, y, wish)}
+                  onSummonFlyer={(notice) => {
+                    setPoeticSummonRunId((id) => id + 1);
+                    if (notice) notify(notice, 'info');
+                  }}
+                  onNotify={notify}
+                />
+              )}
               <div className="sidebar-footer">
                 <span>本地媒体库</span><span className="sidebar-footer-dot" /> <span>Windows</span>
                 <div className="sidebar-footer-actions">
@@ -2851,23 +2976,25 @@ function App() {
               queuedPaths={queuedMergePaths} cancelling={mergeCancelling || mergeCleanupId != null}
               onCancel={() => setMergeSelectionMode(false)} onChooseOutput={IS_MOCK ? undefined : api.selectMergeOutputFolder} />}
             {compressWorkbench && (
-              <VideoCompressView
-                videos={compressWorkbench.videos}
-                initialSelectedIds={compressWorkbench.selectedIds}
-                hidden={!compressWorkbenchOpen}
-                onClose={() => {
-                  if (compressRunningRef.current) {
-                    setCompressWorkbenchOpen(false);
-                    notify('压缩任务仍在后台运行，可从左侧「高画质压缩」随时切回查看进度。', 'info');
-                  } else {
-                    setCompressWorkbenchOpen(false);
-                    setCompressWorkbench(null);
-                  }
-                }}
-                onCompleted={() => { void refreshWorkspace(); }}
-                onBackgroundStatusChange={setCompressBackgroundStatus}
-                onNotify={notify}
-              />
+              <ErrorBoundary scope="panel" title="视频高画质压缩模块出现异常" onReset={() => { setCompressWorkbenchOpen(false); }}>
+                <VideoCompressView
+                  videos={compressWorkbench.videos}
+                  initialSelectedIds={compressWorkbench.selectedIds}
+                  hidden={!compressWorkbenchOpen}
+                  onClose={() => {
+                    if (compressRunningRef.current) {
+                      setCompressWorkbenchOpen(false);
+                      notify('压缩任务仍在后台运行，可从顶部「后台任务中心」或左侧「高画质压缩」随时切回查看进度。', 'info');
+                    } else {
+                      setCompressWorkbenchOpen(false);
+                      setCompressWorkbench(null);
+                    }
+                  }}
+                  onCompleted={() => { void refreshWorkspace(); }}
+                  onBackgroundStatusChange={setCompressBackgroundStatus}
+                  onNotify={notify}
+                />
+              </ErrorBoundary>
             )}
             {compressWorkbenchOpen ? null : showMergeWorkbench ? null : activePage === 'overview' ? (
               <Overview
@@ -2886,6 +3013,7 @@ function App() {
                 onImport={handleImport}
               />
             ) : activePage === 'analysis' ? (
+              <ErrorBoundary scope="panel" title="文件分析模块出现异常">
               <FileAnalysis
                 revision={[importing, refreshing, organizing, operationProgress?.kind ?? '', videoCount, folders.length, markedForDeletionCount].join(':')}
                 unmountedDrives={unmountedDrives}
@@ -2942,7 +3070,9 @@ function App() {
                   setSearch(''); setSidebarFolderTab('source'); setMergeSelectionMode(false);
                 }}
               />
+              </ErrorBoundary>
             ) : activePage === 'trim' || activePage === 'captions' ? null : activePage === 'health' ? (
+              <ErrorBoundary scope="panel" title="健康中心模块出现异常">
               <LibraryHealth
                 health={libraryHealth}
                 error={healthError}
@@ -2985,6 +3115,7 @@ function App() {
                   setSelectedFolderIds(matched.folder_id != null ? [matched.folder_id] : []);
                 }}
               />
+              </ErrorBoundary>
             ) : activePage === 'trash' ? (
               <MarkedForDeletionManager onRefresh={refreshWorkspace} />
             ) : (
@@ -3126,49 +3257,55 @@ function App() {
               </>
             )}
             {trimVisited && (
-              <IntroOutroTrimView
-                folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
-                hidden={activePage !== 'trim' || compressWorkbenchOpen}
-                onBackgroundStatusChange={setTrimBackgroundStatus}
-                onRefreshWorkspace={() => { void refreshWorkspace(); }}
-              />
+              <ErrorBoundary scope="panel" title="片头片尾工作台出现异常">
+                <IntroOutroTrimView
+                  folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
+                  hidden={activePage !== 'trim' || compressWorkbenchOpen}
+                  onBackgroundStatusChange={setTrimBackgroundStatus}
+                  onRefreshWorkspace={() => { void refreshWorkspace(); }}
+                />
+              </ErrorBoundary>
             )}
             {captionsVisited && (
-              <AudioCaptionView
-                folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
-                hidden={activePage !== 'captions' || compressWorkbenchOpen}
-                initialFolderId={captionsInitialFolderId}
-                captionTask={audioCaptionTask}
-                onPlayAudio={handlePlay}
-                onNotify={notify}
-                onRefreshWorkspace={() => { void refreshWorkspace(); }}
-              />
+              <ErrorBoundary scope="panel" title="音频转文字工作台出现异常">
+                <AudioCaptionView
+                  folders={overviewFolders.length > 0 ? overviewFolders : visibleFolders}
+                  hidden={activePage !== 'captions' || compressWorkbenchOpen}
+                  initialFolderId={captionsInitialFolderId}
+                  captionTask={audioCaptionTask}
+                  onPlayAudio={handlePlay}
+                  onNotify={notify}
+                  onRefreshWorkspace={() => { void refreshWorkspace(); }}
+                />
+              </ErrorBoundary>
             )}
           </main>
         </div>
       </div>
 
       {playingAudio && (
-        <MusicPlayer
-          video={playingAudio}
-          captionTask={audioCaptionTask}
-          onOpenCaptionTask={() => setCaptionTaskOpen(true)}
-          onOpenCaptionWorkbench={() => openAudioCaptionWorkbench(playingAudio.folder_id ?? null)}
-          playlist={audioPlaylistSnapshot}
-          minimized={audioMinimized}
-          compactCorner={Boolean(readingText || readingComic)}
-          liftAboveBar={batchSelectionMode || stampMode}
-          onMinimize={() => setAudioMinimized(true)}
-          onExpand={() => setAudioMinimized(false)}
-          onSelectTrack={setPlayingAudio}
-          onClose={() => {
-            setPlayingAudio(null);
-            setAudioMinimized(false);
-            setAudioPlaylistSnapshot([]);
-            void loadVideos();
-            void loadOverview();
-          }}
-        />
+        <ErrorBoundary scope="panel" title="音乐播放器出现异常" onReset={() => setPlayingAudio(null)}>
+          <MusicPlayer
+            video={playingAudio}
+            captionTask={audioCaptionTask}
+            onOpenCaptionTask={() => setCaptionTaskOpen(true)}
+            onOpenCaptionWorkbench={() => openAudioCaptionWorkbench(playingAudio.folder_id ?? null)}
+            playlist={audioPlaylistSnapshot}
+            minimized={audioMinimized}
+            compactCorner={Boolean(readingText || readingComic)}
+            liftAboveBar={batchSelectionMode || stampMode}
+            onMinimize={() => setAudioMinimized(true)}
+            onExpand={() => setAudioMinimized(false)}
+            onSelectTrack={setPlayingAudio}
+            onClose={() => {
+              setPlayingAudio(null);
+              setAudioMinimized(false);
+              setAudioPlaylistSnapshot([]);
+              void loadVideos();
+              void loadOverview();
+            }}
+          />
+        </ErrorBoundary>
       )}
 
       {audioCaptionTask && captionTaskOpen && <AudioCaptionTaskPanel task={audioCaptionTask}
@@ -3190,24 +3327,28 @@ function App() {
         }).catch(error => notify(String(error), 'warning')); }} />}
 
       {readingText && (
-        <TextReader
-          video={readingText}
-          appTheme={theme}
-          onClose={() => {
-            setReadingText(null);
-            void loadOverview();
-          }}
-        />
+        <ErrorBoundary scope="panel" title="文本阅读器出现异常" onReset={() => setReadingText(null)}>
+          <TextReader
+            video={readingText}
+            appTheme={theme}
+            onClose={() => {
+              setReadingText(null);
+              void loadOverview();
+            }}
+          />
+        </ErrorBoundary>
       )}
 
       {readingComic && (
-        <ComicReader
-          video={readingComic}
-          onClose={() => {
-            setReadingComic(null);
-            void loadOverview();
-          }}
-        />
+        <ErrorBoundary scope="panel" title="漫画阅读器出现异常" onReset={() => setReadingComic(null)}>
+          <ComicReader
+            video={readingComic}
+            onClose={() => {
+              setReadingComic(null);
+              void loadOverview();
+            }}
+          />
+        </ErrorBoundary>
       )}
 
       {feedVideos && (

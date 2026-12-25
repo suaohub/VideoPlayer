@@ -9,10 +9,14 @@ import {
   ChevronDown,
   ChevronRight,
   Database,
+  Download,
+  FileText,
   FolderOpen,
   HardDrive,
   ImageOff,
   RefreshCw,
+  RotateCcw,
+  Save,
   ShieldCheck,
   Sparkles,
   Tags,
@@ -20,7 +24,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { CacheCategoryKey, CacheUsageSummary, MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
+import { CacheCategoryKey, CacheUsageSummary, DbBackupSummary, MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
 import './LibraryHealth.css';
 
 interface LibraryHealthProps {
@@ -167,6 +171,67 @@ export function LibraryHealth({
   const [cacheUsage, setCacheUsage] = useState<CacheUsageSummary | null>(null);
   const [cacheLoading, setCacheLoading] = useState(false);
   const [clearingCacheKey, setClearingCacheKey] = useState<CacheCategoryKey | null>(null);
+  const [backupSummary, setBackupSummary] = useState<DbBackupSummary | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+
+  const loadDbBackups = useCallback(async () => {
+    try {
+      const summary = await api.getDbBackups();
+      setBackupSummary(summary);
+    } catch {
+      /* ignore backup listing errors */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDbBackups();
+  }, [loadDbBackups, health?.checkedAt]);
+
+  const handleCreateBackup = useCallback(async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const res = await api.createDbBackup();
+      if (res.success && res.backup) {
+        notify(`已创建数据库快照：${res.backup.fileName}（${formatBytes(res.backup.sizeBytes)}）`, 'success');
+        await loadDbBackups();
+      } else {
+        notify(`创建备份失败：${res.error ?? '未知错误'}`, 'danger');
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [backupBusy, loadDbBackups, notify]);
+
+  const handleExportBackup = useCallback(async () => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const res = await api.exportDbBackup();
+      if (res.canceled) return;
+      if (res.success) {
+        notify(`已导出数据库副本（${formatBytes(res.sizeBytes ?? 0)}）`, 'success');
+      } else {
+        notify(`导出失败：${res.error ?? '未知错误'}`, 'danger');
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [backupBusy, notify]);
+
+  const handleRestoreBackup = useCallback(async (filePath?: string) => {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    try {
+      const res = await api.restoreDbBackup(filePath);
+      if (res.canceled) return;
+      if (!res.success) {
+        notify(`恢复失败：${res.error ?? '未知错误'}`, 'danger');
+      }
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [backupBusy, notify]);
 
   const loadCacheUsage = useCallback(async () => {
     setCacheLoading(true);
@@ -661,6 +726,66 @@ export function LibraryHealth({
                   ))
                 )}
               </div>
+            )}
+          </div>
+        </section>
+
+        <section className="health-section" id="health-db-backups">
+          <div className="health-log-card health-backup-card">
+            <div className="health-log-header">
+              <div>
+                <h2>数据库备份与运行日志</h2>
+                <span className="health-section-note">
+                  自动每日热备并保留最近 5 份快照（当前主库 {formatBytes(backupSummary?.dbSizeBytes ?? 0)}），保护收藏、分类、播放断点与片头片尾跳过标记
+                </span>
+              </div>
+              <div className="health-log-actions">
+                <button type="button" className="health-backup-btn is-primary" disabled={backupBusy} onClick={() => { void handleCreateBackup(); }}>
+                  <Save size={13} />
+                  <span>{backupBusy ? '处理中…' : '立即备份'}</span>
+                </button>
+                <button type="button" className="health-backup-btn" disabled={backupBusy} onClick={() => { void handleExportBackup(); }}>
+                  <Download size={13} />
+                  <span>导出副本</span>
+                </button>
+                <button type="button" className="health-backup-btn" disabled={backupBusy} onClick={() => { void handleRestoreBackup(); }}>
+                  <RotateCcw size={13} />
+                  <span>从文件恢复</span>
+                </button>
+                <button type="button" className="health-backup-btn" onClick={() => { void api.openDbBackupsDir(); }}>
+                  <FolderOpen size={13} />
+                  <span>备份目录</span>
+                </button>
+                <button type="button" className="health-backup-btn" onClick={() => { void api.openLogsDir(); }}>
+                  <FileText size={13} />
+                  <span>诊断日志</span>
+                </button>
+              </div>
+            </div>
+            {backupSummary && backupSummary.backups.length > 0 ? (
+              <div className="health-backup-list">
+                {backupSummary.backups.slice(0, 6).map((item) => (
+                  <div key={item.fileName} className="health-backup-row">
+                    <div className="health-backup-meta">
+                      <span className={`health-backup-tag is-${item.kind}`}>
+                        {item.kind === 'auto' ? '自动' : item.kind === 'prerestore' ? '恢复前保护' : '手动'}
+                      </span>
+                      <strong title={item.filePath}>{item.fileName}</strong>
+                      <small>{formatBytes(item.sizeBytes)} · {new Date(item.createdAt).toLocaleString('zh-CN')}</small>
+                    </div>
+                    <button
+                      type="button"
+                      className="health-backup-restore"
+                      disabled={backupBusy}
+                      onClick={() => { void handleRestoreBackup(item.filePath); }}
+                    >
+                      恢复此快照
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="health-failure-empty">暂无历史快照。点击「立即备份」可随时生成当前媒体库的安全快照。</p>
             )}
           </div>
         </section>

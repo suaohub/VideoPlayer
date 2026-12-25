@@ -39,6 +39,7 @@ import { MergeTaskStatus, type MergeTaskState } from './MergeTaskStatus';
 import brandMarkUrl from '../../assets/medianest-mark.svg';
 
 interface ToolbarProps {
+  taskCenterSlot?: ReactNode;
   captionTaskStatus?: ReactNode;
   theme: Theme;
   onThemeChange: (t: Theme) => void;
@@ -120,6 +121,7 @@ const SORT_OPTIONS: { value: SortBy; label: string; Icon: typeof LayoutGrid }[] 
 const ICON = { size: 16, strokeWidth: 1.8 } as const;
 
 function Toolbar({
+  taskCenterSlot,
   captionTaskStatus,
   theme,
   onThemeChange,
@@ -232,6 +234,7 @@ function Toolbar({
           </div>
         </div>
         <div className="titlebar-spacer" />
+        {taskCenterSlot}
         {captionTaskStatus && <div className="caption-task-titlebar-slot">{captionTaskStatus}</div>}
         <div className="window-controls" style={{ WebkitAppRegion: 'no-drag' }}>
           <button className="window-control" onClick={onMinimize} title="最小化"><Minus size={16} /></button>

@@ -563,9 +563,9 @@ function cleanupStaleRecords(importRootPath: string, validComicPaths: Set<string
 
 async function cleanupStaleRecordsResponsive(importRootPath: string, validComicPaths: Set<string>) {
   const db = getDb();
-  const like = importRootPath + path.sep + '%';
+  const like = (importRootPath + path.sep).replace(/[!%_]/g, (ch) => `!${ch}`) + '%';
   const rows = db.prepare(`
-    SELECT id, path, ext, thumbnail_path FROM videos WHERE path = ? OR path LIKE ?
+    SELECT id, path, ext, thumbnail_path FROM videos WHERE path = ? OR path LIKE ? ESCAPE '!'
   `).all(importRootPath, like) as Array<{ id: number; path: string; ext: string | null; thumbnail_path: string | null }>;
   const stale: typeof rows = [];
   for (let index = 0; index < rows.length; index++) {

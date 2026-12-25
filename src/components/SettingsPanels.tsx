@@ -32,11 +32,17 @@ export function LibrarySettingsPanel({
   const [clearingHistory, setClearingHistory] = useState(false);
   const [autoSkipIntro, setAutoSkipIntro] = useState(true);
   const [autoSkipOutro, setAutoSkipOutro] = useState(true);
+  const [autoWatchFolders, setAutoWatchFolders] = useState(false);
   useEffect(() => {
-    void Promise.all([api.getSetting('autoSkipIntro'), api.getSetting('autoSkipOutro')])
-      .then(([introVal, outroVal]) => {
+    void Promise.all([
+      api.getSetting('autoSkipIntro'),
+      api.getSetting('autoSkipOutro'),
+      api.getSetting('autoWatchFolders'),
+    ])
+      .then(([introVal, outroVal, watchVal]) => {
         setAutoSkipIntro(introVal !== '0');
         setAutoSkipOutro(outroVal !== '0');
+        setAutoWatchFolders(watchVal === '1');
       })
       .catch(() => {});
   }, []);
@@ -116,6 +122,20 @@ export function LibrarySettingsPanel({
             const next = !autoSkipOutro;
             setAutoSkipOutro(next);
             void api.setSetting('autoSkipOutro', next ? '1' : '0');
+          }}
+        ><span /></button>
+      </div>
+      <div className="preferences-action-row">
+        <div className="preferences-copy"><h4>自动监听本地目录变更 <span className="preferences-badge">按需开启</span></h4><p>在资源管理器新增或删除文件时自动同步媒体库；移动硬盘或超大容量 NAS 建议保持关闭。</p></div>
+        <button
+          className={`preferences-switch${autoWatchFolders ? ' is-on' : ''}`}
+          role="switch"
+          aria-checked={autoWatchFolders}
+          aria-label="自动监听本地目录变更"
+          onClick={() => {
+            const next = !autoWatchFolders;
+            setAutoWatchFolders(next);
+            void api.setFolderWatchEnabled(next);
           }}
         ><span /></button>
       </div>

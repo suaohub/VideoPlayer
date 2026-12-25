@@ -1,8 +1,16 @@
-import { getDb } from './db';
+import { getDb, isVideosFtsEnabled } from './db';
 import * as path from 'path';
 import { normalizeThumbnailUrl } from './thumbnail';
 import { extsForType, MediaType } from './media';
 import { clearThumbnailFailures } from './thumbnailFailures';
+
+function escapeSqlLike(value: string): string {
+  return value.replace(/[!%_]/g, (ch) => `!${ch}`);
+}
+
+function buildFtsTrigramQuery(term: string): string {
+  return `"${term.replace(/"/g, '""')}"`;
+}
 
 // 所有被标记隐藏的目录，以及它们的后代目录。
 const HIDDEN_FOLDERS_CTE = `
@@ -163,6 +171,7 @@ export interface VideoFilter {
   sortBy?: SortBy;          // 排序字段
   sortDir?: SortDir;        // 排序方向
   limit?: number;           // 最多返回的记录数
+  offset?: number;          // 分页偏移量
 }
 
 // 排序字段 -> SQL 列（白名单，避免注入）
@@ -177,7 +186,7 @@ const SORT_COLUMNS: Record<Exclude<SortBy, 'random'>, string> = {
 // 根据过滤条件查询视频列表
 export function getVideos(filter: VideoFilter = {}) {
   const db = getDb();
-  const { tagIds, tagMode = 'or', folderId, folderIds, search, favorited, hideFavorited, markedForDeletion, mediaType, sortBy: requestedSortBy, sortDir = 'desc', limit } = filter;
+  const { tagIds, tagMode = 'or', folderId, folderIds, search, favorited, hideFavorited, markedForDeletion, mediaType, sortBy: requestedSortBy, sortDir = 'desc', limit, offset } = filter;
   const sortBy = requestedSortBy ?? 'added';
   // 待处理列表未指定排序时，按最近一次标记删除的时间倒序；旧记录没有时间戳时回退到 added_at。
   const sortMarkedForDeletionByMarkedAt = markedForDeletion === true && requestedSortBy == null;
@@ -241,16 +250,22 @@ export function getVideos(filter: VideoFilter = {}) {
     const rows = db.prepare(`SELECT path FROM folders WHERE id IN (${placeholders})`).all(...folderIdList) as Array<{ path: string }>;
     if (rows.length > 0) {
       // 用子查询按路径前缀匹配所有选中目录及其子目录，避免与标签 join 冲突（Windows 盘符大小写兼容）
-      const ors = rows.map(() => `(path = ? COLLATE NOCASE OR path LIKE ?)`).join(' OR ');
+      const ors = rows.map(() => `(path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '!')`).join(' OR ');
       conditions.push(`v.folder_id IN (SELECT id FROM folders WHERE ${ors})`);
-      for (const r of rows) params.push(r.path, r.path + path.sep + '%');
+      for (const r of rows) params.push(r.path, escapeSqlLike(r.path + path.sep) + '%');
     }
   }
 
-  // 文件名搜索
-  if (search && search.trim()) {
-    conditions.push(`v.name LIKE ?`);
-    params.push('%' + search.trim() + '%');
+  // 文件名搜索：3 个及以上 Unicode 码点优先走 FTS5 trigram 索引，短词（含 2 个 emoji 等代理对）回退安全转义 LIKE。
+  const trimmedSearch = search?.trim() ?? '';
+  if (trimmedSearch) {
+    if (Array.from(trimmedSearch).length >= 3 && isVideosFtsEnabled()) {
+      conditions.push(`v.id IN (SELECT rowid FROM videos_fts WHERE videos_fts MATCH ?)`);
+      params.push(buildFtsTrigramQuery(trimmedSearch));
+    } else {
+      conditions.push(`v.name LIKE ? ESCAPE '!'`);
+      params.push(`%${escapeSqlLike(trimmedSearch)}%`);
+    }
   }
 
   if (conditions.length > 0) {
@@ -275,9 +290,14 @@ export function getVideos(filter: VideoFilter = {}) {
   }
 
   const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(100000, Math.floor(limit as number))) : null;
+  const safeOffset = Number.isFinite(offset) ? Math.max(0, Math.floor(offset as number)) : null;
   if (safeLimit != null) {
     sql += ` LIMIT ?`;
     params.push(safeLimit);
+    if (safeOffset != null && safeOffset > 0) {
+      sql += ` OFFSET ?`;
+      params.push(safeOffset);
+    }
   }
 
   const rows = db.prepare(sql).all(...params) as any[];
@@ -378,6 +398,13 @@ export function deleteFolderCascade(folderId: number, clearPlaybackHistory = fal
     }
     db.prepare(`DELETE FROM videos WHERE ${subtreeFilter}`).run(folder.path, like);
     db.prepare("DELETE FROM hidden_folder_paths WHERE path = ? OR path LIKE ? ESCAPE '!'").run(folder.path, like);
+    // 先解除自引用 parent_id，确保开启 PRAGMA foreign_keys = ON 后批量删子树不会触发外键冲突。
+    db.prepare(`
+      UPDATE folders
+      SET parent_id = NULL
+      WHERE path = ? OR path LIKE ? ESCAPE '!'
+         OR parent_id IN (SELECT id FROM folders WHERE path = ? OR path LIKE ? ESCAPE '!')
+    `).run(folder.path, like, folder.path, like);
     db.prepare(`DELETE FROM folders WHERE path = ? OR path LIKE ? ESCAPE '!'`).run(folder.path, like);
     // 清理孤儿标签（不再被任何视频引用）
     db.prepare(`DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM video_tags)`).run();
@@ -1225,7 +1252,7 @@ export function getUnfavoritedFileCandidatesInFolder(folderId: number): Unfavori
   const folder = db.prepare('SELECT path FROM folders WHERE id = ?').get(folderId) as { path: string } | undefined;
   if (!folder) return [];
 
-  const like = folder.path + path.sep + '%';
+  const like = escapeSqlLike(folder.path + path.sep) + '%';
   return db.prepare(`
     ${HIDDEN_FOLDERS_CTE}
     SELECT v.id, v.path, v.thumbnail_path
@@ -1233,7 +1260,7 @@ export function getUnfavoritedFileCandidatesInFolder(folderId: number): Unfavori
     WHERE v.favorited = 0
       AND ${VISIBLE_VIDEO_CONDITION}
       AND v.folder_id IN (
-        SELECT id FROM folders WHERE path = ? OR path LIKE ?
+        SELECT id FROM folders WHERE path = ? OR path LIKE ? ESCAPE '!'
       )
     ORDER BY v.path COLLATE NOCASE
   `).all(folder.path, like) as UnfavoritedFileCandidate[];
