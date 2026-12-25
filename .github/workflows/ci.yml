@@ -27,7 +27,7 @@ jobs:
         run: npm run build
 
       - name: Run core tests
-        run: npm run test:db-hardening && npm run test:mpv-input && npm run test:shortcuts
+        run: npm run test:ci
 
       - name: Build Windows installer on release tag
         if: startsWith(github.ref, 'refs/tags/v')

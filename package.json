@@ -20,7 +20,10 @@
     "test:mpv-input": "node scripts/test-mpv-input.mjs",
     "test:shortcuts": "node scripts/test-shortcuts.mjs",
     "test:db-hardening": "node scripts/test-db-hardening.mjs",
-    "test": "npm run test:db-hardening && npm run test:mpv-input && npm run test:shortcuts && npm run test:comic-cache",
+    "test:captions": "node scripts/test-audio-caption-tasks.mjs",
+    "test:merge": "node scripts/test-video-merge.mjs",
+    "test:ci": "npm run test:db-hardening && npm run test:mpv-input && npm run test:shortcuts && npm run test:thumbnails && npm run test:captions && npm run test:merge",
+    "test": "npm run test:ci && npm run test:comic-cache",
     "start": "electron .",
     "dist": "npm run build && electron-builder --win --x64",
     "pack:dir": "npm run build && electron-builder --dir"

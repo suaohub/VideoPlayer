@@ -49,7 +49,7 @@ MediaNest/
 │   │   ├── useLibraryHealth.ts         # 健康中心诊断、缩略图加速与全速编码探测
 │   │   ├── useOrganizeWorkflow.ts      # 整理分类管理、预览与执行整理
 │   │   └── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
-│   ├── components/             # AppSidebar、Toolbar、Overview、VideoGrid 及各懒加载工作台/阅读器
+│   ├── components/             # AppSidebar、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays）及各懒加载工作台/阅读器
 │   └── masonry.ts / listLayout.ts / spatialNav.ts / treemap.ts / compressAdvice.ts / merge*.ts
 ├── media-tools/                # 可选外部工具目录（media-tools/hevc/ 由 .gitignore 忽略）
 ├── scripts/                    # 单元/集成测试运行脚本与辅助工具
@@ -100,7 +100,8 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 
 | 命令 | 覆盖范围 |
 | --- | --- |
-| `npm test` | 核心测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:comic-cache` |
+| `npm test` | 本地核心测试集：`test:ci` + `test:comic-cache` |
+| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:thumbnails`、`test:captions`、`test:merge` |
 | `npm run test:db-hardening` | 外键约束、孤儿记录自愈、FTS5 trigram 检索与在线热备份（检测到 Node/Electron ABI 不一致时自动切换 `ELECTRON_RUN_AS_NODE=1` 执行） |
 | `npm run test:mpv-input` | mpv 输入绑定、旋转/镜像、回车退出与最小化任务栏行为 |
 | `npm run test:shortcuts` | 快捷键持久化、标准化、冲突检测与 mpv 映射 |
@@ -110,7 +111,7 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 | `npm run test:list` | 紧凑列表布局与交互回归 |
 
 ### CI 流程（[.github/workflows/ci.yml](file:///d:/CodeStore/VideoPlayer/.github/workflows/ci.yml)）
-- 每次 push / PR 到 `main`/`master` 在 `windows-latest` 执行：`npm ci` → `npm run build` → `test:db-hardening` / `test:mpv-input` / `test:shortcuts`。
+- 每次 push / PR 到 `main`/`master` 在 `windows-latest` 执行：`npm ci` → `npm run build` → `npm run test:ci`（覆盖 DB、mpv 输入、快捷键、缩略图生命周期、播放期 I/O 让路、音频转写任务、视频合并核心）。
 - 推送 `v*` 标签时自动执行 `electron-builder --win --x64 --publish never` 并上传安装程序产物。`media-tools/README.md` 保证空工具目录下 `extraResources` 始终存在；如需本地打包内置 HEVC FFmpeg，可将二进制放入 `media-tools/hevc/ffmpeg.exe`（默认已被 `.gitignore` 忽略）。
 
 ---
