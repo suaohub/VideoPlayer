@@ -1,24 +1,119 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Theme, SortBy, SortDir } from '../types';
+import { flushSync } from 'react-dom';
 import { api } from '../api';
+import { clampSidebarWidth, SIDEBAR_MIN_WIDTH } from '../layout';
+import { readThemePalette, type ThemePalette } from '../themePalettes';
+import type { FolderSortBy, LibraryViewMode, MediaNavMode, SortBy, SortDir, Theme } from '../types';
 
-// 用户偏好与持久化：主题、卡片大小、排序、壁纸与整理输出目录。
-// 所有 setSetting 持久化副作用集中在此，App 只消费状态与 setter。
-export function usePreferences() {
-  const [theme, setTheme] = useState<Theme>('night');
+// 卡片大小（列宽 px）范围，滑块与滚轮缩放共用
+export const CARD_MIN = 120;
+export const CARD_MAX = 420;
+
+export type TransparencyAreas = {
+  toolbar: boolean;
+  sidebar: boolean;
+  content: boolean;
+  overview: boolean;
+};
+
+export const DEFAULT_TRANSPARENCY_AREAS: TransparencyAreas = {
+  toolbar: true,
+  sidebar: true,
+  content: true,
+  overview: true,
+};
+
+interface UsePreferencesOptions {
+  notify: (message: string, tone?: 'info' | 'success' | 'warning' | 'danger') => void;
+  onChristmasActivated?: () => void;
+}
+
+// 统一管理所有持久化的用户偏好（主题、壁纸、视图模式、排序、侧栏宽度、透明度、整理输出目录）。
+export function usePreferences({ notify, onChristmasActivated }: UsePreferencesOptions) {
+  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'day' ? 'day' : 'night'));
+  const [themePalette, setThemePalette] = useState<ThemePalette>(() => readThemePalette(document.documentElement.dataset.palette));
   const [cardSize, setCardSize] = useState(220);
+  const [sidebarWidth, setSidebarWidth] = useState(SIDEBAR_MIN_WIDTH);
   const [sortBy, setSortBy] = useState<SortBy>('added');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [viewMode, setViewMode] = useState<LibraryViewMode>('grid');
+  const [folderSortBy, setFolderSortBy] = useState<FolderSortBy>('name');
+  const [folderSortDir, setFolderSortDir] = useState<SortDir>('asc');
+  const [mediaNavMode, setMediaNavMode] = useState<MediaNavMode>('sidebar');
+  const [categoryTooltipEnabled, setCategoryTooltipEnabled] = useState(true);
+  const [hoverPreviewEnabled, setHoverPreviewEnabled] = useState(true);
+  const [fixedLayoutMode, setFixedLayoutMode] = useState(false);
+
   const [wallpaperPath, setWallpaperPath] = useState<string | null>(null);
   const [wallpaperUrl, setWallpaperUrl] = useState<string | null>(null);
+  const [arinaPortraitPath, setArinaPortraitPath] = useState<string | null>(null);
+  const [arinaPortraitUrl, setArinaPortraitUrl] = useState<string | null>(null);
   const [wallpaperOpacity, setWallpaperOpacity] = useState(32);
+  const [settingsBackdropBlur, setSettingsBackdropBlur] = useState(14);
+  const [transparencyAreas, setTransparencyAreas] = useState<TransparencyAreas>(DEFAULT_TRANSPARENCY_AREAS);
   const [organizeOutputPath, setOrganizeOutputPath] = useState<string | null>(null);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
 
+  const runThemeTransition = useCallback((apply: () => void) => {
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const viewTransition = (document as Document & {
+      startViewTransition?: (callback: () => void) => unknown;
+    }).startViewTransition;
+    if (viewTransition && !reducedMotion) {
+      viewTransition.call(document, () => {
+        flushSync(apply);
+      });
+      return;
+    }
+    if (reducedMotion) {
+      apply();
+      return;
+    }
+    document.documentElement.classList.add('theme-transitioning');
+    apply();
+    window.setTimeout(() => document.documentElement.classList.remove('theme-transitioning'), 320);
+  }, []);
+
+  const changeTheme = useCallback((nextTheme: Theme) => {
+    if (nextTheme === theme) return;
+    runThemeTransition(() => {
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      setTheme(nextTheme);
+    });
+  }, [theme, runThemeTransition]);
+
+  const changeThemePalette = useCallback((nextPalette: ThemePalette) => {
+    if (nextPalette === themePalette) return;
+    runThemeTransition(() => {
+      document.documentElement.dataset.palette = nextPalette;
+      setThemePalette(nextPalette);
+    });
+    if (nextPalette === 'christmas') {
+      onChristmasActivated?.();
+    }
+  }, [themePalette, runThemeTransition, onChristmasActivated]);
+
+  // DOM 同步与持久化副作用
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    api.setSetting('theme', theme);
-  }, [theme]);
+    if (preferencesLoaded) void api.setSetting('theme', theme);
+  }, [theme, preferencesLoaded]);
+
+  useEffect(() => {
+    document.documentElement.dataset.palette = themePalette;
+    if (preferencesLoaded) void api.setSetting('themePalette', themePalette);
+  }, [themePalette, preferencesLoaded]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (arinaPortraitUrl) {
+      root.style.setProperty('--arina-portrait-image', `url("${arinaPortraitUrl}")`);
+      root.dataset.arinaCustomImage = 'true';
+    } else {
+      root.style.removeProperty('--arina-portrait-image');
+      delete root.dataset.arinaCustomImage;
+    }
+  }, [arinaPortraitUrl]);
 
   useEffect(() => {
     api.setSetting('cardSize', String(cardSize));
@@ -33,42 +128,160 @@ export function usePreferences() {
   }, [sortDir, preferencesLoaded]);
 
   useEffect(() => {
+    if (preferencesLoaded) api.setSetting('libraryViewMode', viewMode);
+  }, [viewMode, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) api.setSetting('folderSortBy', folderSortBy);
+  }, [folderSortBy, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) api.setSetting('folderSortDir', folderSortDir);
+  }, [folderSortDir, preferencesLoaded]);
+
+  useEffect(() => {
     if (preferencesLoaded) api.setSetting('wallpaperOpacity', String(wallpaperOpacity));
   }, [wallpaperOpacity, preferencesLoaded]);
 
+  useEffect(() => {
+    if (preferencesLoaded) api.setSetting('settingsBackdropBlur', String(settingsBackdropBlur));
+  }, [settingsBackdropBlur, preferencesLoaded]);
 
-  // 读取全部持久化偏好并置 preferencesLoaded=true。由 App 初始化流程调用。
-  const loadPreferences = useCallback(async () => {
-    const savedTheme = await api.getSetting('theme');
+  useEffect(() => {
+    if (preferencesLoaded) api.setSetting('transparencyAreas', JSON.stringify(transparencyAreas));
+  }, [transparencyAreas, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) void api.setSetting('mediaNavMode', mediaNavMode);
+  }, [mediaNavMode, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) api.setSetting('listFixedMode', fixedLayoutMode ? '1' : '0');
+  }, [fixedLayoutMode, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) void api.setSetting('categoryTooltipEnabled', categoryTooltipEnabled ? '1' : '0');
+  }, [categoryTooltipEnabled, preferencesLoaded]);
+
+  useEffect(() => {
+    if (preferencesLoaded) void api.setSetting('hoverPreviewEnabled', hoverPreviewEnabled ? '1' : '0');
+  }, [hoverPreviewEnabled, preferencesLoaded]);
+
+  // 并行加载所有偏好，在单次 React tick 内批量提交，避免开屏阶段重复重渲染。
+  const loadSavedPreferences = useCallback(async (): Promise<{ resolvedMediaNavMode: MediaNavMode }> => {
+    const [
+      savedTheme,
+      savedPalette,
+      savedSize,
+      savedSidebarWidth,
+      savedCategoryTooltip,
+      savedHoverPreview,
+      savedSortBy,
+      savedSortDir,
+      savedViewMode,
+      savedFolderSortBy,
+      savedFolderSortDir,
+      savedOpacity,
+      savedSettingsBackdropBlur,
+      savedTransparencyAreas,
+      savedFixedLayoutMode,
+      savedWallpaperPath,
+      savedArinaPortraitPath,
+      savedOrganizeOutputPath,
+      savedMediaNavMode,
+    ] = await Promise.all([
+      api.getSetting('theme'),
+      api.getSetting('themePalette'),
+      api.getSetting('cardSize'),
+      api.getSetting('sidebarWidth'),
+      api.getSetting('categoryTooltipEnabled'),
+      api.getSetting('hoverPreviewEnabled'),
+      api.getSetting('sortBy'),
+      api.getSetting('sortDir'),
+      api.getSetting('libraryViewMode'),
+      api.getSetting('folderSortBy'),
+      api.getSetting('folderSortDir'),
+      api.getSetting('wallpaperOpacity'),
+      api.getSetting('settingsBackdropBlur'),
+      api.getSetting('transparencyAreas'),
+      api.getSetting('listFixedMode'),
+      api.getSetting('wallpaperPath'),
+      api.getSetting('arinaPortraitPath'),
+      api.getSetting('organizeOutputPath'),
+      api.getSetting('mediaNavMode'),
+    ]);
+
+    let savedWallpaperUrl: string | null = null;
+    if (savedWallpaperPath) {
+      savedWallpaperUrl = await api.getBackgroundImageUrl(savedWallpaperPath);
+      if (!savedWallpaperUrl) void api.setSetting('wallpaperPath', '');
+    }
+    let savedArinaPortraitUrl: string | null = null;
+    if (savedArinaPortraitPath) {
+      savedArinaPortraitUrl = await api.getBackgroundImageUrl(savedArinaPortraitPath);
+      if (!savedArinaPortraitUrl) void api.setSetting('arinaPortraitPath', '');
+    }
+
     if (savedTheme === 'day' || savedTheme === 'night') setTheme(savedTheme);
-    const savedSize = await api.getSetting('cardSize');
-    if (savedSize) setCardSize(Number(savedSize));
-    const savedSortBy = await api.getSetting('sortBy');
+    setThemePalette(readThemePalette(savedPalette));
+    if (savedSize) {
+      const parsedSize = Number(savedSize);
+      if (Number.isFinite(parsedSize)) setCardSize(Math.min(CARD_MAX, Math.max(CARD_MIN, parsedSize)));
+    }
+    if (savedSidebarWidth) {
+      const parsedWidth = Number(savedSidebarWidth);
+      if (Number.isFinite(parsedWidth)) setSidebarWidth(clampSidebarWidth(parsedWidth));
+    }
+    if (savedCategoryTooltip === '0' || savedCategoryTooltip === 'false') setCategoryTooltipEnabled(false);
+    if (savedHoverPreview === '0' || savedHoverPreview === 'false') setHoverPreviewEnabled(false);
     if (savedSortBy) setSortBy(savedSortBy as SortBy);
-    const savedSortDir = await api.getSetting('sortDir');
     if (savedSortDir === 'asc' || savedSortDir === 'desc') setSortDir(savedSortDir);
-    const savedOpacity = await api.getSetting('wallpaperOpacity');
+    if (savedViewMode === 'grid' || savedViewMode === 'list') setViewMode(savedViewMode);
+    if (savedFolderSortBy === 'name' || savedFolderSortBy === 'size' || savedFolderSortBy === 'imported') setFolderSortBy(savedFolderSortBy);
+    if (savedFolderSortDir === 'asc' || savedFolderSortDir === 'desc') setFolderSortDir(savedFolderSortDir);
     if (savedOpacity) {
       const parsedOpacity = Number(savedOpacity);
-      if (Number.isFinite(parsedOpacity)) {
-        setWallpaperOpacity(Math.min(100, Math.max(0, parsedOpacity)));
-      }
+      if (Number.isFinite(parsedOpacity)) setWallpaperOpacity(Math.min(100, Math.max(0, parsedOpacity)));
     }
-    const savedWallpaperPath = await api.getSetting('wallpaperPath');
-    if (savedWallpaperPath) {
-      const savedWallpaperUrl = await api.getBackgroundImageUrl(savedWallpaperPath);
-      if (savedWallpaperUrl) {
-        setWallpaperPath(savedWallpaperPath);
-        setWallpaperUrl(savedWallpaperUrl);
+    if (savedSettingsBackdropBlur) {
+      const parsedBlur = Number(savedSettingsBackdropBlur);
+      if (Number.isFinite(parsedBlur)) setSettingsBackdropBlur(Math.min(30, Math.max(0, parsedBlur)));
+    }
+    let nextTransparencyAreas: TransparencyAreas | null = null;
+    if (savedTransparencyAreas) {
+      try {
+        const parsed = JSON.parse(savedTransparencyAreas) as Partial<TransparencyAreas>;
+        nextTransparencyAreas = {
+          toolbar: parsed.toolbar !== false,
+          sidebar: parsed.sidebar !== false,
+          content: parsed.content !== false,
+          overview: parsed.overview !== false,
+        };
+      } catch { /* ignore invalid preference */ }
+    }
+    if (savedFixedLayoutMode === '1' || savedFixedLayoutMode === 'true') setFixedLayoutMode(true);
+    if (savedWallpaperPath && savedWallpaperUrl) {
+      setWallpaperPath(savedWallpaperPath);
+      setWallpaperUrl(savedWallpaperUrl);
+      if (nextTransparencyAreas) {
+        setTransparencyAreas({ ...nextTransparencyAreas, content: true });
       } else {
-        await api.setSetting('wallpaperPath', '');
+        setTransparencyAreas((previous) => (previous.content ? previous : { ...previous, content: true }));
       }
+    } else if (nextTransparencyAreas) {
+      setTransparencyAreas(nextTransparencyAreas);
     }
-    const savedOrganizeOutputPath = await api.getSetting('organizeOutputPath');
-    if (savedOrganizeOutputPath) {
-      setOrganizeOutputPath(savedOrganizeOutputPath);
+    if (savedArinaPortraitPath && savedArinaPortraitUrl) {
+      setArinaPortraitPath(savedArinaPortraitPath);
+      setArinaPortraitUrl(savedArinaPortraitUrl);
+    }
+    if (savedOrganizeOutputPath) setOrganizeOutputPath(savedOrganizeOutputPath);
+    const resolvedMediaNavMode: MediaNavMode = savedMediaNavMode === 'toolbar' ? 'toolbar' : 'sidebar';
+    if (savedMediaNavMode === 'sidebar' || savedMediaNavMode === 'toolbar') {
+      setMediaNavMode(savedMediaNavMode);
     }
     setPreferencesLoaded(true);
+    return { resolvedMediaNavMode };
   }, []);
 
   const handleSelectBackground = useCallback(async () => {
@@ -76,22 +289,22 @@ export function usePreferences() {
     if (result.canceled || !result.path) return;
     const imageUrl = await api.getBackgroundImageUrl(result.path);
     if (!imageUrl) {
-      console.warn('无法读取这张图片，请选择常见的 JPG、PNG、WebP 或 GIF 图片。');
+      notify('无法读取这张图片，请选择常见的 JPG、PNG、WebP 或 GIF 图片。', 'warning');
       return;
     }
     setWallpaperPath(result.path);
     setWallpaperUrl(imageUrl);
+    setTransparencyAreas((previous) => (previous.content ? previous : { ...previous, content: true }));
     await api.setSetting('wallpaperPath', result.path);
-  }, []);
+  }, [notify]);
 
-  // 把一帧截图（path + 立即可显示的 dataURL）设为背景并持久化
   const applyWallpaper = useCallback(async (path: string, dataUrl: string) => {
     setWallpaperPath(path);
     setWallpaperUrl(dataUrl);
+    setTransparencyAreas((previous) => (previous.content ? previous : { ...previous, content: true }));
     await api.setSetting('wallpaperPath', path);
   }, []);
 
-  // ShortsFeed 传来 dataURL 截帧 → 保存为文件并设为背景
   const handleCaptureWallpaper = useCallback(async (dataUrl: string) => {
     const result = await api.saveWallpaperFrame(dataUrl);
     if (result.success && result.path) {
@@ -99,7 +312,6 @@ export function usePreferences() {
     }
   }, [applyWallpaper]);
 
-  // mpv 全屏时按全局快捷键 B 截帧 → 主进程推送已存好的 path + dataURL
   useEffect(() => {
     const off = api.onWallpaperCaptured(({ path, dataUrl }) => {
       void applyWallpaper(path, dataUrl);
@@ -111,6 +323,25 @@ export function usePreferences() {
     setWallpaperPath(null);
     setWallpaperUrl(null);
     await api.setSetting('wallpaperPath', '');
+  }, []);
+
+  const handleSelectArinaPortrait = useCallback(async () => {
+    const result = await api.selectBackgroundImage();
+    if (result.canceled || !result.path) return;
+    const imageUrl = await api.getBackgroundImageUrl(result.path);
+    if (!imageUrl) {
+      notify('无法读取这张图片，请选择常见的 JPG、PNG、WebP 或 GIF 图片。', 'warning');
+      return;
+    }
+    setArinaPortraitPath(result.path);
+    setArinaPortraitUrl(imageUrl);
+    await api.setSetting('arinaPortraitPath', result.path);
+  }, [notify]);
+
+  const handleClearArinaPortrait = useCallback(async () => {
+    setArinaPortraitPath(null);
+    setArinaPortraitUrl(null);
+    await api.setSetting('arinaPortraitPath', '');
   }, []);
 
   const handleSelectOrganizeOutputFolder = useCallback(async () => {
@@ -126,19 +357,50 @@ export function usePreferences() {
   }, []);
 
   return {
-    theme, setTheme,
-    cardSize, setCardSize,
-    sortBy, setSortBy,
-    sortDir, setSortDir,
-    wallpaperPath, wallpaperUrl,
-    wallpaperOpacity, setWallpaperOpacity,
+    theme,
+    changeTheme,
+    themePalette,
+    changeThemePalette,
+    cardSize,
+    setCardSize,
+    sidebarWidth,
+    setSidebarWidth,
+    sortBy,
+    setSortBy,
+    sortDir,
+    setSortDir,
+    viewMode,
+    setViewMode,
+    folderSortBy,
+    setFolderSortBy,
+    folderSortDir,
+    setFolderSortDir,
+    mediaNavMode,
+    setMediaNavMode,
+    categoryTooltipEnabled,
+    setCategoryTooltipEnabled,
+    hoverPreviewEnabled,
+    setHoverPreviewEnabled,
+    fixedLayoutMode,
+    setFixedLayoutMode,
+    wallpaperPath,
+    wallpaperUrl,
+    arinaPortraitPath,
+    wallpaperOpacity,
+    setWallpaperOpacity,
+    settingsBackdropBlur,
+    setSettingsBackdropBlur,
+    transparencyAreas,
+    setTransparencyAreas,
     organizeOutputPath,
     preferencesLoaded,
-    loadPreferences,
-    applyWallpaper,
+    setPreferencesLoaded,
+    loadSavedPreferences,
     handleSelectBackground,
     handleClearBackground,
     handleCaptureWallpaper,
+    handleSelectArinaPortrait,
+    handleClearArinaPortrait,
     handleSelectOrganizeOutputFolder,
     handleClearOrganizeOutputFolder,
   };
