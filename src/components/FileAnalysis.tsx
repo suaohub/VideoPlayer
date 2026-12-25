@@ -809,7 +809,7 @@ export function FileAnalysis({
                   {formatStorage(detail.bytes)}
                   <small>{percent(detail.bytes, total.bytes)}</small>
                 </b>
-                {detailPinned && (
+                {(detail.folder || detailPinned) && (
                 <div className="analysis-detail-actions">
                   {detail.folder && (
                     <>

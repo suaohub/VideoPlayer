@@ -5235,10 +5235,16 @@ button[aria-busy='true'] {
 }
 
 .library-list-header .library-content-toolbar {
-  padding: 8px 20px !important;
+  padding: 8px 20px;
   gap: 6px 10px !important;
   border-top: 0 !important;
   box-shadow: none !important;
+}
+
+@container library-header (max-width: 560px) {
+  .library-list-header .library-content-toolbar {
+    padding-inline: 12px;
+  }
 }
 
 /* 统计数字不再套白框，改为干净的纯排版数字 */

@@ -310,7 +310,7 @@ export function VideoMergeView({ videos, onMerge, onCancel, onPlay, onChooseOutp
     if (!fromIds.includes(id)) return;
     const fromOrder = fromIds.filter(value => value !== id);
     const toOrder = sameBase ? fromOrder : toIds;
-    const position = beforeId == null ? toOrder.length : toOrder.indexOf(beforeId);
+    const position = beforeId == null ? toIds.length : toIds.indexOf(beforeId);
     if (position < 0) return;
     toOrder.splice(position, 0, id);
     setDraft(previous => {
