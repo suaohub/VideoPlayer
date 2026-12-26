@@ -175,21 +175,24 @@ function fetchJson(url) {
 function extractArchive(archivePath, destDir) {
   mkdirSync(destDir, { recursive: true });
   const lower = archivePath.toLowerCase();
-  if (lower.endsWith('.zip')) {
-    const res = spawnSync('powershell.exe', [
-      '-NoProfile', '-Command',
-      `Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
-    ], { stdio: 'inherit', windowsHide: true });
-    if (res.status !== 0) throw new Error(`Expand-Archive failed for ${archivePath}`);
-    return;
-  }
+  // Prefer 7z (handles both .7z and .zip reliably and avoids Windows PowerShell 5.1 / pwsh 7 PSModulePath Archive conflicts)
   const sevenZipCandidates = ['7z', 'C:\\Program Files\\7-Zip\\7z.exe'];
   for (const bin of sevenZipCandidates) {
     const res = spawnSync(bin, ['x', '-y', `-o${destDir}`, archivePath], { stdio: 'inherit', windowsHide: true });
     if (res.status === 0) return;
   }
   const tarRes = spawnSync('tar.exe', ['-xf', archivePath, '-C', destDir], { stdio: 'inherit', windowsHide: true });
-  if (tarRes.status !== 0) throw new Error(`Failed to extract ${archivePath} (7z and tar both failed)`);
+  if (tarRes.status === 0) return;
+  if (lower.endsWith('.zip')) {
+    for (const shell of ['pwsh', 'powershell.exe']) {
+      const res = spawnSync(shell, [
+        '-NoProfile', '-Command',
+        `$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '${archivePath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
+      ], { stdio: 'inherit', windowsHide: true });
+      if (res.status === 0) return;
+    }
+  }
+  throw new Error(`Failed to extract ${archivePath} (7z, tar, and Expand-Archive all failed)`);
 }
 
 function findFileRecursive(dir, filenameLower) {
