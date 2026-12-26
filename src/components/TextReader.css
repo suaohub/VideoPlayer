@@ -561,7 +561,8 @@
   perspective: 3600px;
   perspective-origin: 50% 48%;
 }
-.text-reader.theme-paper .reader-flip-static-cover {
+.text-reader.theme-paper .reader-flip-static-cover,
+.text-reader.theme-paper .reader-flip-under-page {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -569,13 +570,38 @@
   overflow: hidden;
   z-index: 1;
 }
-.text-reader.theme-paper .reader-flip-static-cover.is-left-half {
+.text-reader.theme-paper .reader-flip-static-cover.is-left-half,
+.text-reader.theme-paper .reader-flip-under-page.is-left-half {
   left: 0;
   border-radius: 6px 0 0 6px;
 }
-.text-reader.theme-paper .reader-flip-static-cover.is-right-half {
+.text-reader.theme-paper .reader-flip-static-cover.is-right-half,
+.text-reader.theme-paper .reader-flip-under-page.is-right-half {
   left: 50%;
   border-radius: 0 6px 6px 0;
+}
+/* 跟手拖动翻页模式：由实时指针进度变量直接驱动 3D 翻角与全部光影，零重排 */
+.text-reader.theme-paper .reader-flip-layer.is-interactive .reader-flip-leaf {
+  animation: none !important;
+  transform: rotateY(var(--flip-angle, 0deg));
+}
+.text-reader.theme-paper .reader-flip-layer.is-interactive .reader-flip-under-shadow {
+  animation: none !important;
+  opacity: var(--flip-under-op, 0);
+  transform: scaleX(var(--flip-under-sx, 1));
+}
+.text-reader.theme-paper .reader-flip-layer.is-interactive .reader-flip-landing-shadow {
+  animation: none !important;
+  opacity: var(--flip-land-op, 0);
+  transform: scaleX(var(--flip-land-sx, 0.04));
+}
+.text-reader.theme-paper .reader-flip-layer.is-interactive .reader-flip-face.is-front .reader-flip-face-shade {
+  animation: none !important;
+  opacity: var(--flip-front-op, 0);
+}
+.text-reader.theme-paper .reader-flip-layer.is-interactive .reader-flip-face.is-back .reader-flip-face-shade {
+  animation: none !important;
+  opacity: var(--flip-back-op, 0);
 }
 .text-reader.theme-paper .reader-flip-leaf {
   position: absolute;

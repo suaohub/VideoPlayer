@@ -23,15 +23,36 @@ interface ReaderBookmark extends Chapter {
   label: string;
 }
 
-// 纸张双页 3D 翻书动画快照：记录翻页前整份多栏 DOM 克隆，配合新页实时克隆合成实体书页翻转
+// 纸张双页 3D 翻书动画快照：支持自动翻页（auto）与鼠标按住页缘跟手拖动翻页（drag）
 interface PageFlipState {
   id: number;
+  mode: 'auto' | 'drag';
   direction: 'next' | 'prev';
   oldClone: HTMLElement;
+  targetClone?: HTMLElement;
   targetChunk: number;
+  commitPage?: number;
 }
 
 const BOOK_FLIP_DURATION_MS = 580;
+
+function applyDragFlipVisuals(layer: HTMLElement | null, direction: 'next' | 'prev', rawProgress: number) {
+  if (!layer) return;
+  const p = Math.max(0, Math.min(1, rawProgress));
+  const angle = direction === 'next' ? -p * 180 : p * 180;
+  const under = Math.max(0, 1 - p / 0.58);
+  const land = Math.max(0, (p - 0.42) / 0.58);
+  const sinArc = Math.sin(p * Math.PI);
+  const frontShade = p <= 0.5 ? sinArc : 0;
+  const backShade = p >= 0.5 ? sinArc : 0;
+  layer.style.setProperty('--flip-angle', `${angle.toFixed(2)}deg`);
+  layer.style.setProperty('--flip-under-op', (under * 0.92).toFixed(3));
+  layer.style.setProperty('--flip-under-sx', (0.04 + under * 0.96).toFixed(3));
+  layer.style.setProperty('--flip-land-op', (land * 0.88).toFixed(3));
+  layer.style.setProperty('--flip-land-sx', (0.04 + land * 0.96).toFixed(3));
+  layer.style.setProperty('--flip-front-op', frontShade.toFixed(3));
+  layer.style.setProperty('--flip-back-op', backShade.toFixed(3));
+}
 
 // 虚拟化分块：任意时刻只把一个 chunk 的段落挂进 DOM，避免整本书一次性进多栏布局
 interface ChunkRange {
@@ -85,6 +106,31 @@ const PAPER_TINTS: { key: PaperTintKey; label: string; swatch: string }[] = [
   { key: 'aged', label: '古籍羊皮', swatch: '#edd9b4' },
   { key: 'celadon', label: '淡青宣纸', swatch: '#e2ecde' },
 ];
+
+type ZhModeKey = 'original' | 't2s' | 's2t';
+const ZH_MODES: { key: ZhModeKey; label: string }[] = [
+  { key: 'original', label: '原文' },
+  { key: 't2s', label: '转简体' },
+  { key: 's2t', label: '转繁体' },
+];
+type ZhConverterFn = (text: string) => string;
+let t2sConverterPromise: Promise<ZhConverterFn> | null = null;
+let s2tConverterPromise: Promise<ZhConverterFn> | null = null;
+
+function loadZhConverter(mode: Exclude<ZhModeKey, 'original'>): Promise<ZhConverterFn> {
+  if (mode === 't2s') {
+    t2sConverterPromise ??= import('opencc-js/t2cn').then((mod) => {
+      const Converter = mod.Converter ?? mod.default?.Converter;
+      return Converter({ from: 't', to: 'cn' });
+    });
+    return t2sConverterPromise;
+  }
+  s2tConverterPromise ??= import('opencc-js/cn2t').then((mod) => {
+    const Converter = mod.Converter ?? mod.default?.Converter;
+    return Converter({ from: 'cn', to: 'tw' });
+  });
+  return s2tConverterPromise;
+}
 
 // 章节标题正则：第X章/回/节/卷/话/篇 + 序章/楔子/引子/番外/尾声
 const CHAPTER_RE = new RegExp(
@@ -156,6 +202,8 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [fontFamily, setFontFamily] = useState<FontFamilyKey>('serif');
   const [lineHeightKey, setLineHeightKey] = useState<LineHeightKey>('normal');
   const [paperTint, setPaperTint] = useState<PaperTintKey>('ivory');
+  const [zhMode, setZhMode] = useState<ZhModeKey>('original');
+  const [zhConverter, setZhConverter] = useState<ZhConverterFn | null>(null);
   const [typographyOpen, setTypographyOpen] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -170,12 +218,30 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const clipRef = useRef<HTMLDivElement>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
   const typographyRef = useRef<HTMLDivElement>(null);
+  const flipLayerRef = useRef<HTMLDivElement>(null);
+  const flipUnderHostRef = useRef<HTMLDivElement>(null);
   const flipStaticHostRef = useRef<HTMLDivElement>(null);
   const flipFrontHostRef = useRef<HTMLDivElement>(null);
   const flipBackHostRef = useRef<HTMLDivElement>(null);
   const flipIdRef = useRef(0);
   const flipMountedIdRef = useRef(0);
   const flipTimerRef = useRef<number | null>(null);
+  const dragTweenRafRef = useRef<number | null>(null);
+  const suppressStageClickRef = useRef(false);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    direction: 'next' | 'prev';
+    startX: number;
+    startY: number;
+    stageWidth: number;
+    lastX: number;
+    lastTime: number;
+    velocity: number;
+    engaged: boolean;
+    progress: number;
+    targetPage: number | null;
+    crossChunk: boolean;
+  } | null>(null);
   const wheelFlipUntilRef = useRef(0);
   const pageWidthRef = useRef(1);
   const lastClipSizeRef = useRef({ w: 0, h: 0 });
@@ -190,11 +256,30 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const previousSearchOpenRef = useRef(searchOpen);
   activeSearchOffsetRef.current = activeSearchOffset;
 
+  // 按需懒加载 OpenCC 简繁转换词典（默认原文模式零加载开销）
+  useEffect(() => {
+    if (zhMode === 'original') {
+      setZhConverter(null);
+      return;
+    }
+    let active = true;
+    void loadZhConverter(zhMode).then((fn) => {
+      if (active) setZhConverter(() => fn);
+    }).catch((err) => {
+      console.error('[reader] failed to load opencc converter:', err);
+      if (active) setZhConverter(null);
+    });
+    return () => { active = false; };
+  }, [zhMode]);
+
   const paras = useMemo(() => parseParagraphs(content), [content]);
   const chunks = useMemo(() => buildChunks(paras), [paras]);
   const chapters = useMemo<Chapter[]>(
-    () => paras.filter((p) => p.isChapter).map((p) => ({ title: p.text, offset: p.offset })),
-    [paras],
+    () => paras.filter((p) => p.isChapter).map((p) => ({
+      title: zhConverter ? zhConverter(p.text) : p.text,
+      offset: p.offset,
+    })),
+    [paras, zhConverter],
   );
   const searchMatches = useMemo(() => {
     const needle = searchQuery.trim().toLocaleLowerCase();
@@ -214,21 +299,37 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const chunkNodes = useMemo(() => {
     const c = chunks[safeChunk];
     if (!c) return null;
+    const trimmedQuery = searchQuery.trim();
+    const convertedQuery = zhConverter && trimmedQuery ? zhConverter(trimmedQuery) : trimmedQuery;
     const out: ReactElement[] = [];
     for (let i = c.start; i < c.end; i++) {
       const p = paras[i];
+      const text = zhConverter ? zhConverter(p.text) : p.text;
+      let body: ReactElement | string = text;
+      if (searchOpen && activeSearchOffset != null && activeSearchOffset >= p.offset && activeSearchOffset < p.offset + p.text.length && convertedQuery) {
+        const expectedStart = Math.min(text.length, Math.max(0, activeSearchOffset - p.offset));
+        const matchIdx = zhConverter
+          ? (() => {
+            const lower = text.toLocaleLowerCase();
+            const needle = convertedQuery.toLocaleLowerCase();
+            const near = lower.indexOf(needle, Math.max(0, expectedStart - 4));
+            return near >= 0 ? near : lower.indexOf(needle);
+          })()
+          : expectedStart;
+        const start = matchIdx >= 0 ? matchIdx : expectedStart;
+        const len = convertedQuery.length;
+        body = <>{text.slice(0, start)}<mark className="reader-search-highlight">{text.slice(start, start + len)}</mark>{text.slice(start + len)}</>;
+      }
       out.push(
         <p
           key={i}
           data-off={p.offset}
           className={'reader-para' + (p.isChapter ? ' reader-para-chapter' : '')}
-        >{searchOpen && activeSearchOffset != null && activeSearchOffset >= p.offset && activeSearchOffset < p.offset + p.text.length
-          ? <>{p.text.slice(0, activeSearchOffset - p.offset)}<mark className="reader-search-highlight">{p.text.slice(activeSearchOffset - p.offset, activeSearchOffset - p.offset + searchQuery.trim().length)}</mark>{p.text.slice(activeSearchOffset - p.offset + searchQuery.trim().length)}</>
-          : p.text}</p>,
+        >{body}</p>,
       );
     }
     return out;
-  }, [chunks, safeChunk, paras, searchOpen, activeSearchOffset, searchQuery]);
+  }, [chunks, safeChunk, paras, zhConverter, searchOpen, activeSearchOffset, searchQuery]);
   const settingKey = `reader:pos:${video.id}`;
   const bookmarksKey = `reader:bookmarks:${video.id}`;
 
@@ -255,13 +356,14 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
 
     (async () => {
       // 设置读取与文件读取并行发出，避免多次串行 IPC 往返把打开拖慢
-      const [savedFont, savedTheme, savedGap, savedFontFamily, savedLineHeight, savedPaperTint, savedMode, savedSpread, savedPos, savedBookmarks, result] = await Promise.all([
+      const [savedFont, savedTheme, savedGap, savedFontFamily, savedLineHeight, savedPaperTint, savedZhMode, savedMode, savedSpread, savedPos, savedBookmarks, result] = await Promise.all([
         api.getSetting('readerFontSize'),
         api.getSetting('readerTheme'),
         api.getSetting('readerParaGap'),
         api.getSetting('readerFontFamily'),
         api.getSetting('readerLineHeight'),
         api.getSetting('readerPaperTint'),
+        api.getSetting('readerZhMode'),
         api.getSetting('readerMode'),
         api.getSetting('readerSpread'),
         api.getSetting(settingKey),
@@ -276,6 +378,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       if (savedFontFamily && FONT_FAMILIES.some((f) => f.key === savedFontFamily)) setFontFamily(savedFontFamily as FontFamilyKey);
       if (savedLineHeight && LINE_HEIGHTS.some((l) => l.key === savedLineHeight)) setLineHeightKey(savedLineHeight as LineHeightKey);
       if (savedPaperTint && PAPER_TINTS.some((p) => p.key === savedPaperTint)) setPaperTint(savedPaperTint as PaperTintKey);
+      if (savedZhMode && ZH_MODES.some((z) => z.key === savedZhMode)) setZhMode(savedZhMode as ZhModeKey);
       if (savedMode === 'horizontal' || savedMode === 'vertical' || savedMode === 'scroll') setReadMode(savedMode);
       if (savedSpread === '2') setSpread(2);
       const startOff = savedPos ? Number(savedPos) : 0;
@@ -442,31 +545,48 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     }
   }, [chunkOf, safeChunk, readMode, spread, theme]);
 
-  // 内容/字号/字体/行距/段距/主题/模式/沉浸/块变化后重排（page 变化不重排，只走 transform）
+  // 内容/字号/字体/行距/段距/简繁/主题/模式/沉浸/块变化后重排（page 变化不重排，只走 transform）
   useLayoutEffect(() => {
     if (loading) return;
     relayout();
-  }, [content, fontSize, fontFamily, lineHeightKey, paraGap, theme, readMode, spread, immersive, safeChunk, loading, relayout]);
+  }, [content, fontSize, fontFamily, lineHeightKey, paraGap, zhConverter, theme, readMode, spread, immersive, safeChunk, loading, relayout]);
+
+  const cancelDragTween = useCallback(() => {
+    if (dragTweenRafRef.current != null) {
+      cancelAnimationFrame(dragTweenRafRef.current);
+      dragTweenRafRef.current = null;
+    }
+    dragSessionRef.current = null;
+  }, []);
+
+  const clearBookFlip = useCallback(() => {
+    cancelDragTween();
+    setPageFlip(null);
+  }, [cancelDragTween]);
 
   useLayoutEffect(() => {
     if (previousSearchOpenRef.current === searchOpen) return;
     previousSearchOpenRef.current = searchOpen;
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     relayout();
-  }, [searchOpen, currentOffset, relayout]);
+  }, [searchOpen, currentOffset, relayout, clearBookFlip]);
 
   useLayoutEffect(() => {
     if (activeSearchOffset == null) return;
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = activeSearchOffset;
     relayout();
-  }, [activeSearchOffset, relayout]);
+  }, [activeSearchOffset, relayout, clearBookFlip]);
 
   // 将翻页前后两张多栏文本快照注入 3D 书页前后表面（位于 relayout 之后，确保跨块或末页定位已在绘制前同步落定）
   useLayoutEffect(() => {
     if (!pageFlip) {
       flipMountedIdRef.current = 0;
+      return;
+    }
+    if (pageFlip.mode === 'drag' && pageFlip.commitPage != null && page === pageFlip.commitPage) {
+      setPageFlip(null);
       return;
     }
     if (flipMountedIdRef.current !== pageFlip.id) {
@@ -481,8 +601,21 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
         frontNode.style.transition = 'none';
         flipFrontHostRef.current.replaceChildren(frontNode);
       }
+      if (pageFlip.mode === 'drag' && pageFlip.targetClone) {
+        if (flipUnderHostRef.current) {
+          const underNode = pageFlip.targetClone.cloneNode(true) as HTMLElement;
+          underNode.style.transition = 'none';
+          flipUnderHostRef.current.replaceChildren(underNode);
+        }
+        if (flipBackHostRef.current) {
+          const backNode = pageFlip.targetClone.cloneNode(true) as HTMLElement;
+          backNode.style.transition = 'none';
+          flipBackHostRef.current.replaceChildren(backNode);
+        }
+        applyDragFlipVisuals(flipLayerRef.current, pageFlip.direction, dragSessionRef.current?.progress ?? 0);
+      }
     }
-    if (safeChunk === pageFlip.targetChunk && columnsRef.current && flipBackHostRef.current) {
+    if (pageFlip.mode === 'auto' && safeChunk === pageFlip.targetChunk && columnsRef.current && flipBackHostRef.current) {
       const backNode = columnsRef.current.cloneNode(true) as HTMLElement;
       backNode.style.transition = 'none';
       backNode.style.transform = `translateX(${-page * pageStep}px)`;
@@ -495,7 +628,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       window.clearTimeout(flipTimerRef.current);
       flipTimerRef.current = null;
     }
-    if (!pageFlip) return;
+    if (!pageFlip || pageFlip.mode !== 'auto') return;
     const activeId = pageFlip.id;
     flipTimerRef.current = window.setTimeout(() => {
       flipTimerRef.current = null;
@@ -508,6 +641,8 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       }
     };
   }, [pageFlip]);
+
+  useEffect(() => () => { cancelDragTween(); }, [cancelDragTween]);
 
   useLayoutEffect(() => {
     const reader = readerRef.current;
@@ -534,7 +669,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       const h = Math.floor(rect.height);
       if (w <= 0 || h <= 0) return;
       if (w === lastClipSizeRef.current.w && h === lastClipSizeRef.current.h) return;
-      setPageFlip(null);
+      clearBookFlip();
       if (pendingOffsetRef.current == null) {
         pendingOffsetRef.current = currentOffsetRef.current();
       }
@@ -557,12 +692,13 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const cols = columnsRef.current;
     if (!cols) return;
+    cancelDragTween();
     const oldClone = cols.cloneNode(true) as HTMLElement;
     oldClone.style.transition = 'none';
     oldClone.style.transform = `translateX(${-page * pageStep}px)`;
     flipIdRef.current += 1;
-    setPageFlip({ id: flipIdRef.current, direction, oldClone, targetChunk });
-  }, [theme, readMode, spread, loading, error, page, pageStep]);
+    setPageFlip({ id: flipIdRef.current, mode: 'auto', direction, oldClone, targetChunk });
+  }, [theme, readMode, spread, loading, error, page, pageStep, cancelDragTween]);
 
   const prevPage = useCallback(() => {
     if (readMode === 'scroll') {
@@ -752,7 +888,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   }, [closeReader, prevPage, nextPage, toggleFullscreen, video.id]);
 
   const changeFont = (delta: number) => {
-    setPageFlip(null);
+    clearBookFlip();
     setFontSize((f) => {
       const next = Math.max(FONT_MIN, Math.min(FONT_MAX, f + delta));
       pendingOffsetRef.current = currentOffset();
@@ -762,27 +898,27 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
   const changeTheme = (t: ReaderTheme) => {
     if (t === theme) return;
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     setTheme(t);
     api.setSetting('readerTheme', t);
   };
   const changeGap = (key: ParaGapKey) => {
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     setParaGap(key);
     api.setSetting('readerParaGap', key);
   };
   const changeFontFamily = (key: FontFamilyKey) => {
     if (key === fontFamily) return;
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     setFontFamily(key);
     api.setSetting('readerFontFamily', key);
   };
   const changeLineHeight = (key: LineHeightKey) => {
     if (key === lineHeightKey) return;
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     setLineHeightKey(key);
     api.setSetting('readerLineHeight', key);
@@ -791,13 +927,145 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     setPaperTint(key);
     api.setSetting('readerPaperTint', key);
     if (theme !== 'paper') {
-      setPageFlip(null);
+      clearBookFlip();
       pendingOffsetRef.current = currentOffset();
       setTheme('paper');
       api.setSetting('readerTheme', 'paper');
     }
   };
+  const changeZhMode = (key: ZhModeKey) => {
+    if (key === zhMode) return;
+    clearBookFlip();
+    pendingOffsetRef.current = currentOffset();
+    setZhMode(key);
+    api.setSetting('readerZhMode', key);
+  };
+  // 纸张 + 横向双页：鼠标按住左右外缘 28% 区域拖动即可跟手 3D 翻书
+  const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || loading || error || showToc || typographyOpen) return;
+    if (theme !== 'paper' || readMode !== 'horizontal' || spread !== 2) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (event.target instanceof Element && event.target.closest('button, a, input, mark')) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = (event.clientX - rect.left) / rect.width;
+    let direction: 'next' | 'prev' | null = null;
+    let targetPage: number | null = null;
+    let crossChunk = false;
+    if (ratio >= 0.72) {
+      if (page < pageCount - 1) { direction = 'next'; targetPage = page + 1; }
+      else if (safeChunk < lastChunk) { direction = 'next'; crossChunk = true; }
+    } else if (ratio <= 0.28) {
+      if (page > 0) { direction = 'prev'; targetPage = page - 1; }
+      else if (safeChunk > 0) { direction = 'prev'; crossChunk = true; }
+    }
+    if (!direction) return;
+    cancelDragTween();
+    dragSessionRef.current = {
+      pointerId: event.pointerId,
+      direction,
+      startX: event.clientX,
+      startY: event.clientY,
+      stageWidth: rect.width,
+      lastX: event.clientX,
+      lastTime: performance.now(),
+      velocity: 0,
+      engaged: false,
+      progress: 0,
+      targetPage,
+      crossChunk,
+    };
+  };
+  const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const dx = event.clientX - session.startX;
+    const dy = event.clientY - session.startY;
+    const signedDx = session.direction === 'next' ? -dx : dx;
+    if (!session.engaged) {
+      if (signedDx < 10 || Math.abs(dy) > Math.abs(dx) * 1.15) return;
+      session.engaged = true;
+      suppressStageClickRef.current = true;
+      window.getSelection()?.removeAllRanges();
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
+      if (!session.crossChunk && session.targetPage != null && columnsRef.current) {
+        const oldClone = columnsRef.current.cloneNode(true) as HTMLElement;
+        oldClone.style.transition = 'none';
+        oldClone.style.transform = `translateX(${-page * pageStep}px)`;
+        const targetClone = columnsRef.current.cloneNode(true) as HTMLElement;
+        targetClone.style.transition = 'none';
+        targetClone.style.transform = `translateX(${-session.targetPage * pageStep}px)`;
+        flipIdRef.current += 1;
+        setPageFlip({
+          id: flipIdRef.current,
+          mode: 'drag',
+          direction: session.direction,
+          oldClone,
+          targetClone,
+          targetChunk: safeChunk,
+        });
+      }
+    }
+    const now = performance.now();
+    const dt = Math.max(1, now - session.lastTime);
+    const stepDelta = session.direction === 'next' ? session.lastX - event.clientX : event.clientX - session.lastX;
+    session.velocity = stepDelta / dt;
+    session.lastX = event.clientX;
+    session.lastTime = now;
+    const span = Math.max(240, session.stageWidth * 0.72);
+    const nextProgress = Math.max(0, Math.min(1, signedDx / span));
+    session.progress = nextProgress;
+    if (!session.crossChunk) {
+      applyDragFlipVisuals(flipLayerRef.current, session.direction, nextProgress);
+    }
+  };
+  const finishStageDrag = (event: React.PointerEvent<HTMLDivElement>, canceled: boolean) => {
+    const session = dragSessionRef.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSessionRef.current = null;
+    if (session.engaged) {
+      try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+    }
+    if (!session.engaged) return;
+    const recentVelocity = performance.now() - session.lastTime <= 80 ? session.velocity : 0;
+    const shouldCommit = !canceled && (session.progress >= 0.36 || (recentVelocity >= 0.45 && session.progress >= 0.08));
+    if (session.crossChunk) {
+      if (shouldCommit) {
+        if (session.direction === 'next') nextPage();
+        else prevPage();
+      }
+      return;
+    }
+    const fromP = session.progress;
+    const toP = shouldCommit ? 1 : 0;
+    const targetPage = session.targetPage;
+    const direction = session.direction;
+    const duration = Math.max(160, Math.round(Math.abs(toP - fromP) * (shouldCommit ? 420 : 340)));
+    const startAt = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startAt) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const currentP = fromP + (toP - fromP) * eased;
+      applyDragFlipVisuals(flipLayerRef.current, direction, currentP);
+      if (t < 1) {
+        dragTweenRafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+      dragTweenRafRef.current = null;
+      if (shouldCommit && targetPage != null) {
+        setPageFlip((current) => (current && current.mode === 'drag' ? { ...current, commitPage: targetPage } : null));
+        setPage(targetPage);
+      } else {
+        setPageFlip(null);
+      }
+    };
+    dragTweenRafRef.current = requestAnimationFrame(tick);
+  };
   const handleStageClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressStageClickRef.current) {
+      suppressStageClickRef.current = false;
+      return;
+    }
     if (loading || error || showToc || searchOpen) return;
     if (typographyOpen) { setTypographyOpen(false); return; }
     if (event.target instanceof Element && event.target.closest('button, a, input, mark')) return;
@@ -812,13 +1080,13 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
   const changeMode = (mode: ReadMode) => {
     if (mode === readMode) return;
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     setReadMode(mode);
     api.setSetting('readerMode', mode);
   };
   const toggleSpread = () => {
-    setPageFlip(null);
+    clearBookFlip();
     pendingOffsetRef.current = currentOffset();
     setSpread((s) => {
       const next: 1 | 2 = s === 1 ? 2 : 1;
@@ -828,7 +1096,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
   const jumpToChapter = (ch: Chapter) => {
     setShowToc(false);
-    setPageFlip(null);
+    clearBookFlip();
     const tc = chunkOf(ch.offset);
     pendingOffsetRef.current = ch.offset;
     setPosOffset(ch.offset);
@@ -837,7 +1105,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   };
 
   const jumpToOffset = (offset: number) => {
-    setPageFlip(null);
+    clearBookFlip();
     const safeOffset = Math.max(0, Math.min(content.length - 1, offset));
     const targetChunk = chunkOf(safeOffset);
     pendingOffsetRef.current = safeOffset;
@@ -969,6 +1237,19 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
                     ))}
                   </div>
                 </div>
+                <div className="reader-typo-section">
+                  <span className="reader-typo-label">简繁转换</span>
+                  <div className="reader-typo-grid is-cols-3">
+                    {ZH_MODES.map((z) => (
+                      <button
+                        key={z.key}
+                        type="button"
+                        className={'reader-typo-chip' + (zhMode === z.key ? ' active' : '')}
+                        onClick={() => changeZhMode(z.key)}
+                      >{z.label}</button>
+                    ))}
+                  </div>
+                </div>
                 <div className="reader-typo-footer">
                   <button
                     type="button"
@@ -1085,7 +1366,14 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       >
         {loading && <div className="reader-status">正在加载...</div>}
         {error && <div className="reader-status reader-error">{error}</div>}
-        <div className="reader-page-stage" onClick={handleStageClick}>
+        <div
+          className="reader-page-stage"
+          onClick={handleStageClick}
+          onPointerDown={handleStagePointerDown}
+          onPointerMove={handleStagePointerMove}
+          onPointerUp={(event) => finishStageDrag(event, false)}
+          onPointerCancel={(event) => finishStageDrag(event, true)}
+        >
           <div className="reader-clip" ref={clipRef}>
             {!loading && !error && (
               <div
@@ -1107,9 +1395,17 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
           {pageFlip && theme === 'paper' && readMode === 'horizontal' && spread === 2 && (
             <div
               key={pageFlip.id}
-              className={`reader-flip-layer is-${pageFlip.direction}`}
+              ref={flipLayerRef}
+              className={`reader-flip-layer is-${pageFlip.direction}${pageFlip.mode === 'drag' ? ' is-interactive' : ''}`}
               aria-hidden="true"
             >
+              {pageFlip.mode === 'drag' && (
+                <div className={`reader-flip-under-page ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
+                  <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
+                    <div className="reader-clip reader-flip-clip" ref={flipUnderHostRef} />
+                  </div>
+                </div>
+              )}
               <div className="reader-flip-under-shadow" />
               <div className={`reader-flip-static-cover ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
                 <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
@@ -1120,7 +1416,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
               <div
                 className="reader-flip-leaf"
                 onAnimationEnd={(event) => {
-                  if (event.target !== event.currentTarget) return;
+                  if (pageFlip.mode !== 'auto' || event.target !== event.currentTarget) return;
                   const doneId = pageFlip.id;
                   setPageFlip((current) => (current?.id === doneId ? null : current));
                 }}
