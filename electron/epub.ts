@@ -1,5 +1,6 @@
 import { posix } from 'node:path';
 import { compareComicNames } from './comics';
+import { comicArchiveImageUrl, IMAGE_EXTS } from './media';
 import { listZipEntries, normalizeZipEntryPath, readZipEntry, type ZipEntry } from './zipReader';
 
 export interface EpubChapter {
@@ -309,4 +310,124 @@ export async function readEpubFile(filePath: string): Promise<EpubReadResult> {
     chapters,
     title: bookTitle,
   };
+}
+
+function isSupportedCoverImage(entryName: string): boolean {
+  const dot = entryName.lastIndexOf('.');
+  if (dot < 0) return false;
+  return IMAGE_EXTS.has(entryName.slice(dot).toLowerCase());
+}
+
+/**
+ * 解析 EPUB 书籍封面在归档内的图片路径（兼容 EPUB 3 cover-image 与 EPUB 2 meta[name="cover"]）。
+ */
+export async function getEpubCoverEntry(filePath: string): Promise<string | null> {
+  let entries: ZipEntry[];
+  try {
+    entries = await listZipEntries(filePath);
+  } catch {
+    return null;
+  }
+  const entryMap = new Map<string, ZipEntry>();
+  for (const entry of entries) {
+    if (!entry.isDirectory) entryMap.set(entry.name.toLowerCase(), entry);
+  }
+  const getEntryText = async (zipPath: string | null): Promise<string | null> => {
+    if (!zipPath) return null;
+    const found = entryMap.get(zipPath.toLowerCase());
+    if (!found) return null;
+    const buf = await readZipEntry(filePath, found, 4 * 1024 * 1024);
+    return decodeTextBuffer(buf);
+  };
+  const resolveExistingImage = (candidatePath: string | null): string | null => {
+    if (!candidatePath) return null;
+    const found = entryMap.get(candidatePath.toLowerCase());
+    if (!found || !isSupportedCoverImage(found.name)) return null;
+    return found.name;
+  };
+
+  const containerXml = await getEntryText('META-INF/container.xml');
+  let opfPath: string | null = null;
+  if (containerXml) {
+    const rootMatch = /<rootfile\b([^>]+)\/?>/i.exec(containerXml);
+    if (rootMatch) {
+      const attrs = parseXmlAttrs(rootMatch[1]);
+      opfPath = attrs['full-path'] ? normalizeZipEntryPath(attrs['full-path']) : null;
+    }
+  }
+  if (!opfPath) {
+    opfPath = entries.find((e) => !e.isDirectory && e.name.toLowerCase().endsWith('.opf'))?.name ?? null;
+  }
+
+  const opfXml = opfPath ? await getEntryText(opfPath) : null;
+  if (opfXml && opfPath) {
+    const opfDir = posix.dirname(opfPath) === '.' ? '' : posix.dirname(opfPath);
+    const manifest = new Map<string, { path: string; mediaType: string; properties: string }>();
+    const itemRe = /<item\b([^>]+)\/?>/gi;
+    let itemMatch: RegExpExecArray | null;
+    let epub3CoverPath: string | null = null;
+    let coverIdCandidatePath: string | null = null;
+
+    while ((itemMatch = itemRe.exec(opfXml)) !== null) {
+      const attrs = parseXmlAttrs(itemMatch[1]);
+      if (!attrs.id || !attrs.href) continue;
+      const resolved = resolveRelativeZipPath(opfDir, attrs.href);
+      if (!resolved) continue;
+      const mediaType = (attrs['media-type'] ?? '').toLowerCase();
+      const properties = (attrs.properties ?? '').toLowerCase();
+      manifest.set(attrs.id, { path: resolved, mediaType, properties });
+
+      if (!epub3CoverPath && properties.split(/\s+/).includes('cover-image')) {
+        epub3CoverPath = resolveExistingImage(resolved);
+      }
+      if (!coverIdCandidatePath && /(?:^|[-_])cover(?:[-_]?image)?$/i.test(attrs.id)) {
+        coverIdCandidatePath = resolveExistingImage(resolved);
+      }
+    }
+    if (epub3CoverPath) return epub3CoverPath;
+
+    // EPUB 2: <meta name="cover" content="cover-img-id" />
+    const metaRe = /<meta\b([^>]+)\/?>/gi;
+    let metaMatch: RegExpExecArray | null;
+    while ((metaMatch = metaRe.exec(opfXml)) !== null) {
+      const attrs = parseXmlAttrs(metaMatch[1]);
+      if ((attrs.name ?? '').toLowerCase() !== 'cover' || !attrs.content) continue;
+      const manifestItem = manifest.get(attrs.content);
+      if (manifestItem) {
+        const directImg = resolveExistingImage(manifestItem.path);
+        if (directImg) return directImg;
+        // 某些 EPUB 2 将 cover 指向封面 XHTML 页，尝试提取其中首张图片
+        if (/\.(?:xhtml|html|htm)$/i.test(manifestItem.path)) {
+          const coverHtml = await getEntryText(manifestItem.path);
+          if (coverHtml) {
+            const coverDir = posix.dirname(manifestItem.path) === '.' ? '' : posix.dirname(manifestItem.path);
+            const imgTag = /<(?:img|image)\b([^>]+)\/?>/i.exec(coverHtml);
+            if (imgTag) {
+              const imgAttrs = parseXmlAttrs(imgTag[1]);
+              const href = imgAttrs.src ?? imgAttrs['xlink:href'] ?? imgAttrs.href;
+              const resolved = href ? resolveRelativeZipPath(coverDir, href) : null;
+              const found = resolveExistingImage(resolved);
+              if (found) return found;
+            }
+          }
+        }
+      } else {
+        const directPath = resolveExistingImage(resolveRelativeZipPath(opfDir, attrs.content));
+        if (directPath) return directPath;
+      }
+    }
+
+    if (coverIdCandidatePath) return coverIdCandidatePath;
+  }
+
+  // 兜底：按文件名查找带 cover 字样的图片条目
+  const fallback = entries
+    .filter((e) => !e.isDirectory && !e.name.startsWith('__MACOSX/') && isSupportedCoverImage(e.name))
+    .find((e) => /(?:^|\/|[-_])cover(?:[-_.]|$)/i.test(e.name));
+  return fallback ? fallback.name : null;
+}
+
+export async function getEpubCoverUrl(filePath: string): Promise<string | null> {
+  const entry = await getEpubCoverEntry(filePath);
+  return entry ? comicArchiveImageUrl(filePath, entry) : null;
 }

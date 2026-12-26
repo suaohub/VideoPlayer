@@ -71,7 +71,24 @@ export function Thumb({ video, height }: { video: Video; height: number }) {
 
   if (textOnly) {
     const cleanTitle = video.name.replace(/\.[^.]+$/, '');
+    const extTag = video.ext.replace('.', '').toUpperCase() || 'TXT';
     const tone = bookCoverTone(cleanTitle);
+    if (tp && !tp.startsWith('gradient:')) {
+      return (
+        <div style={{ ...base, background: '#16161a', position: 'relative' }}>
+          <img
+            src={tp}
+            alt={video.name}
+            loading="lazy"
+            decoding="async"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+          {!compactThumb && (
+            <span className="media-cover-comic-badge">{extTag}</span>
+          )}
+        </div>
+      );
+    }
     return (
       <div
         className={`media-cover-book is-tone-${tone}${compactThumb ? ' is-compact' : ''}`}
@@ -82,7 +99,7 @@ export function Thumb({ video, height }: { video: Video; height: number }) {
           <BookOpen size={20} strokeWidth={1.6} />
         ) : (
           <div className="media-cover-book-body">
-            <span className="media-cover-book-tag">TXT</span>
+            <span className="media-cover-book-tag">{extTag}</span>
             <strong className="media-cover-book-title">{cleanTitle}</strong>
             <span className="media-cover-book-rule" aria-hidden="true" />
           </div>

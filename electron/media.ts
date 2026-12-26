@@ -54,6 +54,10 @@ export function isComicArchiveFile(filePath: string): boolean {
   return COMIC_ARCHIVE_EXTS.has(path.extname(filePath).toLowerCase());
 }
 
+export function isEpubFile(filePath: string): boolean {
+  return path.extname(filePath).toLowerCase() === '.epub';
+}
+
 // 一条库记录是否为漫画（文件夹 .comic 或压缩包 .cbz/.zip）
 export function isComicExt(ext: string | null | undefined): boolean {
   const normalized = (ext ?? '').toLowerCase();
@@ -104,7 +108,7 @@ export function comicArchiveEntryFromUrl(url: string): { archivePath: string; en
   const rawEntry = parsed.searchParams.get('entry');
   if (!rawFile || !rawEntry) return null;
   const archivePath = rawFile.replace(/\//g, path.sep);
-  if (!isComicArchiveFile(archivePath)) return null;
+  if (!isComicArchiveFile(archivePath) && !isEpubFile(archivePath)) return null;
   const cleanParts = rawEntry.replace(/\\/g, '/').replace(/^\/+/, '').split('/').filter(Boolean);
   if (cleanParts.length === 0 || cleanParts.some((part) => part === '..' || part === '.')) return null;
   const entryName = cleanParts.join('/');

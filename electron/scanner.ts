@@ -3,9 +3,10 @@ import * as path from 'path';
 import { getDb } from './db';
 import { normalizeThumbnailUrl, thumbnailFilePathFromUrl } from './thumbnail';
 import { enqueueThumbnails, enqueueMissingThumbnails } from './thumbnailQueue';
-import { isSupportedMediaFile, isImageFile, isComicArchiveFile, COMIC_EXT, comicImageUrl } from './media';
+import { isSupportedMediaFile, isImageFile, isComicArchiveFile, isEpubFile, COMIC_EXT, comicImageUrl } from './media';
 import { compareComicNames, groupComicFolders, comicWorkPath, listComicBook, type ComicImageFolder } from './comics';
 import { getComicArchiveCoverUrl, inspectComicArchive } from './comicArchive';
+import { getEpubCoverUrl } from './epub';
 
 // 首批优先生成缩略图的数量（首屏尽快出真图，其余静默补）
 const PRIORITY_COUNT = 100;
@@ -261,6 +262,7 @@ function importVideoFiles(importRootPath: string, videoFiles: string[], onProgre
   const linkTag = db.prepare('INSERT OR IGNORE INTO video_tags (video_id, tag_id) VALUES (?, ?)');
   const importedVideoIds: number[] = [];
   const comicArchiveTargets: Array<{ id: number; path: string }> = [];
+  const epubCoverTargets: Array<{ id: number; path: string }> = [];
 
   // 用事务批量插入，性能更好
   const runImport = db.transaction(() => {
@@ -318,6 +320,8 @@ function importVideoFiles(importRootPath: string, videoFiles: string[], onProgre
       if (!existing || changed) importedVideoIds.push(videoRow.id);
       if (isComicArchiveFile(filePath) && (!existing || changed || !existing.thumbnail_path)) {
         comicArchiveTargets.push({ id: videoRow.id, path: filePath });
+      } else if (isEpubFile(filePath) && (!existing || changed || !existing.thumbnail_path)) {
+        epubCoverTargets.push({ id: videoRow.id, path: filePath });
       }
 
       // 扁平化标签：把该文件相对导入根的所有子目录名作为标签
@@ -337,6 +341,9 @@ function importVideoFiles(importRootPath: string, videoFiles: string[], onProgre
   enqueueThumbnails(importedVideoIds, importedVideoIds.slice(0, PRIORITY_COUNT));
   if (comicArchiveTargets.length > 0) {
     void populateComicArchiveCovers(comicArchiveTargets);
+  }
+  if (epubCoverTargets.length > 0) {
+    void populateEpubCovers(epubCoverTargets);
   }
 
   // 统计
@@ -373,6 +380,14 @@ export function backfillMissingThumbnails(includeBroken = false) {
   if (missingArchives.length > 0) {
     void populateComicArchiveCovers(missingArchives);
   }
+  const missingEpubCovers = db.prepare(`
+    SELECT id, path FROM videos
+    WHERE LOWER(ext) = '.epub'
+      AND (thumbnail_path IS NULL OR thumbnail_path = '')
+  `).all() as Array<{ id: number; path: string }>;
+  if (missingEpubCovers.length > 0) {
+    void populateEpubCovers(missingEpubCovers);
+  }
   enqueueMissingThumbnails([], includeBroken);
 }
 
@@ -382,6 +397,19 @@ async function populateComicArchiveCovers(targets: Array<{ id: number; path: str
   for (const target of targets) {
     try {
       const coverUrl = await getComicArchiveCoverUrl(target.path);
+      if (coverUrl) update.run(coverUrl, target.id);
+    } catch {
+      // 归档损坏或磁盘离线时跳过
+    }
+  }
+}
+
+async function populateEpubCovers(targets: Array<{ id: number; path: string }>): Promise<void> {
+  const db = getDb();
+  const update = db.prepare('UPDATE videos SET thumbnail_path = ? WHERE id = ?');
+  for (const target of targets) {
+    try {
+      const coverUrl = await getEpubCoverUrl(target.path);
       if (coverUrl) update.run(coverUrl, target.id);
     } catch {
       // 归档损坏或磁盘离线时跳过

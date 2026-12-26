@@ -71,12 +71,13 @@ try {
     build({ entryPoints: ['electron/media.ts'], bundle: true, platform: 'node', format: 'esm', outfile: mediaBundlePath }),
     build({ entryPoints: ['electron/zipReader.ts'], bundle: true, platform: 'node', format: 'esm', outfile: zipBundlePath }),
   ]);
-  const { readEpubFile } = await import(`file:///${bundlePath.replace(/\\/g, '/')}`);
+  const { readEpubFile, getEpubCoverUrl } = await import(`file:///${bundlePath.replace(/\\/g, '/')}`);
   const { inspectComicArchive, listComicArchiveBook } = await import(`file:///${comicBundlePath.replace(/\\/g, '/')}`);
   const { comicArchiveImageUrl, comicArchiveEntryFromUrl, comicFilePathFromUrl } = await import(`file:///${mediaBundlePath.replace(/\\/g, '/')}`);
   const { readZipEntryByName } = await import(`file:///${zipBundlePath.replace(/\\/g, '/')}`);
 
-  // 1. EPUB 3 (Deflate + nav.xhtml + HTML entities + script/style stripping)
+  // 1. EPUB 3 (Deflate + nav.xhtml + cover-image + HTML entities + script/style stripping)
+  const epubCoverPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xfe, 0xed]);
   const epub3Path = join(dir, 'sample-v3.epub');
   await writeFile(epub3Path, createZipBuffer([
     { name: 'mimetype', data: 'application/epub+zip', deflate: false },
@@ -87,9 +88,10 @@ try {
     },
     {
       name: 'OEBPS/content.opf',
-      data: `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>山海行记</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="Text/ch2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="nav"/><itemref idref="c1"/><itemref idref="c2"/></spine></package>`,
+      data: `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>山海行记</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="cover" href="Images/cover.png" media-type="image/png" properties="cover-image"/><item id="c1" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="Text/ch2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="nav"/><itemref idref="c1"/><itemref idref="c2"/></spine></package>`,
       deflate: true,
     },
+    { name: 'OEBPS/Images/cover.png', data: epubCoverPng, deflate: false },
     {
       name: 'OEBPS/nav.xhtml',
       data: `<html><body><nav epub:type="toc"><ol><li><a href="Text/ch1.xhtml">第一章 启程</a></li><li><a href="Text/ch2.xhtml">第二章 海岸线</a></li></ol></nav></body></html>`,
@@ -117,17 +119,25 @@ try {
   assert.ok(res3.content.includes('第二段 & 数值实体 海岸'), 'Hex/decimal entities decoded');
   assert.equal(res3.content.slice(res3.chapters[0].offset, res3.chapters[0].offset + 6), '第一章 启程');
   assert.equal(res3.content.slice(res3.chapters[1].offset, res3.chapters[1].offset + 7), '第二章 海岸线');
-  console.log('PASS EPUB 3 parsing, chapter offsets, entity decoding, and script/style sanitization');
+  const epub3CoverUrl = await getEpubCoverUrl(epub3Path);
+  assert.ok(epub3CoverUrl, 'EPUB 3 cover-image must resolve');
+  const parsedEpub3Cover = comicArchiveEntryFromUrl(epub3CoverUrl);
+  assert.ok(parsedEpub3Cover);
+  assert.equal(parsedEpub3Cover.entryName, 'OEBPS/Images/cover.png');
+  assert.deepEqual(await readZipEntryByName(parsedEpub3Cover.archivePath, parsedEpub3Cover.entryName), epubCoverPng);
+  console.log('PASS EPUB 3 parsing, cover-image extraction, chapter offsets, entity decoding, and sanitization');
 
-  // 2. EPUB 2 (NCX TOC + Stored entries)
+  // 2. EPUB 2 (NCX TOC + meta[name="cover"] + Stored entries)
+  const epub2CoverJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xaa, 0xbb]);
   const epub2Path = join(dir, 'sample-v2.epub');
   await writeFile(epub2Path, createZipBuffer([
     { name: 'META-INF/container.xml', data: `<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>`, deflate: false },
     {
       name: 'book.opf',
-      data: `<package><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="p1" href="part1.html" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="p1"/></spine></package>`,
+      data: `<package><metadata><meta name="cover" content="img-cover"/></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="img-cover" href="front.jpg" media-type="image/jpeg"/><item id="p1" href="part1.html" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="p1"/></spine></package>`,
       deflate: false,
     },
+    { name: 'front.jpg', data: epub2CoverJpg, deflate: false },
     {
       name: 'toc.ncx',
       data: `<ncx><navMap><navPoint id="np1"><navLabel><text>Prologue</text></navLabel><content src="part1.html#top"/></navPoint></navMap></ncx>`,
@@ -145,7 +155,13 @@ try {
   assert.equal(res2.chapters[0].title, 'Prologue');
   assert.equal(res2.content.slice(res2.chapters[0].offset, res2.chapters[0].offset + 8), 'Prologue');
   assert.ok(res2.content.includes('First paragraph line.\n\nSecond paragraph line.'));
-  console.log('PASS EPUB 2 NCX parsing and stored ZIP entries');
+  const epub2CoverUrl = await getEpubCoverUrl(epub2Path);
+  assert.ok(epub2CoverUrl, 'EPUB 2 meta cover must resolve');
+  const parsedEpub2Cover = comicArchiveEntryFromUrl(epub2CoverUrl);
+  assert.ok(parsedEpub2Cover);
+  assert.equal(parsedEpub2Cover.entryName, 'front.jpg');
+  assert.deepEqual(await readZipEntryByName(parsedEpub2Cover.archivePath, parsedEpub2Cover.entryName), epub2CoverJpg);
+  console.log('PASS EPUB 2 NCX parsing, meta cover extraction, and stored ZIP entries');
 
   // 3. CBZ multi-chapter listing, natural page order, wrapper stripping, and byte extraction
   const fakeImg1 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
