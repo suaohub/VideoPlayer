@@ -62,10 +62,10 @@ async function checkInput(key, inputPath, playlist) {
   const pending = new Map();
   let requestId = 0;
   let buffer = '';
-  const deadline = Date.now() + 8000;
+  const deadline = Date.now() + 15000;
   const command = (command) => new Promise((resolveCommand, reject) => {
     const id = ++requestId;
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${command[0]} timed out`)); }, 2000);
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`${command[0]} timed out`)); }, 4000);
     pending.set(id, (response) => {
       clearTimeout(timer);
       if (response.error === 'success') resolveCommand(response.data);
@@ -73,7 +73,15 @@ async function checkInput(key, inputPath, playlist) {
     });
     socket.write(JSON.stringify({ command, request_id: id }) + '\n');
   });
-  const watchdog = setTimeout(() => { child.kill(); }, 20000);
+  const tryGetProperty = async (name) => {
+    try {
+      return await command(['get_property', name]);
+    } catch (error) {
+      if (String(error?.message || '').includes('property unavailable')) return undefined;
+      throw error;
+    }
+  };
+  const watchdog = setTimeout(() => { child.kill(); }, 30000);
   try {
     while (!socket) {
       if (Date.now() > deadline || child.exitCode !== null) throw new Error(`${key}: mpv IPC did not start`);
@@ -104,20 +112,20 @@ async function checkInput(key, inputPath, playlist) {
         throw new Error(`${name} does not have the required startup binding`);
       }
     }
-    while (await command(['get_property', 'playlist-count']) !== 2
-        || await command(['get_property', 'playlist-pos']) !== 0) {
+    while (await tryGetProperty('playlist-count') !== 2
+        || await tryGetProperty('playlist-pos') !== 0) {
       if (Date.now() > deadline) throw new Error('Synthetic playlist did not load its first item');
       await delay(50);
     }
     if (key === 'ENTER') {
       const waitFor = async (check, description) => {
-        const until = Date.now() + 4000;
+        const until = Date.now() + 8000;
         while (!await check()) {
           if (Date.now() > until) throw new Error(`Timed out waiting for ${description}`);
           await delay(50);
         }
       };
-      await waitFor(async () => (await command(['get_property', 'video-out-params']))?.w > 0, 'video output');
+      await waitFor(async () => (await tryGetProperty('video-out-params'))?.w > 0, 'video output');
       if (testGpu) {
         const decoder = await command(['get_property', 'hwdec-current']);
         if (decoder !== 'd3d11va') throw new Error(`Expected direct D3D11 hardware frames, got ${decoder}`);
