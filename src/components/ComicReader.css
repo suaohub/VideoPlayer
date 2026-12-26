@@ -112,6 +112,40 @@
 .comic-image-error { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: #302923; font-size: 11px; }
 .comic-spin { animation: comic-spin 1s linear infinite; }
 .comic-preload { position: absolute; width: 0; height: 0; overflow: hidden; opacity: 0; pointer-events: none; }
+.comic-reader.is-immersive .comic-topbar,
+.comic-reader.is-immersive .comic-footer,
+.comic-reader.is-immersive .comic-sidebar {
+  display: none;
+}
+.comic-reader.is-immersive .comic-mode-single.comic-fit-height .comic-pages,
+.comic-reader.is-immersive .comic-mode-double.comic-fit-height .comic-pages {
+  height: calc((100% - 24px) * var(--comic-zoom, 1));
+  margin-block: 12px;
+}
+.comic-immersive-restore {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: 1px solid #ffffff1a;
+  border-radius: 999px;
+  background: rgba(24, 26, 25, 0.82);
+  color: #dcd9cf;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.28;
+  transition: opacity 0.18s ease, background 0.15s ease, color 0.15s ease;
+}
+.comic-immersive-restore:hover,
+.comic-immersive-restore:focus-visible {
+  opacity: 1;
+  background: rgba(34, 37, 35, 0.96);
+  color: #f3deac;
+}
 @keyframes comic-spin { to { transform: rotate(360deg); } }
 @media (max-width: 1050px) {
   .comic-sidebar { flex-basis: 230px; }

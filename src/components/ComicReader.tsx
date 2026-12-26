@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowLeftRight, BookMarked, BookOpen, ChevronLeft, ChevronRight, Columns2, Expand, List, Loader2, Maximize, Minimize, PanelLeftClose, ScrollText, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, BookMarked, BookOpen, ChevronLeft, ChevronRight, Columns2, Expand, Eye, EyeOff, List, Loader2, Maximize, Minimize, PanelLeftClose, ScrollText, ZoomIn, ZoomOut } from 'lucide-react';
 import { Video } from '../types';
 import type { ComicBook } from '../comics';
 import { api } from '../api';
@@ -101,6 +101,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
   const [mode, setMode] = useState<ReadingMode>('scroll');
   const [rtl, setRtl] = useState(false);
   const [coverOffset, setCoverOffset] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [width, setWidth] = useState(860);
   const [zoom, setZoom] = useState(1);
@@ -315,6 +316,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
       if (event.target instanceof HTMLElement && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(event.target.tagName)) return;
       if (event.key === 'Escape') { void closeReader(); return; }
       if (event.key.toLowerCase() === 'f') { event.preventDefault(); void toggleFullscreen(); }
+      if (event.key.toLowerCase() === 'h') { event.preventDefault(); setImmersive(value => !value); return; }
       if (event.key === '=' || event.key === '+') { event.preventDefault(); updateZoom(current => current + 0.15); return; }
       if (event.key === '-') { event.preventDefault(); updateZoom(current => current - 0.15); return; }
       if (event.key === '0') { event.preventDefault(); updateZoom(1); return; }
@@ -347,7 +349,13 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
     });
   };
 
-  return <div className={'comic-reader' + (closing ? ' is-closing' : '')} aria-label="图片章节阅读器">
+  const handleViewportClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (loading || error) return;
+    if (event.target instanceof Element && event.target.closest('button, a, input, .comic-chapter-end')) return;
+    setImmersive(value => !value);
+  };
+
+  return <div className={'comic-reader' + (immersive ? ' is-immersive' : '') + (closing ? ' is-closing' : '')} aria-label="图片章节阅读器">
     <header className="comic-topbar">
       <button className="comic-icon-btn" onClick={() => void closeReader()} title="返回媒体库" aria-label="关闭图片阅读器"><ArrowLeft size={20} /></button>
       <div className="comic-identity"><strong title={book?.name ?? video.name}>{book?.name ?? video.name}</strong><span>{chapter?.name ?? '图片阅读'}</span></div>
@@ -383,6 +391,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
           </>
         )}
         {mode !== 'scroll' && <button className="comic-icon-btn" onClick={() => setFitHeight(value => !value)} title="切换适高或适宽"><Expand size={16} />{fitHeight ? '适高' : '适宽'}</button>}
+        <button className="comic-icon-btn" onClick={() => setImmersive(true)} title="沉浸阅读 (H，点击画面中央恢复)" aria-label="沉浸阅读"><EyeOff size={17} /></button>
         <button className="comic-icon-btn" onClick={() => setSidebarOpen(value => !value)} title="章节目录" aria-label="章节目录" aria-expanded={sidebarOpen}><List size={19} /></button>
         <button className="comic-icon-btn" onClick={() => void toggleFullscreen()} title="全屏 (F)">{fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}</button>
       </div>
@@ -398,7 +407,7 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
         </nav>
       </aside>}
       <main className="comic-reading-area">
-        <div ref={viewportRef} className={`comic-viewport comic-mode-${mode}${mode === 'double' && rtl ? ' comic-rtl' : ''}${fitHeight ? ' comic-fit-height' : ' comic-fit-width'}${zoom !== 1 ? ' is-zoomed' : ''}`} style={{ '--comic-page-width': `${width}px`, '--comic-zoom': String(zoom) } as CSSProperties}>
+        <div ref={viewportRef} onClick={handleViewportClick} className={`comic-viewport comic-mode-${mode}${mode === 'double' && rtl ? ' comic-rtl' : ''}${fitHeight ? ' comic-fit-height' : ' comic-fit-width'}${zoom !== 1 ? ' is-zoomed' : ''}`} style={{ '--comic-page-width': `${width}px`, '--comic-zoom': String(zoom) } as CSSProperties}>
           {loading && <div className="comic-status"><Loader2 className="comic-spin" size={22} />正在读取作品目录…</div>}
           {error && <div className="comic-status comic-error">{error}</div>}
           {!loading && !error && <div className="comic-pages" ref={pagesRef} key={mode === 'scroll' ? `${chapterIndex}-scroll` : `${chapterIndex}-${mode}-${visibleStart}-${visibleCount}`}>
@@ -422,6 +431,18 @@ export function ComicReader({ video, onClose }: ComicReaderProps) {
           {mode === 'scroll' && <label className="comic-width-control">页宽<input type="range" aria-label="图片阅读宽度" min={400} max={1400} step={20} value={width} onChange={event => { setWidth(Number(event.target.value)); void api.setSetting('comicPageWidth', event.target.value); }} /></label>}
         </footer>}
         {imageError && <div className="comic-image-error" role="status">{imageError}</div>}
+        {immersive && (
+          <button
+            type="button"
+            className="comic-immersive-restore"
+            onClick={() => setImmersive(false)}
+            title="显示工具栏 (H)"
+            aria-label="显示工具栏"
+          >
+            <Eye size={15} />
+            <span>工具栏</span>
+          </button>
+        )}
       </main>
     </div>
     {mode !== 'scroll' && <div className="comic-preload" aria-hidden="true">{pages.slice(Math.max(0, visibleStart - 2), visibleStart).concat(pages.slice(visibleStart + visibleCount, visibleStart + visibleCount + 2)).map(url => <img key={url} src={url} alt="" loading="eager" decoding="async" fetchPriority="low" />)}</div>}

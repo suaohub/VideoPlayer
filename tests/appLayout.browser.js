@@ -506,6 +506,10 @@
       await click(document.querySelector('[aria-label="下一张"]'));
       assert(document.querySelectorAll('.comic-pages .comic-page').length === 2, 'Next spread after solo cover did not align two pages');
       noOverflow('.comic-topbar');
+      await click(document.querySelector('[aria-label="沉浸阅读"]'));
+      assert(document.querySelector('.comic-reader.is-immersive'), 'Comic immersive mode did not activate');
+      await click(document.querySelector('.comic-immersive-restore'));
+      assert(!document.querySelector('.comic-reader.is-immersive'), 'Comic immersive mode did not restore');
       await click(document.querySelector('[title*="封面单独显示"]'));
       await click(document.querySelector('[title*="当前：日漫"]'));
       await click(document.querySelector('[title="连续滚动阅读"]'));
