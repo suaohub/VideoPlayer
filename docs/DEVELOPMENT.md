@@ -1,4 +1,4 @@
-# MediaNest 开发指南与架构文档（v1.9.0）
+# MediaNest 开发指南与架构文档（v1.10.0）
 
 > 本文档面向参与或接手开发的工程师。MediaNest 仅面向 **Windows x64**，主路径不维护 macOS/Linux 兼容分支。
 
@@ -27,26 +27,32 @@ MediaNest/
 │   │   ├── playback.ts         # mpv 播放、快捷键、断点历史、文本/漫画/音乐与音频转文字
 │   │   ├── mediaWorkbench.ts   # 视频合并、压缩、双画面对比、查重、片头片尾、文件分析、悬停预览
 │   │   ├── organize.ts         # 整理分类 CRUD、空目录清理与全库/目录归档移动
+│   │   ├── collections.ts      # 跨目录自定义合集/歌单 CRUD、成员增删与排序
 │   │   ├── library.ts          # 导入/刷新、查询、健康中心、缩略图/元数据、收藏与删除/回收站
 │   │   └── system.ts           # 窗口控制、偏好读写、统一任务中心、DB 备份恢复、日志与目录监听
 │   ├── db.ts / queries.ts / dbBackup.ts
-│   ├── queries/                # SQLite 查询领域子模块（shared / playback / organize，由 queries.ts 统一导出）
+│   ├── queries/                # SQLite 查询领域子模块（shared / playback / organize / collections，由 queries.ts 统一导出）
 │   ├── scanner.ts / folderWatcher.ts / pathGuard.ts
-│   ├── mpv.ts / mpvInput.ts / osc.lua / shortcuts.ts
+│   ├── mpv.ts / mpvHelpers.ts / mpvInput.ts / osc.lua / shortcuts.ts
 │   ├── thumbnail.ts / thumbnailQueue.ts / thumbnailFailures.ts / mediaMetadata.ts
 │   ├── mediaTools.ts           # FFmpeg/ffprobe 与可选 HEVC FFmpeg 动态探测
-│   ├── merge.ts / compress.ts / duplicates.ts / introOutroTrim.ts / hoverPreview.ts
-│   ├── zipReader.ts / epub.ts  # 零依赖纯 Node ZIP/ZIP64 解析与 EPUB 2/3 目录/正文提取
+│   ├── merge.ts / compress.ts / duplicates.ts / introOutroTrim.ts / introOutroFingerprints.ts / hoverPreview.ts
+│   ├── zipReader.ts / epub.ts  # 零依赖纯 Node ZIP/ZIP64 解析与 EPUB 2/3 目录、正文与封面提取
 │   ├── comics.ts / comicArchive.ts / comicReadingCache.ts / musicArtwork.ts
 │   ├── audioTranscription.ts / audioCaptionTasks.ts
 │   └── health.ts / cacheManager.ts / taskManager.ts / logger.ts
 ├── src/
-│   ├── App.tsx                 # 应用主壳、路由视图切换与 React.lazy 按需分包组装
-│   ├── api.ts / types.ts       # 前端 IPC 封装（含浏览器 UI 预览 Mock 回退）
+│   ├── App.tsx                 # 应用主壳、路由视图切换与 React.lazy 按需分包组装（全仓所有 TS/TSX 均 <1,000 行）
+│   ├── api.ts / types.ts       # 前端 IPC 封装（含浏览器 UI 预览 Mock 回退与 mockCollections）
 │   ├── organizePaths.ts        # 整理目标路径与待整理状态纯函数
 │   ├── themes.css              # 全局主题样式入口（按顺序引入 src/styles/ 下 10 个领域样式表）
 │   ├── styles/                 # 拆分后的领域 CSS（base / topbar / sidebar / library / video-list / motion-and-chrome 等）
 │   ├── hooks/                  # 从 App 抽离的领域状态与业务 Hooks
+│   │   ├── useAppBoot.ts               # 冷启动偏好恢复与首屏数据加载编排
+│   │   ├── useAppNavigation.ts         # 页面路由、媒体分类、合集/目录跳转与筛选导航
+│   │   ├── useCollections.ts           # 跨目录自定义合集与歌单状态、增删改与排序
+│   │   ├── useLibrarySelection.ts      # 批量选择、印章分类与视频合并/压缩工作台入口状态
+│   │   ├── useLibraryDerivedView.ts    # 当前视图派生列表、整理提示与批量/合并候选集计算
 │   │   ├── usePreferences.ts           # 持久化用户偏好、主题切换、壁纸与输出目录
 │   │   ├── useThemeInteractiveState.ts # 圣诞与诗意主题互动状态
 │   │   ├── useWindowChrome.ts          # 窗口最大化/全屏、侧栏拖拽缩放与移动磁盘轮询
@@ -56,7 +62,7 @@ MediaNest/
 │   │   ├── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
 │   │   ├── useBackgroundEvents.ts      # 主进程推送事件统一订阅（导入/缩略图/任务中心/目录监听/字幕）
 │   │   └── useLibraryActions.tsx       # 媒体库导入、刷新、播放分发、清理、目录管理与收藏/标删
-│   ├── components/             # AppSidebar、AppOverlays、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays 及 categoryTooltip/keyboardNav hooks）、MusicPlayer（拆出 MiniPlayer/LyricsPanel/QueueDrawer）、FileAnalysis（拆出 Detail/Duplicates）、IntroOutroTrimView（拆出 GroupList/MarkerPanel/AdvancedDrawer/MembersList）及各懒加载工作台/阅读器
+│   ├── components/             # AppMainView、AppSidebar（含 AppSidebarCollections）、AppOverlays、AppShellBackdrop、CommandPalette（Ctrl+K 全局面板）、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays 及 categoryTooltip/keyboardNav hooks）、TextReader（含 TextReaderPanels/useTextReaderBookFlip/useTextReaderTts/TextReaderTtsControl）、ComicReader、MusicPlayer（拆出 MiniPlayer/LyricsPanel/QueueDrawer）、FileAnalysis（拆出 Detail/Duplicates）、IntroOutroTrimView（拆出 GroupList/MarkerPanel/AdvancedDrawer/MembersList）、AudioCaptionView（拆出 ConfigSidebar/TrackList）及各懒加载工作台
 │   └── masonry.ts / listLayout.ts / spatialNav.ts / treemap.ts / compressAdvice.ts / merge*.ts
 ├── media-tools/                # 可选外部工具目录（media-tools/hevc/ 由 .gitignore 忽略）
 ├── scripts/                    # 单元/集成测试运行脚本与辅助工具

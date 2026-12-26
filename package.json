@@ -1,6 +1,6 @@
 {
   "name": "medianest",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "main": "dist/electron/main.cjs",
   "type": "module",
   "scripts": {
@@ -37,7 +37,7 @@
     "appId": "com.sususu.videoplayer",
     "productName": "MediaNest",
     "directories": {
-      "output": "release/v1.9.0"
+      "output": "release/v1.10.0"
     },
     "files": [
       "dist/**/*",
