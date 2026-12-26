@@ -1,9 +1,9 @@
 // mpv 播放控制模块：进程启动、JSON IPC socket 通信、原生窗口嵌入定位、
 // 全局快捷键截帧设背景。从 main.ts 抽出，main 通过 initMpv 注入主窗口访问器。
-import { app, BrowserWindow, globalShortcut } from 'electron';
-import { spawn, execFile, ChildProcess } from 'child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unlinkSync } from 'fs';
-import { join, normalize } from 'path';
+import { app, BrowserWindow } from 'electron';
+import { spawn, ChildProcess } from 'child_process';
+import { existsSync } from 'fs';
+import { normalize } from 'path';
 import * as net from 'net';
 import { getSetting, setSetting, savePlaybackProgress, getPlaybackProgress, getVideoStatusByPath, getVideoSkipMarker, toggleFavorite, toggleMarkedForDeletion } from './queries';
 import { setPlaybackIoActive } from './thumbnailQueue';
@@ -11,29 +11,20 @@ import { isAudioFile } from './media';
 import { ensureMpvInputConfig, buildMpvInputConfig } from './mpvInput';
 import { getPlayerShortcuts } from './shortcuts';
 import { SHORTCUT_ACTIONS, mpvShortcut, type ShortcutMap } from '../src/shortcuts';
+import {
+  getMpvStyleArgs,
+  registerMpvWallpaperShortcut,
+  resolveMpvBin,
+  terminateProcessTree,
+  unregisterMpvWallpaperShortcut,
+  writeRuntimeLog,
+  writeWallpaperJpeg,
+} from './mpvHelpers';
 
-declare const __dirname: string;
+export { writeWallpaperJpeg };
 
-const DEFAULT_WINDOWS_MPV = 'C:\\Program Files\\MPV Player\\mpv.exe';
 // mpv 窗口初始标题（启动后切回当前媒体文件名）
 const MPV_WINDOW_TITLE = 'MediaNestMpvWindow';
-// mpv 是独立进程，不能读取 app.asar 内的脚本；安装版必须优先使用
-// electron-builder extraResources 放到 resources/osc.lua 的外部文件。
-const externalOscScript = join(process.resourcesPath, 'osc.lua');
-const bundledOscScript = join(__dirname, 'osc.lua');
-const sourceOscScript = join(app.getAppPath(), 'electron', 'osc.lua');
-// 开发预览必须直接读取源码脚本，否则 dist/electron/osc.lua 的旧副本
-// 会遮住正在调试的版本。正式运行仍优先使用 resources/osc.lua。
-const OSC_SCRIPT = process.env.NODE_ENV === 'development' && existsSync(sourceOscScript)
-  ? sourceOscScript
-  : existsSync(externalOscScript)
-    ? externalOscScript
-    : existsSync(bundledOscScript)
-      ? bundledOscScript
-      : sourceOscScript;
-// mpv 全屏时 app 收不到普通按键，故用系统级快捷键截帧设背景。
-// 播放器运行期间只在 mpv 场景注册 B；保留组合键作为备用入口。
-let wallpaperAccelerator: string | null = null;
 
 let getWin: () => BrowserWindow | null = () => null;
 
@@ -54,9 +45,16 @@ let ipcSocket: net.Socket | null = null;
 let socketPath = '';
 let requestId = 0;
 let currentPlaylistPaths: string[] = [];
-let mpvScreenshotBusy = false;
 let playbackOperation: Promise<unknown> = Promise.resolve();
 let currentMpvWindowTitle = MPV_WINDOW_TITLE;
+
+const wallpaperCaptureContext = {
+  getProcess: () => mpvProcess,
+  getSocket: () => ipcSocket,
+  getTitle: () => currentMpvWindowTitle,
+  nextRequestId: () => ++requestId,
+  getWin: () => getWin(),
+};
 
 // 当前 mpv 播放项的断点缓存。time-pos 事件频率较高，写库按时间节流，
 // 在切换/退出时再强制落盘，避免频繁同步 SQLite 影响播放流畅度。
@@ -276,91 +274,6 @@ function resetCurrentPlayback() {
   playbackSuppressedAtPosition = null;
 }
 
-function waitForProcessExit(child: ChildProcess, timeoutMs = 1500): Promise<boolean> {
-  if (child.exitCode !== null) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      child.removeListener('exit', finish);
-      resolve(child.exitCode !== null);
-    };
-    const timer = setTimeout(finish, timeoutMs);
-    child.once('exit', finish);
-  });
-}
-
-async function terminateProcessTree(child: ChildProcess): Promise<void> {
-  if (process.platform === 'win32' && child.pid) {
-    await new Promise<void>((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve();
-      };
-      const timer = setTimeout(finish, 1500);
-      execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, finish);
-    });
-  }
-  if (child.exitCode === null) {
-    try { child.kill(); } catch { /* process may already have exited */ }
-  }
-  await waitForProcessExit(child, 1000);
-}
-
-function resolveMpvBin() {
-  if (process.env.MPV_BIN) return process.env.MPV_BIN;
-  if (existsSync(DEFAULT_WINDOWS_MPV)) return DEFAULT_WINDOWS_MPV;
-  return 'mpv';
-}
-
-/**
- * MediaNest 只通过 mpv 官方 OSC 的 script-opts 调整外观，不接管渲染和输入。
- * 这些参数随每次启动传入，因此不会修改用户机器上的 mpv.conf 或 osc.conf。
- */
-function getMpvStyleArgs() {
-  // 视频播放器统一采用 IINA / Infuse 风格深色影院暗幕，避免日间模式下亮灰底栏刺眼；
-  // 进度条已播段与高亮态跟随用户的主题色（默认 / 樱吹雪 / 霜雪 / 秋枫 / 青雨 / 流萤 / 极光）。
-  const palette = getSetting('themePalette');
-  const accentByPalette: Record<string, string> = {
-    sakura: '#ff8fb8',
-    snow: '#7ec8ff',
-    maple: '#f28b5b',
-    rain: '#76c2be',
-    firefly: '#f6d265',
-    aurora: '#5cf2d6',
-    arina: '#ff9ec4',
-    christmas: '#f5c76b',
-    classic: '#5b9cff',
-  };
-  const accent = accentByPalette[palette ?? 'classic'] ?? '#5b9cff';
-  const background = '#0f131c';
-  const foreground = '#f4f7fc';
-  const muted = '#586274';
-  const border = '#ffffff';
-  // 原生 OSC 是唯一的播放控制层。所有视觉参数通过启动参数注入，
-  // 不修改用户机器上的 mpv.conf / osc.conf。
-  return [
-    '--osc=no',
-    `--script=${OSC_SCRIPT}`,
-    '--osd-level=1',
-    `--script-opts=osc-layout=medianest,osc-icon_style=fluent,osc-scalefullscreen=0.72,osc-scalewindowed=0.72,osc-background_color=${background},osc-glass_border_color=${border},osc-boxalpha=255,osc-timecode_color=${foreground},osc-title_color=${foreground},osc-time_pos_color=${foreground},osc-time_pos_outline_color=#0b0e14,osc-seekrange_color=${muted},osc-buttons_color=${foreground},osc-held_element_color=${accent},osc-seekbarstyle=knob,osc-seekbarhandlesize=0.46,osc-seekrangestyle=slider,osc-seekrangeseparate=yes,osc-seekrangealpha=255,osc-seekbarkeyframes=no,osc-fadeduration=220,osc-fadein=yes,osc-hidetimeout=2800,osc-deadzonesize=0,osc-visibility=auto,osc-timetotal=yes,osc-showfullscreenbutton=yes,osc-showwindowedbutton=no,osc-showontopbutton=no,osc-showinfo=yes,osc-showtitle=yes,osc-playlist_prev_mbtn_left_command=script-message-to osc prev-item,osc-playlist_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_prev_mbtn_left_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_mid_command=script-message-to osc prev-item,osc-chapter_prev_mbtn_right_command=script-message-to osc prev-item,osc-chapter_next_mbtn_left_command=script-message-to osc next-item,osc-chapter_next_mbtn_mid_command=script-message-to osc next-item,osc-chapter_next_mbtn_right_command=script-message-to osc next-item`,
-  ];
-}
-
-function writeRuntimeLog(message: string) {
-  try {
-    const logPath = join(app.getPath('userData'), 'runtime.log');
-    appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`, 'utf8');
-  } catch {
-    // 日志失败不能影响播放。
-  }
-}
-
 export function syncMpvWindowBounds() {
   // 视频使用 mpv 自己的独立全屏窗口，不再跟随 Electron 内容区定位。
 }
@@ -540,7 +453,7 @@ async function playVideoInternal(videoPath: string, playlistPaths?: string[]): P
 
     // 视频（非纯音频）播放期间，注册全局快捷键 B：截当前帧设为背景
     if (audioOnly) unregisterMpvWallpaperShortcut();
-    else registerMpvWallpaperShortcut();
+    else registerMpvWallpaperShortcut(wallpaperCaptureContext);
 
     const connected = await waitAndConnectSocket(currentProcess, socketPath, startedAt, audioOnly, videoPath);
     if (!connected || mpvProcess !== currentProcess) {
@@ -1007,77 +920,6 @@ export function setSpeed(speed: number) {
   setProperty('speed', speed);
 }
 
-// ---------- 壁纸目录与截帧 ----------
-
-// 壁纸目录（userData/wallpapers）：存放「视频截帧设为背景」保存的图片
-function getWallpaperDir(): string {
-  const dir = join(app.getPath('userData'), 'wallpapers');
-  mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-// 把一段 JPEG 字节写入壁纸目录，返回文件绝对路径（供渲染进程截帧保存复用）
-export function writeWallpaperJpeg(buf: Buffer): string {
-  const dir = getWallpaperDir();
-  const file = join(dir, `frame-${Date.now()}.jpg`);
-  writeFileSync(file, buf);
-  return file;
-}
-
-// mpv 截帧设为背景：mpv 全屏时占据 OS 焦点，用全局快捷键触发
-async function captureMpvFrameToWallpaper() {
-  const processAtStart = mpvProcess;
-  const socketAtStart = ipcSocket;
-  const titleAtStart = currentMpvWindowTitle;
-  if (!processAtStart || !socketAtStart || socketAtStart.destroyed || mpvScreenshotBusy) return;
-  mpvScreenshotBusy = true;
-  let file: string | null = null;
-  let delivered = false;
-  try {
-    const dir = getWallpaperDir();
-    file = join(dir, `frame-${Date.now()}.jpg`);
-    // 只截视频画面（不含 OSD/字幕）到指定文件
-    if (mpvProcess !== processAtStart || ipcSocket !== socketAtStart || currentMpvWindowTitle !== titleAtStart) return;
-    const msg = JSON.stringify({
-      command: ['screenshot-to-file', file, 'video'],
-      request_id: ++requestId,
-    }) + '\n';
-    socketAtStart.write(msg);
-    // mpv 异步写盘，轮询等待文件出现
-    let ok = false;
-    for (let i = 0; i < 40; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      if (mpvProcess !== processAtStart || ipcSocket !== socketAtStart || currentMpvWindowTitle !== titleAtStart) return;
-      if (existsSync(file)) { ok = true; break; }
-    }
-    if (!ok) return;
-    if (mpvProcess !== processAtStart || ipcSocket !== socketAtStart || currentMpvWindowTitle !== titleAtStart) return;
-    const data = readFileSync(file);
-    const dataUrl = `data:image/jpeg;base64,${data.toString('base64')}`;
-    getWin()?.webContents.send('wallpaper-captured', { path: file, dataUrl });
-    delivered = true;
-  } catch (error) {
-    console.error('[wallpaper] mpv screenshot failed:', error);
-  } finally {
-    if (!delivered && file && existsSync(file)) {
-      try { unlinkSync(file); } catch { /* stale capture cleanup is best effort */ }
-    }
-    mpvScreenshotBusy = false;
-  }
-}
-
-function registerMpvWallpaperShortcut(accelerator = getPlayerShortcuts().wallpaper) {
-  if (!accelerator) return;
-  try {
-    if (globalShortcut.register(accelerator, () => { void captureMpvFrameToWallpaper(); })) wallpaperAccelerator = accelerator;
-  } catch (e) { console.error('[wallpaper] register shortcut failed:', e); }
-}
-
-function unregisterMpvWallpaperShortcut() {
-  if (wallpaperAccelerator) globalShortcut.unregister(wallpaperAccelerator);
-  wallpaperAccelerator = null;
-}
-
 const replacedShortcutKeys = new Set<string>();
 export function applyPlayerShortcuts(bindings: ShortcutMap, previous: ShortcutMap) {
   ensureMpvInputConfig(app.getPath('userData'), bindings);
@@ -1088,7 +930,7 @@ export function applyPlayerShortcuts(bindings: ShortcutMap, previous: ShortcutMa
   sendCommand(['define-section', 'medianest-shortcuts', [...oldKeys, buildMpvInputConfig(bindings)].join('\n'), 'force']);
   sendCommand(['enable-section', 'medianest-shortcuts', 'allow-hide-cursor+allow-vo-dragging']);
   unregisterMpvWallpaperShortcut();
-  if (mpvProcess && !isAudioFile(currentPlaybackPath ?? '')) registerMpvWallpaperShortcut(bindings.wallpaper);
+  if (mpvProcess && !isAudioFile(currentPlaybackPath ?? '')) registerMpvWallpaperShortcut(wallpaperCaptureContext, bindings.wallpaper);
   return true;
 }
 
