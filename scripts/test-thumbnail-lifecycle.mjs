@@ -271,7 +271,8 @@ console.log('PASS reserved color fallback and GPU timeouts leave time for CPU th
       vm.runInNewContext(compiled.get('thumbnailFailures'), {module, exports: module.exports, require: name => dependencies[name], console});
       return module.exports;
     };
-    const source = 'E:/测试视频/异常视频.mp4';
+    const offlineDrive = [...'ZYXWVUTSRQPONMLKJIHGFED'].find(letter => !realFs.existsSync(`${letter}:\\`)) ?? 'Z';
+    const source = `${offlineDrive}:/测试视频/异常视频.mp4`;
     loadLogger().recordThumbnailFailure(source, '缩略图生成超时：单个视频处理超过 30 秒，已终止并移出本轮队列。');
     const restored = loadLogger().getThumbnailFailures();
     assert.equal(restored.length, 1); assert.equal(restored[0].path, source);

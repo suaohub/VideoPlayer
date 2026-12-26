@@ -161,6 +161,7 @@
       const accents = new Set();
       for (const mode of ['day', 'night']) {
         await click(document.querySelector('.preferences-theme-card.is-' + mode));
+        await wait(() => root.dataset.theme === mode);
         for (const card of cards.slice(1)) {
           const palette = card.dataset.palettePreview;
           await click(card);
@@ -181,10 +182,12 @@
       app.dataset.wallpaperActive = 'false';
       await click(cards[0]);
       await click(document.querySelector('.preferences-theme-card.is-day'));
+      await wait(() => root.dataset.theme === 'day');
       await closeSettings();
     },
     showThemeScene: async (mode, palette) => {
       await click(document.querySelector('.primary-toolbar-actions [title="设置"]'));
+      await wait(() => document.querySelector('.settings-window'));
       await selectSettings('外观');
       await click(document.querySelector('.preferences-theme-card.is-' + mode));
       await click(document.querySelector('[data-palette-preview="' + palette + '"]'));
