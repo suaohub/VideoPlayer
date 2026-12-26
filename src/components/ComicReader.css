@@ -71,6 +71,16 @@
 .comic-chapter > i { width: 5px; height: 5px; border-radius: 50%; background: var(--comic-accent); }
 .comic-reading-area { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .comic-viewport { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-color: #ffffff25 transparent; }
+.comic-viewport.is-pannable { cursor: grab; }
+.comic-viewport.is-panning { cursor: grabbing; user-select: none; }
+.comic-chapter-search { display: flex; align-items: center; gap: 6px; margin: 0 16px 12px; padding: 6px 10px; border-radius: 8px; background: #111312; border: 1px solid #ffffff12; color: #a5aba2; }
+.comic-chapter-search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--comic-ink); font-size: 12px; }
+.comic-chapter-search button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: #9aa298; cursor: pointer; }
+.comic-chapter-empty { padding: 24px 12px; text-align: center; font-size: 12px; color: var(--comic-muted); }
+.comic-continue-toast { position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 12; display: inline-flex; align-items: center; gap: 12px; padding: 10px 14px 10px 16px; border-radius: 999px; background: rgba(24, 27, 26, 0.94); border: 1px solid #c5b58c44; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); font-size: 12px; color: #e2dfd7; white-space: nowrap; }
+.comic-continue-toast button { display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border: 0; border-radius: 999px; background: var(--comic-accent); color: #191a18; font-size: 12px; font-weight: 600; cursor: pointer; max-width: 240px; }
+.comic-continue-toast button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comic-continue-toast button:hover { background: #dfd1ab; color: #141513; }
 .comic-pages { width: calc(min(var(--comic-page-width), calc(100% - 80px)) * var(--comic-zoom, 1)); margin: 32px auto; }
 .comic-page-frame { margin: 0; min-height: 180px; scroll-margin-top: 24px; }
 .comic-page { display: block; width: 100%; height: auto; user-select: none; }

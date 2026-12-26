@@ -11,6 +11,7 @@ import { AppShellBackdrop } from './components/AppShellBackdrop';
 import { AudioCaptionTaskStatus } from './components/AudioCaptionTaskPanel';
 import type { AudioCaptionTask } from './types';
 import { useAppFeedback } from './components/AppFeedback';
+import { isComicExt } from './media';
 import type { ThemePalette } from './themePalettes';
 import { CARD_MIN, CARD_MAX, usePreferences, type TransparencyAreas } from './hooks/usePreferences';
 import { useThemeInteractiveState } from './hooks/useThemeInteractiveState';
@@ -878,6 +879,8 @@ function App() {
           void loadOverview();
         }}
         readingComic={readingComic}
+        comicPlaylist={derived.layoutVideos.filter((item) => isComicExt(item.ext))}
+        onSelectComic={setReadingComic}
         onCloseComic={() => {
           setReadingComic(null);
           void loadOverview();

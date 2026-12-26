@@ -43,6 +43,8 @@ export interface AppOverlaysProps {
   readingText: Video | null;
   onCloseText: () => void;
   readingComic: Video | null;
+  comicPlaylist?: Video[];
+  onSelectComic?: (comic: Video) => void;
   onCloseComic: () => void;
   feedVideos: Video[] | null;
   onCloseFeed: () => void;
@@ -83,6 +85,8 @@ export function AppOverlays({
   readingText,
   onCloseText,
   readingComic,
+  comicPlaylist,
+  onSelectComic,
   onCloseComic,
   feedVideos,
   onCloseFeed,
@@ -160,6 +164,8 @@ export function AppOverlays({
         <ErrorBoundary scope="panel" title="漫画阅读器出现异常" onReset={onCloseComic}>
           <ComicReader
             video={readingComic}
+            playlist={comicPlaylist}
+            onSelectComic={onSelectComic}
             onClose={onCloseComic}
           />
         </ErrorBoundary>
