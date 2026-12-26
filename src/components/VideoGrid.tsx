@@ -3,7 +3,6 @@ import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Film } from 'lucide-react';
 import { OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
-import { findTarget, keysToDir, Rect } from '../spatialNav';
 import { computeMasonry, type CardLayout } from '../masonry';
 import { computeListLayout, visibleListRange } from '../listLayout';
 import { isAudioFile, isComicExt, isTextFile, isVideoFile } from '../media';
@@ -15,6 +14,8 @@ import {
   StampActionBar,
   VideoContextMenuPortal,
 } from './VideoGridOverlays';
+import { useVideoGridCategoryTooltip } from './useVideoGridCategoryTooltip';
+import { useVideoGridKeyboardNav } from './useVideoGridKeyboardNav';
 
 interface VideoGridProps {
   videos: Video[];
@@ -59,11 +60,8 @@ const CONTENT_PADDING = 16;
 const OVERSCAN = 320;
 const SCROLL_BUCKET = 160;
 const SPATIAL_BUCKET_SIZE = 512;
-const VERTICAL_REPEAT_DELAY = 420;
-const VERTICAL_REPEAT_INTERVAL = 190;
 const EMPTY_HIDDEN_IDS = new Set<number>();
 const EMPTY_ORGANIZE_CATEGORIES: OrganizeCategory[] = [];
-type MoveBehavior = 'auto' | 'smooth' | 'linear';
 
 export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, hoverPreviewEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,26 +84,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const [newBatchCategoryName, setNewBatchCategoryName] = useState('');
   const [batchActionBusy, setBatchActionBusy] = useState(false);
   const [categoryActionBusy, setCategoryActionBusy] = useState(false);
-  const [tooltipCreateOpen, setTooltipCreateOpen] = useState(false);
-  const [newTooltipCategoryName, setNewTooltipCategoryName] = useState('');
-  const [creatingTooltipCategory, setCreatingTooltipCategory] = useState(false);
-  const tooltipCreateOpenRef = useRef(false);
-  tooltipCreateOpenRef.current = tooltipCreateOpen;
-  const tooltipCreateInputRef = useRef<HTMLInputElement | null>(null);
-  const categoryTooltipElRef = useRef<HTMLDivElement | null>(null);
-  const [categoryTooltipTarget, setCategoryTooltipTarget] = useState<{
-    video: Video;
-    videoId: number;
-    element: HTMLDivElement;
-    rect: {
-      left: number;
-      top: number;
-      right: number;
-      bottom: number;
-      width: number;
-      height: number;
-    };
-  } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ video: Video; x: number; y: number } | null>(null);
   const [stampedCount, setStampedCount] = useState(0);
   const [stampMoreOpen, setStampMoreOpen] = useState(false);
@@ -119,8 +97,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const onStampCategoryChangeRef = useRef(onStampCategoryChange);
   onStampCategoryChangeRef.current = onStampCategoryChange;
   const activeOrganizeCategoriesRef = useRef<OrganizeCategory[]>([]);
-  const categoryTooltipHideTimer = useRef<number | null>(null);
-  const categoryTooltipSyncFrame = useRef<number | null>(null);
 
   // 使用外部传入的选择状态（如果有），否则使用内部状态
   const selectionMode = externalSelectionMode ?? internalSelectionMode;
@@ -160,11 +136,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const [animate, setAnimate] = useState(false);
   const cardSizeRef = useRef(cardSize);
   cardSizeRef.current = cardSize;
-  const pressedKeys = useRef<Set<string>>(new Set());
-  const comboTimer = useRef<number | null>(null);
-  const verticalRepeatStartTimer = useRef<number | null>(null);
-  const verticalRepeatTimer = useRef<number | null>(null);
-  const heldVerticalKey = useRef<'ArrowUp' | 'ArrowDown' | null>(null);
   const scrollAnimation = useRef<number | null>(null);
   const scrollFrame = useRef<number | null>(null);
   const cardSizeFrame = useRef<number | null>(null);
@@ -237,229 +208,32 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     return () => off?.();
   }, [focusVideoById]);
 
-  const clearCategoryTooltipHideTimer = useCallback(() => {
-    if (categoryTooltipHideTimer.current != null) {
-      window.clearTimeout(categoryTooltipHideTimer.current);
-      categoryTooltipHideTimer.current = null;
-    }
-  }, []);
-
-  const stopCategoryTooltipSync = useCallback(() => {
-    if (categoryTooltipSyncFrame.current != null) {
-      window.cancelAnimationFrame(categoryTooltipSyncFrame.current);
-      categoryTooltipSyncFrame.current = null;
-    }
-  }, []);
-
-  // 卡片分类后会触发布局位移动画。tooltip 需要在动画期间逐帧跟随，
-  // 否则卡片已经前移，浮层仍会停留在原来的纵向位置。
-  const syncCategoryTooltip = useCallback((
-    videoId: number,
-    element: HTMLDivElement,
-    duration = 460,
-  ) => {
-    stopCategoryTooltipSync();
-    const startedAt = performance.now();
-    const update = () => {
-      if (!element.isConnected) {
-        categoryTooltipSyncFrame.current = null;
-        return;
-      }
-      const rect = element.getBoundingClientRect();
-      setCategoryTooltipTarget((current) => {
-        if (!current || current.videoId !== videoId || current.element !== element) return current;
-        const nextRect = {
-          left: rect.left,
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-          width: rect.width,
-          height: rect.height,
-        };
-        const unchanged = Math.abs(current.rect.left - nextRect.left) < 0.5
-          && Math.abs(current.rect.top - nextRect.top) < 0.5
-          && Math.abs(current.rect.width - nextRect.width) < 0.5
-          && Math.abs(current.rect.height - nextRect.height) < 0.5;
-        return unchanged ? current : { ...current, rect: nextRect };
-      });
-      if (performance.now() - startedAt < duration) {
-        categoryTooltipSyncFrame.current = window.requestAnimationFrame(update);
-      } else {
-        categoryTooltipSyncFrame.current = null;
-      }
-    };
-    categoryTooltipSyncFrame.current = window.requestAnimationFrame(update);
-  }, [stopCategoryTooltipSync]);
-
-  const showCategoryTooltip = useCallback((video: Video, element: HTMLDivElement) => {
-    if (tooltipCreateOpenRef.current) return;
-    clearCategoryTooltipHideTimer();
-    if (!isVideoFile(video.ext)) {
-      stopCategoryTooltipSync();
-      setCategoryTooltipTarget(null);
-      return;
-    }
-    const rect = element.getBoundingClientRect();
-    setCategoryTooltipTarget({
-      video,
-      videoId: video.id,
-      element,
-      rect: {
-        left: rect.left,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-        width: rect.width,
-        height: rect.height,
-      },
-    });
-    syncCategoryTooltip(video.id, element);
-  }, [clearCategoryTooltipHideTimer, stopCategoryTooltipSync, syncCategoryTooltip]);
-
-  // 分类后卡片会从当前列表消失。沿用原卡片的位置寻找下一张卡片，
-  // 让浮层自动接管，连续点击同一个分类时不需要反复移入移出。
-  const continueCategoryTooltip = useCallback((
-    previousVideoId: number,
-    previousRect: { left: number; top: number; width: number; height: number },
-  ) => {
-    const anchorX = previousRect.left + previousRect.width / 2;
-    const anchorY = previousRect.top + previousRect.height / 2;
-    let attempts = 0;
-    const seekNext = () => {
-      window.requestAnimationFrame(() => {
-        attempts += 1;
-        const previousElement = cardEls.current.get(previousVideoId);
-        const previousStillVisible = previousElement?.isConnected
-          && videosRef.current.some((video) => video.id === previousVideoId);
-        if (previousStillVisible) {
-          const previousVideo = videosRef.current.find((video) => video.id === previousVideoId);
-          if (previousVideo && previousElement) showCategoryTooltip(previousVideo, previousElement);
-          return;
-        }
-
-        const candidates = Array.from(cardEls.current.entries())
-          .map(([videoId, element]) => ({ videoId, element }))
-          .filter((item): item is { videoId: number; element: HTMLDivElement } => (
-            item.videoId !== previousVideoId && Boolean(item.element?.isConnected)
-            && isVideoFile(videosRef.current.find((video) => video.id === item.videoId)?.ext ?? '')
-          ))
-          .map(({ videoId, element }) => {
-            const rect = element.getBoundingClientRect();
-            const centerX = rect.left + rect.width / 2;
-            const centerY = rect.top + rect.height / 2;
-            const containsAnchor = anchorX >= rect.left
-              && anchorX <= rect.right
-              && anchorY >= rect.top
-              && anchorY <= rect.bottom;
-            return {
-              videoId,
-              element,
-              containsAnchor,
-              distance: Math.abs(centerX - anchorX) * 2 + Math.abs(centerY - anchorY),
-            };
-          })
-          .sort((first, second) => (
-            Number(second.containsAnchor) - Number(first.containsAnchor)
-            || first.distance - second.distance
-          ));
-        const next = candidates[0];
-        const nextVideo = next && videosRef.current.find((video) => video.id === next.videoId);
-        if (next && nextVideo) {
-          showCategoryTooltip(nextVideo, next.element);
-          return;
-        }
-        if (attempts < 4) {
-          seekNext();
-        } else {
-          setCategoryTooltipTarget(null);
-        }
-      });
-    };
-    seekNext();
-  }, [showCategoryTooltip]);
-
-  const applyCategoryFromTooltip = useCallback(async (
-    videoId: number,
-    categoryId: number | null,
-    targetRect: { left: number; top: number; width: number; height: number },
-  ) => {
-    if (!onSetOrganizeCategory || categoryActionBusy
-      || !isVideoFile(videosRef.current.find((video) => video.id === videoId)?.ext ?? '')) return;
-    setCategoryActionBusy(true);
-    try {
-      const result = await onSetOrganizeCategory(videoId, categoryId);
-      if (result === false) return;
-      continueCategoryTooltip(videoId, targetRect);
-    } finally {
-      setCategoryActionBusy(false);
-    }
-  }, [categoryActionBusy, continueCategoryTooltip, onSetOrganizeCategory]);
-
-  const refreshCategoryTooltipPosition = useCallback(() => {
-    const target = categoryTooltipTarget;
-    if (!target || !target.element.isConnected) return;
-    const rect = target.element.getBoundingClientRect();
-    setCategoryTooltipTarget((current) => {
-      if (!current || current.videoId !== target.videoId || current.element !== target.element) return current;
-      return {
-        ...current,
-        rect: {
-          left: rect.left,
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-          width: rect.width,
-          height: rect.height,
-        },
-      };
-    });
-  }, [categoryTooltipTarget]);
-
-  const scheduleCategoryTooltipHide = useCallback(() => {
-    if (tooltipCreateOpenRef.current) return;
-    clearCategoryTooltipHideTimer();
-    categoryTooltipHideTimer.current = window.setTimeout(() => {
-      categoryTooltipHideTimer.current = null;
-      stopCategoryTooltipSync();
-      setCategoryTooltipTarget(null);
-    }, 140);
-  }, [clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
-
-  useEffect(() => {
-    if (!tooltipCreateOpen) return;
-    window.requestAnimationFrame(() => tooltipCreateInputRef.current?.focus());
-    const handleOutsidePointerDown = (event: PointerEvent) => {
-      const targetNode = event.target as Node | null;
-      if (targetNode && categoryTooltipElRef.current?.contains(targetNode)) return;
-      setTooltipCreateOpen(false);
-      setNewTooltipCategoryName('');
-      clearCategoryTooltipHideTimer();
-      stopCategoryTooltipSync();
-      setCategoryTooltipTarget(null);
-    };
-    window.addEventListener('pointerdown', handleOutsidePointerDown, true);
-    return () => window.removeEventListener('pointerdown', handleOutsidePointerDown, true);
-  }, [tooltipCreateOpen, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
-
-  useEffect(() => {
-    if (!categoryTooltipTarget) {
-      setTooltipCreateOpen(false);
-      setNewTooltipCategoryName('');
-    }
-  }, [categoryTooltipTarget]);
-
-  useEffect(() => () => {
-    clearCategoryTooltipHideTimer();
-    stopCategoryTooltipSync();
-  }, [clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
-
-  useEffect(() => {
-    if (!categoryTooltipEnabled) {
-      clearCategoryTooltipHideTimer();
-      stopCategoryTooltipSync();
-      setCategoryTooltipTarget(null);
-    }
-  }, [categoryTooltipEnabled, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
+  const {
+    categoryTooltipTarget,
+    categoryTooltipElRef,
+    tooltipCreateOpen,
+    setTooltipCreateOpen,
+    tooltipCreateInputRef,
+    newTooltipCategoryName,
+    setNewTooltipCategoryName,
+    creatingTooltipCategory,
+    clearCategoryTooltipHideTimer,
+    showCategoryTooltip,
+    scheduleCategoryTooltipHide,
+    applyCategoryFromTooltip,
+    handleCreateTooltipCategory,
+  } = useVideoGridCategoryTooltip({
+    containerRef,
+    cardEls,
+    videosRef,
+    categoryTooltipEnabled,
+    selectionMode,
+    stampMode,
+    categoryActionBusy,
+    setCategoryActionBusy,
+    onSetOrganizeCategory,
+    onCreateOrganizeCategory,
+  });
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -476,13 +250,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [contextMenu]);
-
-  useEffect(() => {
-    if (!selectionMode && !stampMode) return;
-    clearCategoryTooltipHideTimer();
-    stopCategoryTooltipSync();
-    setCategoryTooltipTarget(null);
-  }, [selectionMode, stampMode, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
 
   useEffect(() => {
     if (!stampMode) {
@@ -512,31 +279,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   }, [categoryActionBusy, onSetOrganizeCategory]);
   const handleStampVideoRef = useRef(handleStampVideo);
   handleStampVideoRef.current = handleStampVideo;
-
-  // Tooltip 使用 fixed + body portal；普通浏览滚动时立即收起以避免每帧强制回流和毛玻璃重绘，
-  // 仅在展开「新建分类」输入框时跟随定位。
-  useEffect(() => {
-    if (!categoryTooltipTarget) return;
-    const onResize = () => refreshCategoryTooltipPosition();
-    const onScroll = () => {
-      if (tooltipCreateOpenRef.current) {
-        refreshCategoryTooltipPosition();
-        return;
-      }
-      clearCategoryTooltipHideTimer();
-      stopCategoryTooltipSync();
-      setCategoryTooltipTarget(null);
-    };
-    const el = containerRef.current;
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onScroll, true);
-    el?.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', onScroll, true);
-      el?.removeEventListener('scroll', onScroll);
-    };
-  }, [categoryTooltipTarget, refreshCategoryTooltipPosition, clearCategoryTooltipHideTimer, stopCategoryTooltipSync]);
 
   // 文件离开当前筛选结果后，清掉残留选择，避免对不可见文件执行批量操作。
   useEffect(() => {
@@ -731,296 +473,35 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     cardEls.current.get(videoId)?.focus({ preventScroll: true });
   }, [renderedLayouts]);
 
-  useEffect(() => {
-    const current = focusedIndexRef.current;
-    const currentLayout = current >= 0 ? layouts[current] : undefined;
-    if (currentLayout && !hiddenIds.has(currentLayout.video.id)) return;
-
-    let nextIndex = -1;
-    for (let i = Math.max(0, current + 1); i < layouts.length; i++) {
-      if (!hiddenIds.has(layouts[i].video.id)) {
-        nextIndex = i;
-        break;
-      }
-    }
-    if (nextIndex < 0) {
-      for (let i = Math.min(current - 1, layouts.length - 1); i >= 0; i--) {
-        if (!hiddenIds.has(layouts[i].video.id)) {
-          nextIndex = i;
-          break;
-        }
-      }
-    }
-    focusedVideoIdRef.current = nextIndex >= 0 ? layouts[nextIndex].video.id : null;
-    focusedIndexRef.current = nextIndex;
-    setFocusedIndex(nextIndex);
-  }, [layouts, hiddenIds]);
-
-  // 用布局坐标（而非 DOM getBoundingClientRect）构建 Rect 列表，
-  // 使空间导航对全部卡片有效，不受虚拟化影响
-  const getLayoutRects = useCallback((): Rect[] => {
-    const st = containerRef.current?.scrollTop ?? 0;
-    return layouts.map((L: CardLayout, index: number) => ({ L, index }))
-      .filter(({ L }) => !hiddenIds.has(L.video.id))
-      .map(({ L, index }) => {
-        const top = L.y - st;
-        const bottom = top + L.height;
-        return {
-          index,
-          left: L.x, top, right: L.x + L.width, bottom,
-          cx: L.x + L.width / 2,
-          cy: top + L.height / 2,
-        };
-      });
-  }, [layouts, hiddenIds]);
-
-  const stopVerticalRepeat = useCallback(() => {
-    if (verticalRepeatStartTimer.current != null) {
-      clearTimeout(verticalRepeatStartTimer.current);
-      verticalRepeatStartTimer.current = null;
-    }
-    if (verticalRepeatTimer.current != null) {
-      clearInterval(verticalRepeatTimer.current);
-      verticalRepeatTimer.current = null;
-    }
-    heldVerticalKey.current = null;
-  }, []);
-
-  // 滚动目标卡片到可视区，linear 用于长按上下键，避免滚动速度忽快忽慢。
-  const scrollIntoView = useCallback((index: number, behavior: MoveBehavior = 'smooth') => {
-    const L = layouts[index];
-    if (!L) return;
-    const container = containerRef.current;
-    if (!container) return;
-    const viewportTop = container.scrollTop;
-    const viewportBottom = viewportTop + container.clientHeight;
-    const cardTop = L.y + CONTENT_PADDING;
-    const cardBottom = cardTop + L.height;
-    let targetTop = viewportTop;
-
-    if (cardTop < viewportTop) {
-      targetTop = cardTop;
-    } else if (cardBottom > viewportBottom) {
-      targetTop = cardBottom - container.clientHeight;
-    }
-
-    targetTop = Math.max(0, Math.min(targetTop, container.scrollHeight - container.clientHeight));
-    if (Math.abs(targetTop - container.scrollTop) < 1) return;
-
-    if (scrollAnimation.current != null) {
-      cancelAnimationFrame(scrollAnimation.current);
-      scrollAnimation.current = null;
-    }
-
-    if (behavior === 'linear') {
-      const startTop = container.scrollTop;
-      const startedAt = performance.now();
-      const duration = 180;
-      const animateScroll = (now: number) => {
-        const progress = Math.min(1, (now - startedAt) / duration);
-        container.scrollTop = startTop + (targetTop - startTop) * progress;
-        if (progress < 1) {
-          scrollAnimation.current = requestAnimationFrame(animateScroll);
-        } else {
-          scrollAnimation.current = null;
-        }
-      };
-      scrollAnimation.current = requestAnimationFrame(animateScroll);
-    } else {
-      container.scrollTo({ top: targetTop, behavior });
-    }
-  }, [layouts]);
-
-  // 视频列表变化时重置焦点
-  useEffect(() => {
-    const previousId = focusedVideoIdRef.current;
-    const preservedIndex = previousId == null
-      ? -1
-      : videos.findIndex((video) => video.id === previousId);
-    // 当前卡片被删除后，它的 id 已经不在新列表里。此时保留删除前的索引，
-    // 让焦点落到同一位置的下一项，而不是回到列表第一项。
-    const previousIndex = focusedIndexRef.current;
-    const fallbackIndex = preservedIndex >= 0 ? preservedIndex : previousIndex;
-    let nextIndex = preservedIndex >= 0 && !hiddenIds.has(videos[preservedIndex].id)
-      ? preservedIndex
-      : -1;
-    if (nextIndex < 0) {
-      for (let i = Math.max(0, fallbackIndex); i < videos.length; i++) {
-        if (!hiddenIds.has(videos[i].id)) {
-          nextIndex = i;
-          break;
-        }
-      }
-    }
-    if (nextIndex < 0) {
-      for (let i = Math.min(fallbackIndex - 1, videos.length - 1); i >= 0; i--) {
-        if (!hiddenIds.has(videos[i].id)) {
-          nextIndex = i;
-          break;
-        }
-      }
-    }
-    if (nextIndex < 0 && videos.length > 0 && preservedIndex < 0) {
-      nextIndex = videos.findIndex((video) => !hiddenIds.has(video.id));
-    }
-    focusedVideoIdRef.current = nextIndex >= 0 ? videos[nextIndex].id : null;
-    focusedIndexRef.current = nextIndex;
-    setFocusedIndex(nextIndex);
-  }, [videos, hiddenIds]);
-
-  // 外部跳转定位（例如从健康中心缩略图失败日志点击路径跳回对应卡片并聚焦）
-  useEffect(() => {
-    if (focusTargetVideoId == null) return;
-    const index = videos.findIndex((video) => video.id === focusTargetVideoId && !hiddenIds.has(video.id));
-    if (index < 0) return;
-    pointerFocusSuppressedUntilRef.current = performance.now() + 600;
-    lastPointerPos.current = null;
-    pendingListFocus.current = focusTargetVideoId;
-    focusedVideoIdRef.current = focusTargetVideoId;
-    focusedIndexRef.current = index;
-    setFocusedIndex(index);
-    scrollIntoView(index, 'smooth');
-    onFocusTargetHandled?.();
-  }, [focusTargetVideoId, videos, hiddenIds, scrollIntoView, onFocusTargetHandled]);
-
-  const move = useCallback((behavior: MoveBehavior = 'smooth') => {
-    const dir = keysToDir(pressedKeys.current);
-    if (!dir) return;
-    const current = focusedIndexRef.current;
-    if (current < 0) {
-      const firstVisibleIndex = videos.findIndex((video) => !hiddenIds.has(video.id));
-      if (firstVisibleIndex >= 0) {
-        pendingListFocus.current = videos[firstVisibleIndex].id;
-        focusedVideoIdRef.current = videos[firstVisibleIndex].id;
-        focusedIndexRef.current = firstVisibleIndex;
-        setFocusedIndex(firstVisibleIndex);
-        scrollIntoView(firstVisibleIndex, behavior);
-      }
-      return;
-    }
-
-    const target = findTarget(getLayoutRects(), current, dir);
-    if (target < 0 || target === current) return;
-    pendingListFocus.current = videos[target].id;
-    focusedVideoIdRef.current = videos[target].id;
-    focusedIndexRef.current = target;
-    setFocusedIndex(target);
-    scrollIntoView(target, behavior);
-  }, [videos, hiddenIds, scrollIntoView, getLayoutRects, viewMode]);
-
-  const startVerticalRepeat = useCallback((key: 'ArrowUp' | 'ArrowDown') => {
-    stopVerticalRepeat();
-    heldVerticalKey.current = key;
-    verticalRepeatStartTimer.current = window.setTimeout(() => {
-      verticalRepeatStartTimer.current = null;
-      verticalRepeatTimer.current = window.setInterval(() => {
-        if (!pressedKeys.current.has(key)) {
-          stopVerticalRepeat();
-          return;
-        }
-        move('linear');
-      }, VERTICAL_REPEAT_INTERVAL);
-    }, VERTICAL_REPEAT_DELAY);
-  }, [move, stopVerticalRepeat]);
-
-  // 键盘监听
-  useEffect(() => {
-    const isArrow = (k: string) =>
-      k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight';
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      const isControl = !!target?.closest(
-        'button, input, textarea, select, option, a, [contenteditable="true"]'
-      );
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable || isControl) return;
-      if (isArrow(e.key)) {
-        e.preventDefault();
-        const wasPressed = pressedKeys.current.has(e.key);
-        const hasAnotherKey = pressedKeys.current.size > 0 && !wasPressed;
-        pressedKeys.current.add(e.key);
-
-        if (e.repeat || wasPressed) {
-          if (comboTimer.current != null) {
-            clearTimeout(comboTimer.current);
-            comboTimer.current = null;
-          }
-          // 上下键由自定义节奏处理，忽略浏览器过快的 repeat 事件。
-          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') move('auto');
-          return;
-        }
-
-        if (hasAnotherKey) {
-          stopVerticalRepeat();
-          if (comboTimer.current != null) {
-            clearTimeout(comboTimer.current);
-            comboTimer.current = null;
-          }
-          move('smooth');
-        } else if (comboTimer.current == null) {
-          // 留出短暂窗口识别同时按下的两个方向键。
-          comboTimer.current = window.setTimeout(() => {
-            comboTimer.current = null;
-            move('smooth');
-          }, 60);
-        }
-        if (!hasAnotherKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-          startVerticalRepeat(e.key);
-        }
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (e.repeat || !canActivateKeyboard()) return;
-        const current = focusedIndexRef.current;
-        const currentVideos = videosRef.current;
-        if (current >= 0 && currentVideos[current]) {
-          if (selectionModeRef.current) {
-            handleToggleSelect(currentVideos[current].id);
-          } else if (stampModeRef.current) {
-            void handleStampVideoRef.current(currentVideos[current]);
-          } else {
-            onPlayRef.current(currentVideos[current]);
-          }
-        }
-      } else if (e.key === 'Escape' && selectionModeRef.current) {
-        updateSelectionMode(false);
-        updateSelectedIds(new Set());
-      } else if (e.key === 'Escape' && stampModeRef.current) {
-        onStampModeChangeRef.current?.(false);
-      } else if (stampModeRef.current && !e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)) {
-        const digit = Number(e.key);
-        if (digit === 0) {
-          onStampCategoryChangeRef.current?.(null);
-        } else {
-          const targetCategory = activeOrganizeCategoriesRef.current[digit - 1];
-          if (targetCategory) onStampCategoryChangeRef.current?.(targetCategory.id);
-        }
-      } else if (e.key === 'Delete' && onMarkForDeletion) {
-        const current = focusedIndexRef.current;
-        const currentVideos = videosRef.current;
-        if (current >= 0 && currentVideos[current]) {
-          onMarkForDeletion(currentVideos[current].id);
-        }
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      pressedKeys.current.delete(e.key);
-      if (e.key === heldVerticalKey.current) stopVerticalRepeat();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      pressedKeys.current.clear();
-      stopVerticalRepeat();
-      if (scrollAnimation.current != null) {
-        cancelAnimationFrame(scrollAnimation.current);
-        scrollAnimation.current = null;
-      }
-      if (comboTimer.current != null) { clearTimeout(comboTimer.current); comboTimer.current = null; }
-    };
-  }, [move, startVerticalRepeat, stopVerticalRepeat, updateSelectionMode, updateSelectedIds, canActivateKeyboard, handleToggleSelect]);
+  useVideoGridKeyboardNav({
+    videos,
+    layouts,
+    hiddenIds,
+    viewMode,
+    containerRef,
+    scrollAnimation,
+    pendingListFocus,
+    focusedIndexRef,
+    focusedVideoIdRef,
+    setFocusedIndex,
+    videosRef,
+    onPlayRef,
+    selectionModeRef,
+    stampModeRef,
+    onStampModeChangeRef,
+    onStampCategoryChangeRef,
+    activeOrganizeCategoriesRef,
+    handleStampVideoRef,
+    lastPointerPos,
+    pointerFocusSuppressedUntilRef,
+    focusTargetVideoId,
+    onFocusTargetHandled,
+    canActivateKeyboard,
+    handleToggleSelect,
+    updateSelectionMode,
+    updateSelectedIds,
+    onMarkForDeletion,
+  });
 
   const handleBatchCategory = async (categoryId: number | null) => {
     if (!onBatchSetOrganizeCategory || selectedIds.size === 0 || batchActionBusy) return;
@@ -1050,30 +531,6 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     if (!name || !onCreateOrganizeCategory) return;
     const created = await onCreateOrganizeCategory(name);
     if (created !== false) setNewBatchCategoryName('');
-  };
-
-  const handleCreateTooltipCategory = async (
-    videoId: number,
-    targetRect: { left: number; top: number; width: number; height: number },
-  ) => {
-    const name = newTooltipCategoryName.trim();
-    if (!name || !onCreateOrganizeCategory || creatingTooltipCategory || categoryActionBusy) return;
-    setCreatingTooltipCategory(true);
-    try {
-      const created = await onCreateOrganizeCategory(name);
-      if (created === false) {
-        tooltipCreateInputRef.current?.focus();
-        return;
-      }
-      setNewTooltipCategoryName('');
-      setTooltipCreateOpen(false);
-      tooltipCreateOpenRef.current = false;
-      if (created && typeof created === 'object' && 'id' in created && typeof (created as { id?: unknown }).id === 'number') {
-        await applyCategoryFromTooltip(videoId, (created as { id: number }).id, targetRect);
-      }
-    } finally {
-      setCreatingTooltipCategory(false);
-    }
   };
 
   const handleCreateStampCategory = async () => {
