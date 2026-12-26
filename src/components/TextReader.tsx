@@ -4,6 +4,8 @@ import { Theme, Video } from '../types';
 import { api } from '../api';
 import {
   buildChunks,
+  findNextSearchOffset,
+  findSearchMatches,
   FONT_FAMILIES,
   FONT_MAX,
   FONT_MIN,
@@ -31,6 +33,8 @@ import {
   TextReaderTopbar,
 } from './TextReaderPanels';
 import { useTextReaderBookFlip } from './useTextReaderBookFlip';
+import { useTextReaderTts } from './useTextReaderTts';
+import { TextReaderTtsControl } from './TextReaderTtsControl';
 import './TextReader.css';
 
 interface TextReaderProps {
@@ -64,6 +68,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [zhMode, setZhMode] = useState<ZhModeKey>('original');
   const [zhConverter, setZhConverter] = useState<ZhConverterFn | null>(null);
   const [typographyOpen, setTypographyOpen] = useState(false);
+  const [ttsOpen, setTtsOpen] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [readMode, setReadMode] = useState<ReadMode>('horizontal');
@@ -120,20 +125,20 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       }))),
     [explicitChapters, paras, zhConverter],
   );
-  const searchMatches = useMemo(() => {
-    const needle = searchQuery.trim().toLocaleLowerCase();
-    if (!needle) return [];
-    const haystack = content.toLocaleLowerCase();
-    const matches: number[] = [];
-    let offset = haystack.indexOf(needle);
-    while (offset >= 0) {
-      matches.push(offset);
-      offset = haystack.indexOf(needle, offset + needle.length);
-    }
-    return matches;
-  }, [content, searchQuery]);
+  const searchMatches = useMemo(() => findSearchMatches(content, searchQuery), [content, searchQuery]);
   // 当前块下标做一次夹取，防止内容切换后越界
   const safeChunk = chunks.length > 0 ? Math.min(chunkIdx, chunks.length - 1) : 0;
+  const currentOffsetRef = useRef<() => number>(() => 0);
+  const jumpToOffsetRef = useRef<(offset: number) => void>(() => {});
+
+  const tts = useTextReaderTts({
+    paras,
+    zhConverter,
+    bookKey: `${video.id}:${video.path}`,
+    getCurrentOffset: () => currentOffsetRef.current(),
+    onFollowOffset: (offset) => jumpToOffsetRef.current(offset),
+  });
+
   // 只渲染当前块的段落；换块时 .reader-columns 用 key 重挂载，不触发翻页动画
   const chunkNodes = useMemo(() => {
     const c = chunks[safeChunk];
@@ -163,12 +168,12 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
         <p
           key={i}
           data-off={p.offset}
-          className={'reader-para' + (p.isChapter ? ' reader-para-chapter' : '')}
+          className={'reader-para' + (p.isChapter ? ' reader-para-chapter' : '') + (tts.speakingParaIdx === i ? ' reader-para-speaking' : '')}
         >{body}</p>,
       );
     }
     return out;
-  }, [chunks, safeChunk, paras, zhConverter, searchOpen, activeSearchOffset, searchQuery]);
+  }, [chunks, safeChunk, paras, zhConverter, searchOpen, activeSearchOffset, searchQuery, tts.speakingParaIdx]);
   const settingKey = `reader:pos:${video.id}`;
   const bookmarksKey = `reader:bookmarks:${video.id}`;
 
@@ -503,7 +508,6 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   }, []);
 
   const relayoutRef = useRef(relayout);
-  const currentOffsetRef = useRef(currentOffset);
   relayoutRef.current = relayout;
   currentOffsetRef.current = currentOffset;
 
@@ -539,7 +543,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     const viewport = viewportRef.current;
     if (!viewport) return;
     const onWheel = (event: WheelEvent) => {
-      if (showToc || typographyOpen) return;
+      if (showToc || typographyOpen || ttsOpen) return;
       if (event.target instanceof Element && event.target.closest('.reader-toc, .reader-search-panel, .reader-typography-popover')) return;
       const dominant = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       if (Math.abs(dominant) < 8) return;
@@ -553,7 +557,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     };
     viewport.addEventListener('wheel', onWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', onWheel);
-  }, [loading, error, readMode, showToc, typographyOpen, theme, spread, nextPage, prevPage]);
+  }, [loading, error, readMode, showToc, typographyOpen, ttsOpen, theme, spread, nextPage, prevPage]);
 
   // 滚动模式：滚到底/顶继续滚时自动进入下/上一块
   useEffect(() => {
@@ -613,6 +617,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const closeReader = useCallback(async () => {
     if (closingRef.current) return;
     closingRef.current = true;
+    tts.stop();
     setClosing(true);
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const waitExit = reduced ? Promise.resolve() : new Promise(resolve => window.setTimeout(resolve, 220));
@@ -624,7 +629,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     if (await api.getFullscreen()) await api.setFullscreen(false);
     await waitExit;
     onClose();
-  }, [loading, settingKey, currentOffset, content.length, video.id, onClose]);
+  }, [loading, settingKey, currentOffset, content.length, video.id, onClose, tts.stop]);
 
   // 同步系统全屏状态
   useEffect(() => {
@@ -720,7 +725,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       return;
     }
     if (loading || error || showToc || searchOpen) return;
-    if (typographyOpen) { setTypographyOpen(false); return; }
+    if (typographyOpen || ttsOpen) { setTypographyOpen(false); setTtsOpen(false); return; }
     if (event.target instanceof Element && event.target.closest('button, a, input, mark')) return;
     const selection = window.getSelection();
     if (selection && selection.toString().trim().length > 0) return;
@@ -766,6 +771,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     if (targetChunk !== safeChunk) { setChunkIdx(targetChunk); return; }
     relayout();
   };
+  jumpToOffsetRef.current = jumpToOffset;
 
   const toggleBookmark = () => {
     const offset = currentOffset();
@@ -782,23 +788,15 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const searchText = (direction: -1 | 1) => {
     const query = searchQuery.trim();
     if (!query) { setSearchMessage('输入关键词以查找正文'); return; }
-    const haystack = content.toLocaleLowerCase();
-    const needle = query.toLocaleLowerCase();
     const start = searchMatchRef.current?.query === query
       ? searchMatchRef.current.offset
       : currentOffset() - (direction > 0 ? 1 : 0);
-    const found = direction > 0
-      ? (haystack.indexOf(needle, start + 1) >= 0 ? haystack.indexOf(needle, start + 1) : haystack.indexOf(needle))
-      : (haystack.lastIndexOf(needle, Math.max(0, start - 1)) >= 0
-        ? haystack.lastIndexOf(needle, Math.max(0, start - 1))
-        : haystack.lastIndexOf(needle));
-    if (found < 0) { setSearchMessage('没有找到匹配内容'); return; }
-    searchMatchRef.current = { query, offset: found };
-    setActiveSearchOffset(found);
-    const precedingMatches = haystack.slice(0, found).split(needle).length - 1;
-    const totalMatches = haystack.split(needle).length - 1;
-    setSearchMessage((precedingMatches + 1) + ' / ' + totalMatches);
-    jumpToOffset(found);
+    const hit = findNextSearchOffset(content, query, start, direction);
+    if (!hit) { setSearchMessage('没有找到匹配内容'); return; }
+    searchMatchRef.current = { query, offset: hit.offset };
+    setActiveSearchOffset(hit.offset);
+    setSearchMessage(`${hit.index + 1} / ${hit.total}`);
+    jumpToOffset(hit.offset);
   };
 
   // 当前所在章节（用于目录高亮），统一按 posOffset 判定
@@ -839,8 +837,32 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
         spread={spread}
         paraGap={paraGap}
         isFullscreen={isFullscreen}
-        onToggleToc={() => { setImmersive(false); setTypographyOpen(false); setShowToc((s) => !s); }}
-        onToggleSearch={() => { setImmersive(false); setTypographyOpen(false); setSearchOpen(open => !open); setSearchMessage(''); }}
+        extraTools={(
+          <TextReaderTtsControl
+            supported={tts.supported}
+            open={ttsOpen}
+            status={tts.status}
+            rate={tts.rate}
+            voices={tts.voices}
+            selectedVoiceUri={tts.selectedVoiceUri}
+            sleepMinutes={tts.sleepMinutes}
+            sleepRemainingSec={tts.sleepRemainingSec}
+            disabled={loading || Boolean(error) || paras.length === 0}
+            onSetOpen={(next) => {
+              setImmersive(false);
+              setTypographyOpen(false);
+              setTtsOpen(next);
+            }}
+            onTogglePlayPause={tts.togglePlayPause}
+            onStop={tts.stop}
+            onStepParagraph={tts.stepParagraph}
+            onChangeRate={tts.changeRate}
+            onChangeVoice={tts.changeVoice}
+            onChangeSleepMinutes={tts.changeSleepMinutes}
+          />
+        )}
+        onToggleToc={() => { setImmersive(false); setTypographyOpen(false); setTtsOpen(false); setShowToc((s) => !s); }}
+        onToggleSearch={() => { setImmersive(false); setTypographyOpen(false); setTtsOpen(false); setSearchOpen(open => !open); setSearchMessage(''); }}
         onToggleBookmark={toggleBookmark}
         onChangeFont={changeFont}
         onSetTypographyOpen={setTypographyOpen}

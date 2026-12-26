@@ -157,6 +157,39 @@ export function parseParagraphs(text: string, explicitChapterOffsets?: Set<numbe
   return paras;
 }
 
+export function findSearchMatches(content: string, query: string): number[] {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return [];
+  const haystack = content.toLocaleLowerCase();
+  const matches: number[] = [];
+  let offset = haystack.indexOf(needle);
+  while (offset >= 0) {
+    matches.push(offset);
+    offset = haystack.indexOf(needle, offset + needle.length);
+  }
+  return matches;
+}
+
+export function findNextSearchOffset(
+  content: string,
+  query: string,
+  startOffset: number,
+  direction: -1 | 1,
+): { offset: number; index: number; total: number } | null {
+  const haystack = content.toLocaleLowerCase();
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return null;
+  const found = direction > 0
+    ? (haystack.indexOf(needle, startOffset + 1) >= 0 ? haystack.indexOf(needle, startOffset + 1) : haystack.indexOf(needle))
+    : (haystack.lastIndexOf(needle, Math.max(0, startOffset - 1)) >= 0
+      ? haystack.lastIndexOf(needle, Math.max(0, startOffset - 1))
+      : haystack.lastIndexOf(needle));
+  if (found < 0) return null;
+  const preceding = haystack.slice(0, found).split(needle).length - 1;
+  const total = haystack.split(needle).length - 1;
+  return { offset: found, index: preceding, total };
+}
+
 // 把段落序列切成块：遇章节且已积够软阈值 -> 自然断；累计超硬上限 -> 强制断
 export function buildChunks(paras: Para[]): ChunkRange[] {
   if (paras.length === 0) return [];
