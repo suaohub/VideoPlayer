@@ -23,6 +23,7 @@ import {
 import { getComicReadingCache } from '../comicReadingCache';
 import { comicWorkPath, listComicBook } from '../comics';
 import { getDb } from '../db';
+import { readEpubFile } from '../epub';
 import { cancelAllHoverPreviews } from '../hoverPreview';
 import { comicFilePathFromUrl } from '../media';
 import {
@@ -269,6 +270,13 @@ export function registerPlaybackIpc(ctx: IpcContext): void {
       }
       if (!info.isFile()) {
         return { success: false, error: '目标不是可读取的文本文件' };
+      }
+      if (filePath.toLowerCase().endsWith('.epub')) {
+        if (info.size > 120 * 1024 * 1024) {
+          return { success: false, error: 'EPUB 文件过大（>120MB），暂不支持' };
+        }
+        const epub = await readEpubFile(filePath);
+        return { success: true, content: epub.content, encoding: 'epub', chapters: epub.chapters };
       }
       if (info.size > 40 * 1024 * 1024) {
         return { success: false, error: '文件过大（>40MB），暂不支持' };

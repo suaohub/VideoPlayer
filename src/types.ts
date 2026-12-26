@@ -414,7 +414,7 @@ export interface ElectronAPI {
   getMediaUrl: (videoPath: string) => Promise<string>;
   saveWallpaperFrame: (dataUrl: string) => Promise<{ success: boolean; path?: string; error?: string }>;
   onWallpaperCaptured: (cb: (payload: { path: string; dataUrl: string }) => void) => (() => void) | void;
-  readTextFile: (filePath: string) => Promise<{ success: boolean; content?: string; encoding?: string; error?: string }>;
+  readTextFile: (filePath: string) => Promise<{ success: boolean; content?: string; encoding?: string; chapters?: Array<{ title: string; offset: number }>; error?: string }>;
   listComicPages: (comicDir: string) => Promise<{ success: boolean; pages: string[]; error?: string }>;
   getComicBook: (directory: string) => Promise<ComicBookResult>;
   getComicReadingCache: (imageUrl: string) => Promise<string | null>;

@@ -147,15 +147,18 @@ interface Para {
 }
 
 // 把全文切成段落：丢弃空行，每段记录其在原文中的起始偏移（用于进度/章节定位）
-function parseParagraphs(text: string): Para[] {
+function parseParagraphs(text: string, explicitChapterOffsets?: Set<number>): Para[] {
   const paras: Para[] = [];
   let offset = 0;
   const lines = text.split('\n');
   for (const line of lines) {
     const trimmed = line.trim();
     if (trimmed.length > 0) {
-      const isChapter = trimmed.length <= 40 && CHAPTER_RE.test(trimmed);
-      paras.push({ text: trimmed, offset: offset + line.indexOf(trimmed), isChapter });
+      const paraOffset = offset + line.indexOf(trimmed);
+      const isChapter = explicitChapterOffsets && explicitChapterOffsets.size > 0
+        ? explicitChapterOffsets.has(paraOffset)
+        : (trimmed.length <= 40 && CHAPTER_RE.test(trimmed));
+      paras.push({ text: trimmed, offset: paraOffset, isChapter });
     }
     offset += line.length + 1; // +1 为被 split 掉的 \n
   }
@@ -183,6 +186,7 @@ function buildChunks(paras: Para[]): ChunkRange[] {
 
 export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [content, setContent] = useState('');
+  const [explicitChapters, setExplicitChapters] = useState<Chapter[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(20);
@@ -272,14 +276,20 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     return () => { active = false; };
   }, [zhMode]);
 
-  const paras = useMemo(() => parseParagraphs(content), [content]);
+  const explicitChapterOffsets = useMemo(
+    () => (explicitChapters && explicitChapters.length > 0 ? new Set(explicitChapters.map((c) => c.offset)) : undefined),
+    [explicitChapters],
+  );
+  const paras = useMemo(() => parseParagraphs(content, explicitChapterOffsets), [content, explicitChapterOffsets]);
   const chunks = useMemo(() => buildChunks(paras), [paras]);
   const chapters = useMemo<Chapter[]>(
-    () => paras.filter((p) => p.isChapter).map((p) => ({
-      title: zhConverter ? zhConverter(p.text) : p.text,
-      offset: p.offset,
-    })),
-    [paras, zhConverter],
+    () => (explicitChapters && explicitChapters.length > 0
+      ? explicitChapters.map((c) => ({ title: zhConverter ? zhConverter(c.title) : c.title, offset: c.offset }))
+      : paras.filter((p) => p.isChapter).map((p) => ({
+        title: zhConverter ? zhConverter(p.text) : p.text,
+        offset: p.offset,
+      }))),
+    [explicitChapters, paras, zhConverter],
   );
   const searchMatches = useMemo(() => {
     const needle = searchQuery.trim().toLocaleLowerCase();
@@ -350,6 +360,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     setLoading(true);
     setError(null);
     setContent('');
+    setExplicitChapters(null);
     setPage(0);
     setChunkIdx(0);
     setPageFlip(null);
@@ -393,6 +404,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
 
       if (result.success && result.content != null) {
         setContent(result.content);
+        setExplicitChapters(Array.isArray(result.chapters) && result.chapters.length > 0 ? result.chapters : null);
       } else {
         setError(result.error ?? '读取失败');
       }

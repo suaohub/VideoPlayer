@@ -451,7 +451,7 @@ export const api = {
     if (USE_MOCK) return undefined;
     return window.electronAPI.onWallpaperCaptured?.(callback) ?? undefined;
   },
-  async readTextFile(path: string): Promise<{ success: boolean; content?: string; encoding?: string; error?: string }> {
+  async readTextFile(path: string): Promise<{ success: boolean; content?: string; encoding?: string; chapters?: Array<{ title: string; offset: number }>; error?: string }> {
     if (USE_MOCK) {
       return {
         success: true,

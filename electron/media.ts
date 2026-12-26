@@ -22,7 +22,7 @@ export const AUDIO_EXTS = new Set([
 ]);
 
 export const TEXT_EXTS = new Set([
-  '.txt',
+  '.txt', '.epub',
 ]);
 
 // 漫画页图片支持的扩展名

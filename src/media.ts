@@ -8,7 +8,7 @@ const AUDIO_EXTS = new Set([
 ]);
 
 const TEXT_EXTS = new Set([
-  '.txt',
+  '.txt', '.epub',
 ]);
 
 // 浏览器 <video> 能直接解码的容器（与 electron/media.ts 保持一致），用于「刷视频」模式过滤
