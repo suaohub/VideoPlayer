@@ -178,6 +178,7 @@ function App() {
 
   // 弹窗、进度与工作台状态
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
@@ -570,6 +571,7 @@ function App() {
           onOpenFeed={actions.handleOpenFeed}
           search={search}
           onSearchChange={(value) => { if (value) nav.setActivePage('library'); setSearch(value); }}
+          onOpenCommandPalette={() => { if (!settingsOpen) setCommandPaletteOpen((open) => !open); }}
           videoCount={videoCount}
           onOverviewSection={nav.scrollOverviewSection}
           filteredCount={derived.visibleVideos.length}
@@ -644,8 +646,8 @@ function App() {
               onOpenOverview={nav.openOverview}
               onOpenLibrary={nav.openLibrary}
               onOpenFavorites={nav.openFavorites}
-              onOpenAnalysis={() => { col.setActiveCollectionId(null); sel.hideCompressWorkbench(); sel.setMergeSelectionMode(false); nav.setSidebarFolderTab('source'); nav.setActivePage('analysis'); }}
-              onOpenTrim={() => { col.setActiveCollectionId(null); sel.hideCompressWorkbench(); sel.setMergeSelectionMode(false); nav.setSidebarFolderTab('source'); nav.setActivePage('trim'); }}
+              onOpenAnalysis={nav.openAnalysis}
+              onOpenTrim={nav.openTrim}
               onOpenCaptions={() => nav.openAudioCaptionWorkbench(null)}
               onOpenCompressWorkbench={() => {
                 sel.setMergeSelectionMode(false);
@@ -917,6 +919,31 @@ function App() {
         onCloseFeed={() => setFeedVideos(null)}
         onCaptureWallpaper={handleCaptureWallpaper}
         settingsOpen={settingsOpen}
+        commandPaletteProps={{
+          open: commandPaletteOpen,
+          onClose: () => setCommandPaletteOpen(false),
+          theme,
+          folders: overviewFolders.length > 0 ? overviewFolders : derived.visibleFolders,
+          collections: col.collections,
+          isUnmountedPath,
+          onPlayMedia: (video) => { void actions.handlePlay(video, [video]); },
+          onSelectFolder: (folder) => nav.openFolderInLibrary(folder.id),
+          onSelectCollection: nav.openCollection,
+          onFilterLibrarySearch: nav.filterLibrarySearch,
+          onOpenOverview: nav.openOverview,
+          onOpenLibrary: nav.openLibrary,
+          onChangeMediaType: nav.changeMediaType,
+          onOpenFavorites: nav.openFavorites,
+          onOpenAnalysis: nav.openAnalysis,
+          onOpenTrim: nav.openTrim,
+          onOpenCaptions: () => nav.openAudioCaptionWorkbench(null),
+          onOpenHealth: nav.openHealth,
+          onOpenRecycleBin: nav.openRecycleBin,
+          onRefreshLibrary: actions.handleRefreshImportedFolders,
+          onImport: actions.handleImport,
+          onToggleTheme: () => changeTheme(theme === 'day' ? 'night' : 'day'),
+          onOpenSettings: () => setSettingsOpen(true),
+        }}
         settingsProps={{
           onClose: () => setSettingsOpen(false),
           onImport: actions.handleImport,

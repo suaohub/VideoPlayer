@@ -188,6 +188,44 @@ export function useAppNavigation({
     });
   }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setBatchSelectionModeRef, setStampModeRef, setActiveCollectionId, setOrganizePreviewCategoryId, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds]);
 
+  const openAnalysis = useCallback(() => {
+    setActiveCollectionId(null);
+    hideCompressWorkbenchRef.current();
+    setMergeSelectionModeRef.current(false);
+    setSidebarFolderTab('source');
+    setActivePage('analysis');
+  }, [setActiveCollectionId, hideCompressWorkbenchRef, setMergeSelectionModeRef]);
+
+  const openTrim = useCallback(() => {
+    setActiveCollectionId(null);
+    hideCompressWorkbenchRef.current();
+    setMergeSelectionModeRef.current(false);
+    setSidebarFolderTab('source');
+    setActivePage('trim');
+  }, [setActiveCollectionId, hideCompressWorkbenchRef, setMergeSelectionModeRef]);
+
+  const openFolderInLibrary = useCallback((folderId: number) => {
+    setActiveCollectionId(null);
+    hideCompressWorkbenchRef.current();
+    setMergeSelectionModeRef.current(false);
+    setActivePage('library');
+    setMediaType('all');
+    setShowFavorited(false);
+    setShowFavoritedInList(true);
+    setSidebarFolderTab('source');
+    setSelectedFolderIds([folderId]);
+  }, [setActiveCollectionId, hideCompressWorkbenchRef, setMergeSelectionModeRef, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds]);
+
+  const filterLibrarySearch = useCallback((q: string) => {
+    setActiveCollectionId(null);
+    hideCompressWorkbenchRef.current();
+    setActivePage('library');
+    setMediaType('all');
+    setShowFavorited(false);
+    setSelectedFolderIds([]);
+    setSearch(q);
+  }, [setActiveCollectionId, hideCompressWorkbenchRef, setMediaType, setShowFavorited, setSelectedFolderIds, setSearch]);
+
   const openRecycleBin = useCallback(() => {
     hideCompressWorkbenchRef.current();
     setActiveCollectionId(null);
@@ -279,6 +317,10 @@ export function useAppNavigation({
     openLibrary,
     openFavorites,
     openCollection,
+    openAnalysis,
+    openTrim,
+    openFolderInLibrary,
+    filterLibrarySearch,
     openRecycleBin,
     openHealthRecycleBin,
     openHealthOrganizePreview,

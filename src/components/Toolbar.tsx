@@ -76,6 +76,7 @@ interface ToolbarProps {
   onOpenFeed: () => void;
   search: string;
   onSearchChange: (s: string) => void;
+  onOpenCommandPalette?: () => void;
   videoCount: number;
   onOverviewSection?: (section: 'continue' | 'recent' | 'favorites') => void;
   filteredCount: number;
@@ -158,6 +159,7 @@ function Toolbar({
   onOpenFeed,
   search,
   onSearchChange,
+  onOpenCommandPalette,
   videoCount,
   onOverviewSection = () => {},
   filteredCount,
@@ -203,7 +205,11 @@ function Toolbar({
     const focusSearch = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        searchInputRef.current?.focus();
+        if (onOpenCommandPalette) {
+          onOpenCommandPalette();
+        } else {
+          searchInputRef.current?.focus();
+        }
       }
       if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
         searchInputRef.current?.blur();
@@ -211,7 +217,7 @@ function Toolbar({
     };
     document.addEventListener('keydown', focusSearch);
     return () => document.removeEventListener('keydown', focusSearch);
-  }, []);
+  }, [onOpenCommandPalette]);
 
   const sortOptions = SORT_OPTIONS.filter((item) => mediaType === 'video' || item.value !== 'duration').map((item) => (
     item.value === 'duration' && mediaType === 'video'
@@ -269,7 +275,15 @@ function Toolbar({
             aria-label="搜索媒体名称或路径"
           />
           {search && <button type="button" className="search-clear" onClick={() => onSearchChange('')} aria-label="清除搜索"><X size={14} /></button>}
-          {!search && <kbd>Ctrl K</kbd>}
+          {!search && (
+            <kbd
+              onClick={onOpenCommandPalette ? (event) => { event.preventDefault(); onOpenCommandPalette(); } : undefined}
+              title={onOpenCommandPalette ? '打开全局命令与秒搜面板 (Ctrl+K)' : undefined}
+              style={onOpenCommandPalette ? { cursor: 'pointer' } : undefined}
+            >
+              Ctrl K
+            </kbd>
+          )}
         </label>
         <div className="primary-toolbar-actions">
           <button className="toolbar-icon-button" onClick={onRefresh} disabled={refreshing || importing} aria-busy={refreshing} title={refreshing ? '正在刷新媒体库，请稍候' : '刷新媒体库'}>

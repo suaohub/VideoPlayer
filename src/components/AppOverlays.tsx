@@ -3,11 +3,13 @@ import { api } from '../api';
 import type { AudioCaptionTask, Theme, Video } from '../types';
 import type { FeedbackTone } from './AppFeedback';
 import { AudioCaptionTaskPanel } from './AudioCaptionTaskPanel';
+import type { CommandPaletteProps } from './CommandPalette';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { SettingsModalProps } from './SettingsModal';
 import { VideoMergeTaskPanel, type MergeTaskGroup } from './VideoMergeTaskPanel';
 
 const SettingsModal = lazy(() => import('./SettingsModal').then((m) => ({ default: m.SettingsModal })));
+const CommandPalette = lazy(() => import('./CommandPalette').then((m) => ({ default: m.CommandPalette })));
 const MusicPlayer = lazy(() => import('./MusicPlayer').then((m) => ({ default: m.MusicPlayer })));
 const TextReader = lazy(() => import('./TextReader').then((m) => ({ default: m.TextReader })));
 const ComicReader = lazy(() => import('./ComicReader').then((m) => ({ default: m.ComicReader })));
@@ -51,6 +53,7 @@ export interface AppOverlaysProps {
   onCaptureWallpaper: (dataUrl: string) => void;
   settingsOpen: boolean;
   settingsProps: SettingsModalProps;
+  commandPaletteProps?: CommandPaletteProps;
   notify: (message: string, tone?: FeedbackTone) => void;
 }
 
@@ -93,6 +96,7 @@ export function AppOverlays({
   onCaptureWallpaper,
   settingsOpen,
   settingsProps,
+  commandPaletteProps,
   notify,
 }: AppOverlaysProps) {
   return (
@@ -181,6 +185,10 @@ export function AppOverlays({
 
       {settingsOpen && (
         <SettingsModal {...settingsProps} />
+      )}
+
+      {commandPaletteProps?.open && (
+        <CommandPalette {...commandPaletteProps} />
       )}
     </Suspense>
   );
