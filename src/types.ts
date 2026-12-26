@@ -161,6 +161,17 @@ export interface OrganizeCategory {
   count?: number;
 }
 
+export interface MediaCollection {
+  id: number;
+  name: string;
+  description: string;
+  sort_order: number;
+  item_count: number;
+  cover_path: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
 // 文件夹
 export interface Folder {
   id: number;
@@ -588,6 +599,15 @@ export interface ElectronAPI {
   openLogsDir: () => Promise<{ success: boolean; error?: string }>;
   setFolderWatchEnabled: (enabled: boolean) => Promise<{ success: boolean; enabled: boolean }>;
   onLibraryAutoSynced: (cb: () => void) => (() => void) | void;
+  listCollections: () => Promise<MediaCollection[]>;
+  createCollection: (name: string, description?: string) => Promise<{ success: boolean; collection?: MediaCollection; error?: string }>;
+  renameCollection: (collectionId: number, name: string, description?: string) => Promise<{ success: boolean; collection?: MediaCollection; error?: string }>;
+  deleteCollection: (collectionId: number) => Promise<{ success: boolean; error?: string }>;
+  addVideosToCollection: (collectionId: number, videoIds: number[]) => Promise<{ success: boolean; addedCount: number; itemCount: number; error?: string }>;
+  removeVideosFromCollection: (collectionId: number, videoIds: number[]) => Promise<{ success: boolean; removedCount: number; itemCount: number; error?: string }>;
+  getCollectionVideos: (collectionId: number, search?: string) => Promise<Video[]>;
+  getVideoCollectionIds: (videoId: number) => Promise<number[]>;
+  reorderCollectionItems: (collectionId: number, orderedVideoIds: number[]) => Promise<{ success: boolean; error?: string }>;
 }
 
 export type AudioCaptionFormat = 'lrc' | 'srt';

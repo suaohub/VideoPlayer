@@ -15,6 +15,8 @@ interface UseLibraryDerivedViewOptions {
   fixedLayoutMode: boolean;
   search: string;
   selectedFolderIds: number[];
+  activeCollectionId: number | null;
+  collectionVideos: Video[];
   videos: Video[];
   folders: Folder[];
   organizePreviewVideos: Video[];
@@ -37,6 +39,8 @@ export function useLibraryDerivedView({
   fixedLayoutMode,
   search,
   selectedFolderIds,
+  activeCollectionId,
+  collectionVideos,
   videos,
   folders,
   organizePreviewVideos,
@@ -52,16 +56,18 @@ export function useLibraryDerivedView({
     isVideoFile(video.ext) && video.organize_category_id != null
     && (organizePreviewCategoryId == null || video.organize_category_id === organizePreviewCategoryId)
   ));
-  const workingVideos = sidebarFolderTab === 'preview'
-    ? previewVideos
-    : (!showFavorited
-      ? videos.filter((video) => (
-        !isVideoFile(video.ext)
-        || video.organize_category_id == null
-        || isOrganizedVideo(video, organizeCategories, organizeOutputPath)
-      ))
-      : videos);
-  const captionFilteredVideos = mediaType === 'audio' && audioCaptionFilter !== 'all'
+  const workingVideos = activeCollectionId != null && activePage === 'library'
+    ? collectionVideos
+    : sidebarFolderTab === 'preview'
+      ? previewVideos
+      : (!showFavorited
+        ? videos.filter((video) => (
+          !isVideoFile(video.ext)
+          || video.organize_category_id == null
+          || isOrganizedVideo(video, organizeCategories, organizeOutputPath)
+        ))
+        : videos);
+  const captionFilteredVideos = activeCollectionId == null && mediaType === 'audio' && audioCaptionFilter !== 'all'
     ? workingVideos.filter((video) => (
       audioCaptionFilter === 'with' ? Boolean(video.has_captions) : !video.has_captions
     ))
@@ -76,14 +82,16 @@ export function useLibraryDerivedView({
   const pendingOrganizeCount = organizePreviewVideos.filter((video) => (
     needsOrganizingVideo(video, organizeCategories, organizeOutputPath)
   )).length;
-  const showCategorizedOnlyNotice = sidebarFolderTab === 'source'
+  const showCategorizedOnlyNotice = activeCollectionId == null
+    && sidebarFolderTab === 'source'
     && activePage === 'library'
     && !showFavorited
     && videos.length > 0
     && categorizedVideoCount === videos.length
     && markedVideosInView === 0
     && visibleVideos.length === 0;
-  const showMarkedFilesNotice = sidebarFolderTab === 'source'
+  const showMarkedFilesNotice = activeCollectionId == null
+    && sidebarFolderTab === 'source'
     && activePage === 'library'
     && !showFavorited
     && selectedFolderIds.length > 0
@@ -102,6 +110,7 @@ export function useLibraryDerivedView({
     [visibleVideos, mergeScopeVolume],
   );
   const mergeEntryVisible = activePage === 'library'
+    && activeCollectionId == null
     && sidebarFolderTab === 'source'
     && !showFavorited
     && (mediaType === 'all' || mediaType === 'video');
@@ -109,12 +118,13 @@ export function useLibraryDerivedView({
   const mergeScopeKey = JSON.stringify([selectedFolderIds, mediaType, search, showFavoritedInList, sidebarFolderTab]);
 
   const batchOrganizeAvailable = activePage === 'library'
+    && activeCollectionId == null
     && sidebarFolderTab === 'source'
     && (mediaType === 'all' || mediaType === 'video')
     && !showFavorited
     && visibleVideos.some((video) => isVideoFile(video.ext));
   const batchFavoritesAvailable = activePage === 'library'
-    && showFavorited
+    && (showFavorited || activeCollectionId != null)
     && visibleVideos.length > 0;
   const batchActionAvailable = batchOrganizeAvailable || batchFavoritesAvailable;
 

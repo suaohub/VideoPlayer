@@ -1,6 +1,7 @@
 import { Video, Tag, Folder, VideoFilter, ImportSourceSelection, RefreshResult, PlaybackProgress, RecentPlayback, MediaLibraryHealth, MergeProgressInfo, MergeResult, AudioCaptionData, AudioCaptionFormat, AudioTranscriptionLanguage, AudioTranscriptionModel, AudioTranscriptionProgress } from './types';
 import type { MergeInspection, MergeOutputSettings } from './mergeOutput';
 import { generateMockData } from './mock/mockData';
+import * as mockCol from './mock/mockCollections';
 import { DEFAULT_SHORTCUTS, readShortcuts, validateShortcuts, type ShortcutMap } from './shortcuts';
 import { isAudioFile, isTextFile, isComicExt } from './media';
 import type { AudioCaptionTask, AudioCaptionTaskRequest } from './types';
@@ -951,6 +952,33 @@ export const api = {
       return window.electronAPI.onLibraryAutoSynced(cb);
     }
     return undefined;
+  },
+  async listCollections() {
+    return USE_MOCK ? mockCol.mockListCollections(dataset.videos) : (window.electronAPI?.listCollections?.() ?? []);
+  },
+  async createCollection(name: string, description?: string) {
+    return USE_MOCK ? mockCol.mockCreateCollection(name, description) : window.electronAPI.createCollection(name, description);
+  },
+  async renameCollection(collectionId: number, name: string, description?: string) {
+    return USE_MOCK ? mockCol.mockRenameCollection(collectionId, name, description) : window.electronAPI.renameCollection(collectionId, name, description);
+  },
+  async deleteCollection(collectionId: number) {
+    return USE_MOCK ? mockCol.mockDeleteCollection(collectionId) : window.electronAPI.deleteCollection(collectionId);
+  },
+  async addVideosToCollection(collectionId: number, videoIds: number[]) {
+    return USE_MOCK ? mockCol.mockAddVideosToCollection(collectionId, videoIds) : window.electronAPI.addVideosToCollection(collectionId, videoIds);
+  },
+  async removeVideosFromCollection(collectionId: number, videoIds: number[]) {
+    return USE_MOCK ? mockCol.mockRemoveVideosFromCollection(collectionId, videoIds) : window.electronAPI.removeVideosFromCollection(collectionId, videoIds);
+  },
+  async getCollectionVideos(collectionId: number, search?: string) {
+    return USE_MOCK ? mockCol.mockGetCollectionVideos(collectionId, dataset.videos, search) : window.electronAPI.getCollectionVideos(collectionId, search);
+  },
+  async getVideoCollectionIds(videoId: number) {
+    return USE_MOCK ? mockCol.mockGetVideoCollectionIds(videoId) : window.electronAPI.getVideoCollectionIds(videoId);
+  },
+  async reorderCollectionItems(collectionId: number, orderedVideoIds: number[]) {
+    return USE_MOCK ? mockCol.mockReorderCollectionItems(collectionId, orderedVideoIds) : window.electronAPI.reorderCollectionItems(collectionId, orderedVideoIds);
   },
 };
 

@@ -9,6 +9,7 @@ import { getDb, initDatabase } from './db';
 import { maybeRunScheduledDbBackup } from './dbBackup';
 import { stopFolderWatchers, syncFolderWatchers } from './folderWatcher';
 import { IMAGE_MIME, normalizeComparePathKey, type ActiveTaskRefs, type IpcContext } from './ipc/context';
+import { registerCollectionsIpc } from './ipc/collections';
 import { registerLibraryIpc } from './ipc/library';
 import { registerMediaWorkbenchIpc } from './ipc/mediaWorkbench';
 import { registerOrganizeIpc } from './ipc/organize';
@@ -384,6 +385,7 @@ const ipcContext: IpcContext = {
 registerPlaybackIpc(ipcContext);
 registerMediaWorkbenchIpc(ipcContext);
 registerOrganizeIpc(ipcContext);
+registerCollectionsIpc(ipcContext);
 registerLibraryIpc(ipcContext);
 registerSystemIpc(ipcContext);
 

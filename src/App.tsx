@@ -26,6 +26,7 @@ import { useLibrarySelection } from './hooks/useLibrarySelection';
 import { useLibraryDerivedView } from './hooks/useLibraryDerivedView';
 import { useAppNavigation } from './hooks/useAppNavigation';
 import { useAppBoot } from './hooks/useAppBoot';
+import { useCollections } from './hooks/useCollections';
 import './themePalettes.css';
 
 export { CARD_MIN, CARD_MAX };
@@ -222,11 +223,18 @@ function App() {
     notify,
   });
 
+  // 跨目录自定义合集与歌单
+  const col = useCollections({ search, ask, notify });
+
   const refreshVisibleData = useCallback(async () => {
     await refreshAll();
     await loadVideos();
     await organize.loadOrganizePreview();
-  }, [refreshAll, loadVideos, organize]);
+    await col.refreshCollections();
+    if (col.activeCollectionId != null) {
+      await col.loadCollectionVideos(col.activeCollectionId, search);
+    }
+  }, [refreshAll, loadVideos, organize, col, search]);
 
   const refreshWorkspace = useCallback(async () => {
     await refreshVisibleData();
@@ -249,6 +257,8 @@ function App() {
     selectedFolderIds,
     search,
     organizePreviewCategoryId: organize.organizePreviewCategoryId,
+    activeCollection: col.activeCollection,
+    setActiveCollectionId: col.setActiveCollectionId,
     hideCompressWorkbenchRef,
     setMergeSelectionModeRef,
     setBatchSelectionModeRef,
@@ -323,6 +333,8 @@ function App() {
     fixedLayoutMode,
     search,
     selectedFolderIds,
+    activeCollectionId: col.activeCollectionId,
+    collectionVideos: col.collectionVideos,
     videos,
     folders,
     organizePreviewVideos: organize.organizePreviewVideos,
@@ -526,7 +538,7 @@ function App() {
           theme={theme}
           onThemeChange={changeTheme}
           onShuffle={actions.shuffleVideos}
-          onClearFilter={actions.clearFilter}
+          onClearFilter={() => { col.setActiveCollectionId(null); actions.clearFilter(); }}
           onOpenSettings={() => setSettingsOpen(true)}
           onRefresh={actions.handleRefreshImportedFolders}
           onOrganize={organize.handleOrganizeFolder}
@@ -570,6 +582,7 @@ function App() {
           unmountedDrives={unmountedDrives}
           showFavorited={showFavorited}
           onShowFavoritedChange={(show) => {
+            col.setActiveCollectionId(null);
             nav.setActivePage('library');
             setShowFavorited(show);
           }}
@@ -595,6 +608,12 @@ function App() {
               onStartResize={startSidebarResize}
               activePage={nav.activePage}
               showFavorited={showFavorited}
+              collections={col.collections}
+              activeCollectionId={col.activeCollectionId}
+              onSelectCollection={nav.openCollection}
+              onCreateCollection={(name) => col.createCollection(name)}
+              onRenameCollection={col.renameCollection}
+              onDeleteCollection={col.deleteCollection}
               compressWorkbenchActive={Boolean(sel.compressWorkbench)}
               compressWorkbenchOpen={sel.compressWorkbenchOpen}
               compressBackgroundStatus={sel.compressBackgroundStatus}
@@ -625,8 +644,8 @@ function App() {
               onOpenOverview={nav.openOverview}
               onOpenLibrary={nav.openLibrary}
               onOpenFavorites={nav.openFavorites}
-              onOpenAnalysis={() => { sel.hideCompressWorkbench(); sel.setMergeSelectionMode(false); nav.setSidebarFolderTab('source'); nav.setActivePage('analysis'); }}
-              onOpenTrim={() => { sel.hideCompressWorkbench(); sel.setMergeSelectionMode(false); nav.setSidebarFolderTab('source'); nav.setActivePage('trim'); }}
+              onOpenAnalysis={() => { col.setActiveCollectionId(null); sel.hideCompressWorkbench(); sel.setMergeSelectionMode(false); nav.setSidebarFolderTab('source'); nav.setActivePage('analysis'); }}
+              onOpenTrim={() => { col.setActiveCollectionId(null); sel.hideCompressWorkbench(); sel.setMergeSelectionMode(false); nav.setSidebarFolderTab('source'); nav.setActivePage('trim'); }}
               onOpenCaptions={() => nav.openAudioCaptionWorkbench(null)}
               onOpenCompressWorkbench={() => {
                 sel.setMergeSelectionMode(false);
@@ -639,6 +658,7 @@ function App() {
                 organize.setOrganizePreviewCategoryId(null);
               }}
               onSelectPreviewFolderTab={() => {
+                col.setActiveCollectionId(null);
                 nav.setSidebarFolderTab('preview');
                 nav.setActivePage('library');
                 setMediaType('video');
@@ -651,6 +671,7 @@ function App() {
               onFolderSortByChange={setFolderSortBy}
               onToggleFolderSortDir={() => setFolderSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'))}
               onFolderSelectionChange={(ids) => {
+                col.setActiveCollectionId(null);
                 sel.hideCompressWorkbench();
                 sel.setMergeSelectionMode(false);
                 if (nav.activePage === 'overview' && ids.length > 0 && mediaType !== 'all') {
@@ -735,6 +756,12 @@ function App() {
             organizing={organize.organizing}
             operationProgress={operationProgress}
             organizeCategories={organize.organizeCategories}
+            collections={col.collections}
+            activeCollectionId={col.activeCollectionId}
+            onAddToCollection={(collectionId, videoIds) => col.addVideosToCollection(collectionId, videoIds)}
+            onRemoveFromCollection={(collectionId, videoIds) => col.removeVideosFromCollection(collectionId, videoIds)}
+            onCreateCollectionWithVideos={(name, videoIds) => col.createCollection(name, videoIds)}
+            onMoveCollectionItem={(videoId, direction) => col.moveCollectionItem(videoId, direction)}
             regeneratingThumbnailIds={actions.regeneratingThumbnailIds}
             categoryTooltipEnabled={categoryTooltipEnabled}
             hoverPreviewEnabled={hoverPreviewEnabled}
@@ -789,6 +816,7 @@ function App() {
             onOpenFolder={actions.handleOpenFolder}
             onMarkForDeletion={actions.handleMarkForDeletion}
             onOpenLibraryFromAnalysis={(folder, kind) => {
+              col.setActiveCollectionId(null);
               nav.setActivePage('library'); setMediaType(kind); setShowFavorited(false);
               setShowFavoritedInList(true); setSelectedFolderIds(folder ? [folder.id] : []);
               setSearch(''); nav.setSidebarFolderTab('source'); sel.setMergeSelectionMode(false);
@@ -809,7 +837,7 @@ function App() {
             onViewModeChange={setViewMode}
             onOpenFeed={actions.handleOpenFeed}
             onShuffle={actions.shuffleVideos}
-            onClearFilter={actions.clearFilter}
+            onClearFilter={() => { col.setActiveCollectionId(null); actions.clearFilter(); }}
             onShowFavoritedInListChange={setShowFavoritedInList}
             onFixedLayoutModeChange={handleFixedLayoutModeChange}
             onCardSizeChange={setCardSize}

@@ -1,8 +1,9 @@
-import type { RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { Eraser, FolderOpen, Minimize2, Plus, Stamp, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpToLine, Check, Eraser, FolderOpen, ListMusic, Minimize2, Plus, Stamp, Trash2, X } from 'lucide-react';
+import { api } from '../api';
 import { isVideoFile } from '../media';
-import type { OrganizeCategory, Video } from '../types';
+import type { MediaCollection, OrganizeCategory, Video } from '../types';
 
 export interface TooltipRect {
   left: number;
@@ -295,22 +296,55 @@ export function VideoContextMenuPortal({
   video,
   x,
   y,
+  collections = [],
+  activeCollectionId = null,
+  onAddToCollection,
+  onRemoveFromCollection,
+  onCreateCollectionWithVideo,
+  onMoveCollectionItem,
   onCompressVideo,
   onClose,
 }: {
   video: Video;
   x: number;
   y: number;
+  collections?: MediaCollection[];
+  activeCollectionId?: number | null;
+  onAddToCollection?: (collectionId: number, videoIds: number[]) => void | Promise<boolean | void>;
+  onRemoveFromCollection?: (collectionId: number, videoIds: number[]) => void | Promise<boolean | void>;
+  onCreateCollectionWithVideo?: (name: string, videoIds: number[]) => Promise<MediaCollection | null>;
+  onMoveCollectionItem?: (videoId: number, direction: 'top' | 'up' | 'down') => void | Promise<boolean | void>;
   onCompressVideo?: (video: Video) => void;
   onClose: () => void;
 }) {
   const canCompress = Boolean(onCompressVideo && isVideoFile(video.ext));
+  const [memberIds, setMemberIds] = useState<Set<number>>(() => new Set());
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void api.getVideoCollectionIds(video.id).then((ids) => {
+      if (active) setMemberIds(new Set(ids));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [video.id]);
+
+  const hasCollectionActions = Boolean(onAddToCollection || onCreateCollectionWithVideo);
+  const estimatedHeight = 96
+    + (canCompress ? 38 : 0)
+    + (hasCollectionActions ? 84 + Math.min(collections.length, 4) * 35 : 0)
+    + (activeCollectionId != null ? 150 : 0);
+
   return createPortal(
     <div
       role="menu"
       className="app-context-menu"
       onClick={(event) => event.stopPropagation()}
-      style={{ left: Math.min(x, window.innerWidth - 238), top: Math.min(y, window.innerHeight - (canCompress ? 112 : 70)) }}
+      style={{
+        left: Math.min(x, Math.max(8, window.innerWidth - 252)),
+        top: Math.min(y, Math.max(8, window.innerHeight - estimatedHeight)),
+      }}
     >
       {canCompress && (
         <button
@@ -325,11 +359,131 @@ export function VideoContextMenuPortal({
       <button
         role="menuitem"
         className="app-context-menu-item"
-        onClick={() => { void window.electronAPI.openVideoDirectory(video.path); onClose(); }}
+        onClick={() => { void window.electronAPI?.openVideoDirectory(video.path); onClose(); }}
       >
         <FolderOpen size={15} />
-        在资源管理器中打开视频目录
+        在资源管理器中打开目录
       </button>
+
+      {hasCollectionActions && (
+        <>
+          <div className="app-context-menu-separator" />
+          <div className="app-context-menu-label">合集 / 歌单</div>
+          {collections.length > 0 && (
+            <div className="app-context-menu-sublist">
+              {collections.map((collection) => {
+                const inCollection = memberIds.has(collection.id);
+                return (
+                  <button
+                    key={collection.id}
+                    role="menuitemcheckbox"
+                    aria-checked={inCollection}
+                    className="app-context-menu-item"
+                    onClick={() => {
+                      if (inCollection) {
+                        void onRemoveFromCollection?.(collection.id, [video.id]);
+                      } else {
+                        void onAddToCollection?.(collection.id, [video.id]);
+                      }
+                      onClose();
+                    }}
+                  >
+                    <ListMusic size={14} />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
+                      {collection.name}
+                    </span>
+                    {inCollection && <Check size={14} className="menu-item-check" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {onCreateCollectionWithVideo && (
+            creating ? (
+              <form
+                className="app-context-menu-create"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const trimmed = newName.trim();
+                  if (!trimmed) return;
+                  void onCreateCollectionWithVideo(trimmed, [video.id]).then(() => onClose());
+                }}
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.stopPropagation();
+                      setCreating(false);
+                    }
+                  }}
+                  placeholder="新合集名称…"
+                  maxLength={80}
+                />
+                <button type="submit" disabled={!newName.trim()} title="创建并加入">
+                  <Plus size={14} />
+                </button>
+              </form>
+            ) : (
+              <button
+                role="menuitem"
+                className="app-context-menu-item"
+                onClick={() => setCreating(true)}
+              >
+                <Plus size={15} />
+                新建合集并加入…
+              </button>
+            )
+          )}
+        </>
+      )}
+
+      {activeCollectionId != null && (
+        <>
+          <div className="app-context-menu-separator" />
+          {onMoveCollectionItem && (
+            <>
+              <button
+                role="menuitem"
+                className="app-context-menu-item"
+                onClick={() => { void onMoveCollectionItem(video.id, 'top'); onClose(); }}
+              >
+                <ArrowUpToLine size={15} />
+                移至合集顶部
+              </button>
+              <button
+                role="menuitem"
+                className="app-context-menu-item"
+                onClick={() => { void onMoveCollectionItem(video.id, 'up'); onClose(); }}
+              >
+                <ArrowUp size={15} />
+                在合集中上移一位
+              </button>
+              <button
+                role="menuitem"
+                className="app-context-menu-item"
+                onClick={() => { void onMoveCollectionItem(video.id, 'down'); onClose(); }}
+              >
+                <ArrowDown size={15} />
+                在合集中下移一位
+              </button>
+            </>
+          )}
+          {onRemoveFromCollection && (
+            <button
+              role="menuitem"
+              className="app-context-menu-item is-danger"
+              onClick={() => { void onRemoveFromCollection(activeCollectionId, [video.id]); onClose(); }}
+            >
+              <Trash2 size={15} />
+              从当前合集移出
+            </button>
+          )}
+        </>
+      )}
     </div>,
     document.body,
   );
@@ -339,6 +493,8 @@ export function BatchActionBar({
   selectedCount,
   batchActionBusy,
   showFavorited,
+  activeCollectionId = null,
+  collections = [],
   hasSelectedVideo,
   canBatchCategorize,
   visibleCategoryButtons,
@@ -352,6 +508,9 @@ export function BatchActionBar({
   onSelectAll,
   onBatchCategory,
   onCreateBatchCategory,
+  onBatchAddToCollection,
+  onBatchCreateCollection,
+  onBatchRemoveFromCollection,
   onCompressSelected,
   onBatchUnfavorite,
   onCancel,
@@ -359,6 +518,8 @@ export function BatchActionBar({
   selectedCount: number;
   batchActionBusy: boolean;
   showFavorited: boolean;
+  activeCollectionId?: number | null;
+  collections?: MediaCollection[];
   hasSelectedVideo: boolean;
   canBatchCategorize: boolean;
   visibleCategoryButtons: OrganizeCategory[];
@@ -372,10 +533,15 @@ export function BatchActionBar({
   onSelectAll: () => void;
   onBatchCategory: (categoryId: number | null) => void;
   onCreateBatchCategory: () => void;
+  onBatchAddToCollection?: (collectionId: number) => void;
+  onBatchCreateCollection?: (name: string) => void;
+  onBatchRemoveFromCollection?: () => void;
   onCompressSelected: () => void;
   onBatchUnfavorite: () => void;
   onCancel: () => void;
 }) {
+  const [collectionMenuOpen, setCollectionMenuOpen] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState('');
   return (
     <div
       className={`batch-action-bar${selectedCount === 0 ? ' is-empty' : ''}`}
@@ -465,6 +631,69 @@ export function BatchActionBar({
           title="将所选视频加入高画质压缩队列"
         >
           压缩所选视频
+        </button>
+      )}
+      {onBatchAddToCollection && (
+        <div className="batch-action-bar-more">
+          <button
+            className="batch-action-bar-secondary"
+            onClick={() => setCollectionMenuOpen((open) => !open)}
+            disabled={selectedCount === 0 || batchActionBusy}
+            aria-expanded={collectionMenuOpen}
+            title="将选中项加入自定义合集或歌单"
+          >
+            加入合集
+          </button>
+          {collectionMenuOpen && (
+            <div className="batch-action-bar-menu" role="menu">
+              {collections.map((collection) => (
+                <button
+                  key={collection.id}
+                  className="batch-action-bar-menu-item"
+                  onClick={() => {
+                    onBatchAddToCollection(collection.id);
+                    setCollectionMenuOpen(false);
+                  }}
+                  disabled={batchActionBusy}
+                >
+                  {collection.name}
+                </button>
+              ))}
+              {onBatchCreateCollection && (
+                <form
+                  className="app-context-menu-create"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const trimmed = newCollectionName.trim();
+                    if (!trimmed) return;
+                    onBatchCreateCollection(trimmed);
+                    setNewCollectionName('');
+                    setCollectionMenuOpen(false);
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={newCollectionName}
+                    onChange={(event) => setNewCollectionName(event.target.value)}
+                    placeholder="新建合集…"
+                    maxLength={80}
+                  />
+                  <button type="submit" disabled={!newCollectionName.trim()} title="创建并加入">
+                    <Plus size={13} />
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {activeCollectionId != null && onBatchRemoveFromCollection && (
+        <button
+          className="batch-action-bar-danger"
+          onClick={onBatchRemoveFromCollection}
+          disabled={selectedCount === 0 || batchActionBusy}
+        >
+          移出合集
         </button>
       )}
       {showFavorited && (

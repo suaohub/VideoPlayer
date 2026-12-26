@@ -30,6 +30,7 @@ import type {
   AudioCaptionTask,
   Folder,
   FolderSortBy,
+  MediaCollection,
   MediaNavMode,
   MediaType,
   OrganizeCategory,
@@ -38,6 +39,7 @@ import type {
   Video,
 } from '../types';
 import { ChristmasSidebarCard, type ChristmasLightMode } from './ChristmasInteractive';
+import { AppSidebarCollections } from './AppSidebarCollections';
 import { FolderTree } from './FolderTree';
 import { OrganizePreviewTree } from './OrganizePreviewTree';
 import {
@@ -57,6 +59,12 @@ export interface AppSidebarProps {
   onStartResize: (event: React.PointerEvent<HTMLDivElement>) => void;
   activePage: AppPage;
   showFavorited: boolean;
+  collections: MediaCollection[];
+  activeCollectionId: number | null;
+  onSelectCollection: (collectionId: number) => void;
+  onCreateCollection: (name: string) => Promise<MediaCollection | null>;
+  onRenameCollection: (collectionId: number, name: string) => Promise<boolean>;
+  onDeleteCollection: (collection: MediaCollection) => Promise<boolean>;
   compressWorkbenchActive: boolean;
   compressWorkbenchOpen: boolean;
   compressBackgroundStatus: CompressBackgroundStatus | null;
@@ -122,6 +130,12 @@ export function AppSidebar({
   onStartResize,
   activePage,
   showFavorited,
+  collections,
+  activeCollectionId,
+  onSelectCollection,
+  onCreateCollection,
+  onRenameCollection,
+  onDeleteCollection,
   compressWorkbenchActive,
   compressWorkbenchOpen,
   compressBackgroundStatus,
@@ -202,7 +216,7 @@ export function AppSidebar({
         <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'overview' ? ' is-active' : ''}`} onClick={onOpenOverview}>
           <Home size={17} /><span>概览</span>
         </button>
-        <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && !showFavorited ? ' is-active' : ''}`} onClick={onOpenLibrary}>
+        <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && !showFavorited && activeCollectionId == null ? ' is-active' : ''}`} onClick={onOpenLibrary}>
           <LayoutGrid size={17} /><span>媒体库</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewVideoCount : videoCount).toLocaleString()}</span>
         </button>
         <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={onOpenFavorites}>
@@ -254,6 +268,15 @@ export function AppSidebar({
           </button>
         )}
       </nav>
+      <AppSidebarCollections
+        collections={collections}
+        activeCollectionId={activeCollectionId}
+        isLibraryActive={!compressWorkbenchOpen && activePage === 'library'}
+        onSelectCollection={onSelectCollection}
+        onCreateCollection={onCreateCollection}
+        onRenameCollection={onRenameCollection}
+        onDeleteCollection={onDeleteCollection}
+      />
       {mediaNavMode === 'sidebar' && (
         <div className="sidebar-media-section">
           <div className="sidebar-media-tabs" role="tablist" aria-label="媒体类型">

@@ -1,14 +1,15 @@
 import { lazy, Suspense, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
-import { Info, ListChecks, Trash2 } from 'lucide-react';
+import { Info, ListChecks, Play, Trash2 } from 'lucide-react';
 import { CONTENT_MIN_WIDTH } from '../layout';
 import { api, IS_MOCK } from '../api';
 import { formatBytes } from '../formatBytes';
-import { isVideoFile } from '../media';
+import { isAudioFile, isComicExt, isTextFile, isVideoFile } from '../media';
 import type { StorageFile } from '../fileAnalysis';
 import type {
   AudioCaptionTask,
   Folder,
   LibraryViewMode,
+  MediaCollection,
   MediaLibraryHealth,
   MediaNavMode,
   MediaType,
@@ -107,6 +108,12 @@ export interface AppMainViewProps {
   organizing: boolean;
   operationProgress: OperationProgress | null;
   organizeCategories: OrganizeCategory[];
+  collections: MediaCollection[];
+  activeCollectionId: number | null;
+  onAddToCollection: (collectionId: number, videoIds: number[]) => void | Promise<boolean | void>;
+  onRemoveFromCollection: (collectionId: number, videoIds: number[]) => void | Promise<boolean | void>;
+  onCreateCollectionWithVideos: (name: string, videoIds: number[]) => Promise<MediaCollection | null>;
+  onMoveCollectionItem: (videoId: number, direction: 'top' | 'up' | 'down') => void | Promise<boolean | void>;
   regeneratingThumbnailIds: Set<number>;
   categoryTooltipEnabled: boolean;
   hoverPreviewEnabled: boolean;
@@ -248,6 +255,12 @@ export function AppMainView({
   organizing,
   operationProgress,
   organizeCategories,
+  collections,
+  activeCollectionId,
+  onAddToCollection,
+  onRemoveFromCollection,
+  onCreateCollectionWithVideos,
+  onMoveCollectionItem,
   regeneratingThumbnailIds,
   categoryTooltipEnabled,
   hoverPreviewEnabled,
@@ -481,7 +494,7 @@ export function AppMainView({
                 batchActionAvailable={batchActionAvailable}
                 batchSelectionMode={batchSelectionMode}
                 onEnterBatchSelection={onEnterBatchSelection}
-                stampActionAvailable={batchActionAvailable && !showFavorited}
+                stampActionAvailable={batchActionAvailable && !showFavorited && activeCollectionId == null}
                 stampMode={stampMode}
                 onToggleStampMode={onToggleStampMode}
                 mergeActionAvailable={mergeEntryVisible}
@@ -494,7 +507,7 @@ export function AppMainView({
               />
               <div className="content-heading">
                 <div className="content-heading-copy">
-                  <span className="content-eyebrow">{showFavorited ? 'YOUR COLLECTION' : 'LIBRARY'}</span>
+                  <span className="content-eyebrow">{activeCollectionId != null ? 'CUSTOM COLLECTION' : showFavorited ? 'YOUR COLLECTION' : 'LIBRARY'}</span>
                   <h1>{currentViewTitle}</h1>
                   <p>{currentViewDescription}</p>
                 </div>
@@ -505,10 +518,28 @@ export function AppMainView({
                   </div>
                   {selectedFolderIds.length > 0 && <span className="active-filter-chip">已筛选 {selectedFolderIds.length} 个文件夹</span>}
                   {search && <span className="active-filter-chip">搜索中</span>}
+                  {activeCollectionId != null && visibleVideos.length > 0 && (
+                    <button
+                      type="button"
+                      className="collection-play-button"
+                      onClick={() => {
+                        const first = visibleVideos[0];
+                        if (!first) return;
+                        const playlist = isAudioFile(first.path)
+                          ? visibleVideos.filter((item) => isAudioFile(item.path))
+                          : visibleVideos.filter((item) => !isAudioFile(item.path) && !isTextFile(item.path) && !isComicExt(item.ext));
+                        onPlay(first, playlist);
+                      }}
+                      title="按当前合集顺序连续播放"
+                    >
+                      <Play size={14} fill="currentColor" />
+                      <span>顺序播放</span>
+                    </button>
+                  )}
                   {batchActionAvailable && !batchSelectionMode && !mergeSelectionMode && !stampMode && (
-                    <button className="batch-action-button" onClick={onEnterBatchSelection} title={showFavorited ? '批量管理收藏' : '批量整理当前列表中的视频'}>
+                    <button className="batch-action-button" onClick={onEnterBatchSelection} title={activeCollectionId != null ? '批量管理合集内项目' : showFavorited ? '批量管理收藏' : '批量整理当前列表中的视频'}>
                       <ListChecks size={15} strokeWidth={1.9} />
-                      <span>{showFavorited ? '批量管理' : '批量整理'}</span>
+                      <span>{activeCollectionId != null || showFavorited ? '批量管理' : '批量整理'}</span>
                     </button>
                   )}
                 </div>
@@ -573,6 +604,12 @@ export function AppMainView({
               viewMode={viewMode}
               onCompressVideo={(video) => onOpenCompressWorkbench([video], [video.id])}
               onCompressVideos={(targets) => onOpenCompressWorkbench(targets, targets.map((video) => video.id))}
+              collections={collections}
+              activeCollectionId={activeCollectionId}
+              onAddToCollection={onAddToCollection}
+              onRemoveFromCollection={onRemoveFromCollection}
+              onCreateCollectionWithVideos={onCreateCollectionWithVideos}
+              onMoveCollectionItem={onMoveCollectionItem}
             />
           </>
         )}

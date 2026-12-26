@@ -217,6 +217,32 @@ export function initDatabase(): Database.Database {
     );
   `);
 
+  // 跨目录自定义合集与歌单（支持视频、音频、小说、漫画自由混排）
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS collections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      description TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+  `);
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS collection_items (
+      collection_id INTEGER NOT NULL,
+      video_id INTEGER NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      added_at INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, video_id),
+      FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE,
+      FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
+    );
+  `);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_collection_items_collection ON collection_items(collection_id, sort_order ASC, added_at ASC);`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_collection_items_video ON collection_items(video_id);`);
+
   // 迁移：为旧数据库添加目录隐藏状态。
   const folderColumns = db.pragma('table_info(folders)') as Array<{ name: string }>;
   if (!folderColumns.some(c => c.name === 'hidden')) {
@@ -308,6 +334,7 @@ export function initDatabase(): Database.Database {
   const sanitizeOrphans = db.transaction(() => {
     db.prepare(`DELETE FROM video_tags WHERE video_id NOT IN (SELECT id FROM videos) OR tag_id NOT IN (SELECT id FROM tags)`).run();
     db.prepare(`DELETE FROM video_organize_categories WHERE video_id NOT IN (SELECT id FROM videos) OR category_id NOT IN (SELECT id FROM organize_categories)`).run();
+    db.prepare(`DELETE FROM collection_items WHERE collection_id NOT IN (SELECT id FROM collections) OR video_id NOT IN (SELECT id FROM videos)`).run();
     db.prepare(`UPDATE folders SET parent_id = NULL WHERE parent_id IS NOT NULL AND parent_id NOT IN (SELECT id FROM folders)`).run();
     db.prepare(`UPDATE videos SET folder_id = NULL WHERE folder_id IS NOT NULL AND folder_id NOT IN (SELECT id FROM folders)`).run();
   });

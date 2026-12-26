@@ -308,4 +308,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('library-auto-synced', listener);
     return () => ipcRenderer.removeListener('library-auto-synced', listener);
   },
+
+  // ---------- 跨目录自定义合集与歌单 ----------
+  listCollections: () => ipcRenderer.invoke('list-collections'),
+  createCollection: (name: string, description?: string) => ipcRenderer.invoke('create-collection', name, description),
+  renameCollection: (collectionId: number, name: string, description?: string) => ipcRenderer.invoke('rename-collection', collectionId, name, description),
+  deleteCollection: (collectionId: number) => ipcRenderer.invoke('delete-collection', collectionId),
+  addVideosToCollection: (collectionId: number, videoIds: number[]) => ipcRenderer.invoke('add-videos-to-collection', collectionId, videoIds),
+  removeVideosFromCollection: (collectionId: number, videoIds: number[]) => ipcRenderer.invoke('remove-videos-from-collection', collectionId, videoIds),
+  getCollectionVideos: (collectionId: number, search?: string) => ipcRenderer.invoke('get-collection-videos', collectionId, search),
+  getVideoCollectionIds: (videoId: number) => ipcRenderer.invoke('get-video-collection-ids', videoId),
+  reorderCollectionItems: (collectionId: number, orderedVideoIds: number[]) => ipcRenderer.invoke('reorder-collection-items', collectionId, orderedVideoIds),
 });

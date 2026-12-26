@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useCallback, useLayoutEffect, useMemo } from 'react';
 import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Film } from 'lucide-react';
-import { OrganizeCategory, Video, LibraryViewMode } from '../types';
+import { MediaCollection, OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
 import { computeMasonry, type CardLayout } from '../masonry';
 import { computeListLayout, visibleListRange } from '../listLayout';
@@ -52,6 +52,12 @@ interface VideoGridProps {
   onFocusTargetHandled?: () => void;
   onCompressVideo?: (video: Video) => void;
   onCompressVideos?: (videos: Video[]) => void;
+  collections?: MediaCollection[];
+  activeCollectionId?: number | null;
+  onAddToCollection?: (collectionId: number, videoIds: number[]) => void | Promise<boolean | void>;
+  onRemoveFromCollection?: (collectionId: number, videoIds: number[]) => void | Promise<boolean | void>;
+  onCreateCollectionWithVideos?: (name: string, videoIds: number[]) => Promise<MediaCollection | null>;
+  onMoveCollectionItem?: (videoId: number, direction: 'top' | 'up' | 'down') => void | Promise<boolean | void>;
 }
 
 const GAP = 12;
@@ -63,7 +69,7 @@ const SPATIAL_BUCKET_SIZE = 512;
 const EMPTY_HIDDEN_IDS = new Set<number>();
 const EMPTY_ORGANIZE_CATEGORIES: OrganizeCategory[] = [];
 
-export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, hoverPreviewEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos }: VideoGridProps) {
+export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, hoverPreviewEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos, collections = [], activeCollectionId = null, onAddToCollection, onRemoveFromCollection, onCreateCollectionWithVideos, onMoveCollectionItem }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 用 Map 存 ref，key=video.id，虚拟化后 index 不再稳定
   const cardEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -100,7 +106,7 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
 
   // 使用外部传入的选择状态（如果有），否则使用内部状态
   const selectionMode = externalSelectionMode ?? internalSelectionMode;
-  const organizeSelection = Boolean(onBatchSetOrganizeCategory) && !showFavorited;
+  const organizeSelection = Boolean(onBatchSetOrganizeCategory) && !showFavorited && activeCollectionId == null;
   const selectedIds = externalSelectedIds ?? internalSelectedIds;
   const updateSelectionMode = useCallback((next: boolean) => {
     if (onSelectionModeChange) {
@@ -183,9 +189,11 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
   const handlePlayFromGrid = useCallback((video: Video) => {
     playbackFocusVideoIdRef.current = video.id;
     focusVideoById(video.id);
-    const playlist = videosRef.current.filter((item) => (
-      !isAudioFile(item.path) && !isTextFile(item.path) && !isComicExt(item.ext)
-    ));
+    const playlist = isAudioFile(video.path)
+      ? videosRef.current.filter((item) => isAudioFile(item.path))
+      : videosRef.current.filter((item) => (
+        !isAudioFile(item.path) && !isTextFile(item.path) && !isComicExt(item.ext)
+      ));
     onPlay(video, playlist);
   }, [focusVideoById, onPlay]);
   onPlayRef.current = handlePlayFromGrid;
@@ -669,25 +677,33 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               }}
             />
           )}
-          {contextMenu && (
-            <VideoContextMenuPortal
-              video={contextMenu.video}
-              x={contextMenu.x}
-              y={contextMenu.y}
-              onCompressVideo={onCompressVideo}
-              onClose={() => setContextMenu(null)}
-            />
-          )}
         </div>
       )}
+      {contextMenu && (
+        <VideoContextMenuPortal
+          video={contextMenu.video}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          collections={collections}
+          activeCollectionId={activeCollectionId}
+          onAddToCollection={onAddToCollection}
+          onRemoveFromCollection={onRemoveFromCollection}
+          onCreateCollectionWithVideo={onCreateCollectionWithVideos}
+          onMoveCollectionItem={onMoveCollectionItem}
+          onCompressVideo={onCompressVideo}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
       </div>
-      {selectionMode && (onBatchSetOrganizeCategory || showFavorited) && (
+      {selectionMode && (onBatchSetOrganizeCategory || showFavorited || activeCollectionId != null || Boolean(onAddToCollection)) && (
         <BatchActionBar
           selectedCount={selectedIds.size}
           batchActionBusy={batchActionBusy}
           showFavorited={showFavorited}
+          activeCollectionId={activeCollectionId}
+          collections={collections}
           hasSelectedVideo={hasSelectedVideo}
-          canBatchCategorize={Boolean(onBatchSetOrganizeCategory)}
+          canBatchCategorize={Boolean(onBatchSetOrganizeCategory) && activeCollectionId == null}
           visibleCategoryButtons={visibleCategoryButtons}
           extraCategories={extraCategories}
           moreCategoriesOpen={moreCategoriesOpen}
@@ -699,6 +715,30 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
           onSelectAll={() => updateSelectedIds(new Set(selectableIds))}
           onBatchCategory={(categoryId) => { void handleBatchCategory(categoryId); }}
           onCreateBatchCategory={() => { void handleCreateBatchCategory(); }}
+          onBatchAddToCollection={onAddToCollection ? (collectionId) => {
+            const ids = Array.from(selectedIds);
+            if (ids.length === 0) return;
+            void Promise.resolve(onAddToCollection(collectionId, ids)).then(() => {
+              updateSelectionMode(false);
+              updateSelectedIds(new Set());
+            });
+          } : undefined}
+          onBatchCreateCollection={onCreateCollectionWithVideos ? (name) => {
+            const ids = Array.from(selectedIds);
+            if (ids.length === 0) return;
+            void onCreateCollectionWithVideos(name, ids).then(() => {
+              updateSelectionMode(false);
+              updateSelectedIds(new Set());
+            });
+          } : undefined}
+          onBatchRemoveFromCollection={activeCollectionId != null && onRemoveFromCollection ? () => {
+            const ids = Array.from(selectedIds);
+            if (ids.length === 0) return;
+            void Promise.resolve(onRemoveFromCollection(activeCollectionId, ids)).then(() => {
+              updateSelectionMode(false);
+              updateSelectedIds(new Set());
+            });
+          } : undefined}
           onCompressSelected={() => {
             const targets = videos.filter((video) => selectedIds.has(video.id) && isVideoFile(video.ext));
             if (targets.length === 0) return;

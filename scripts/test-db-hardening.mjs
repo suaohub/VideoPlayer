@@ -77,6 +77,23 @@ try {
       FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE,
       FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE
     );
+    CREATE TABLE collections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      description TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE collection_items (
+      collection_id INTEGER NOT NULL,
+      video_id INTEGER NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      added_at INTEGER NOT NULL,
+      PRIMARY KEY (collection_id, video_id),
+      FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE,
+      FOREIGN KEY (video_id) REFERENCES videos(id) ON DELETE CASCADE
+    );
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
   `);
 
@@ -118,6 +135,31 @@ try {
   const ftsHits = db.prepare(`SELECT id FROM videos WHERE id IN (SELECT rowid FROM videos_fts WHERE videos_fts MATCH ?)`).all('"星际穿"');
   assert.equal(ftsHits.length, 1);
   assert.equal(ftsHits[0].id, 12);
+
+  // 3.5) Verify collections & collection_items ordering, uniqueness, and cascade delete
+  const now = Date.now();
+  const colRes = db.prepare(`INSERT INTO collections (name, description, sort_order, created_at, updated_at) VALUES (?, '', 0, ?, ?)`).run('科幻精选', now, now);
+  const colId = Number(colRes.lastInsertRowid);
+  db.prepare(`INSERT OR IGNORE INTO collection_items (collection_id, video_id, sort_order, added_at) VALUES (?, ?, ?, ?)`).run(colId, 11, 0, now);
+  db.prepare(`INSERT OR IGNORE INTO collection_items (collection_id, video_id, sort_order, added_at) VALUES (?, ?, ?, ?)`).run(colId, 12, 1, now);
+  // Duplicate insert should be ignored cleanly
+  const dupRes = db.prepare(`INSERT OR IGNORE INTO collection_items (collection_id, video_id, sort_order, added_at) VALUES (?, ?, ?, ?)`).run(colId, 12, 2, now);
+  assert.equal(dupRes.changes, 0, 'duplicate collection_item should be ignored');
+  // Reorder: put video 12 ahead of video 11
+  db.prepare(`UPDATE collection_items SET sort_order = 0 WHERE collection_id = ? AND video_id = 12`).run(colId);
+  db.prepare(`UPDATE collection_items SET sort_order = 1 WHERE collection_id = ? AND video_id = 11`).run(colId);
+  const orderedIds = db.prepare(`SELECT video_id FROM collection_items WHERE collection_id = ? ORDER BY sort_order ASC`).all(colId).map((r) => r.video_id);
+  assert.deepEqual(orderedIds, [12, 11], 'collection items should respect custom sort_order');
+  // Cascade delete when a collection is removed
+  db.prepare(`DELETE FROM collections WHERE id = ?`).run(colId);
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM collection_items').get().c, 0, 'deleting collection should cascade collection_items');
+  // Cascade delete when a video is removed
+  const col2Id = Number(db.prepare(`INSERT INTO collections (name, description, sort_order, created_at, updated_at) VALUES (?, '', 1, ?, ?)`).run('临时歌单', now, now).lastInsertRowid);
+  db.prepare(`INSERT INTO collection_items (collection_id, video_id, sort_order, added_at) VALUES (?, ?, 0, ?)`).run(col2Id, 12, now);
+  db.prepare(`DELETE FROM videos WHERE id = 12`).run();
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM collection_items').get().c, 0, 'deleting video should cascade collection_items');
+  // Restore video 12 for backup count check below
+  db.prepare(`INSERT INTO videos (id, path, name, ext, folder_id) VALUES (12, 'D:\\Media\\星际穿越_4K.mkv', '星际穿越_4K.mkv', '.mkv', 1)`).run();
 
   // 4) Verify online hot backup produces a valid SQLite copy
   await db.backup(backupPath);

@@ -7,6 +7,7 @@ import { escapeSqlLike, extClause, HIDDEN_FOLDERS_CTE, VISIBLE_VIDEO_CONDITION }
 
 export * from './queries/playback';
 export * from './queries/organize';
+export * from './queries/collections';
 
 function buildFtsTrigramQuery(term: string): string {
   return `"${term.replace(/"/g, '""')}"`;

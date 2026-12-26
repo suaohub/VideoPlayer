@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useState, type MutableRefObject } from 'react';
-import type { LibraryViewMode, MediaNavMode, MediaType, SortBy } from '../types';
+import type { LibraryViewMode, MediaCollection, MediaNavMode, MediaType, SortBy } from '../types';
 import type { AppPage } from '../components/AppSidebar';
 import { api } from '../api';
 
@@ -18,6 +18,8 @@ interface UseAppNavigationOptions {
   selectedFolderIds: number[];
   search: string;
   organizePreviewCategoryId: number | null;
+  activeCollection: MediaCollection | null;
+  setActiveCollectionId: (id: number | null) => void;
   hideCompressWorkbenchRef: MutableRefObject<() => void>;
   setMergeSelectionModeRef: MutableRefObject<(active: boolean) => void>;
   setBatchSelectionModeRef: MutableRefObject<(active: boolean) => void>;
@@ -43,6 +45,8 @@ export function useAppNavigation({
   selectedFolderIds,
   search,
   organizePreviewCategoryId,
+  activeCollection,
+  setActiveCollectionId,
   hideCompressWorkbenchRef,
   setMergeSelectionModeRef,
   setBatchSelectionModeRef,
@@ -74,14 +78,16 @@ export function useAppNavigation({
   const openAudioCaptionWorkbench = useCallback((folderId?: number | null) => {
     hideCompressWorkbenchRef.current();
     setMergeSelectionModeRef.current(false);
+    setActiveCollectionId(null);
     setSidebarFolderTab('source');
     if (folderId !== undefined) setCaptionsInitialFolderId(folderId);
     setActivePage('captions');
-  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef]);
+  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setActiveCollectionId]);
 
   const changeMediaType = useCallback((type: MediaType) => {
     hideCompressWorkbenchRef.current();
     setMergeSelectionModeRef.current(false);
+    setActiveCollectionId(null);
     setActivePage('library');
     setSidebarFolderTab('source');
     setOrganizePreviewCategoryId(null);
@@ -91,7 +97,7 @@ export function useAppNavigation({
     }
     if (type !== 'audio') setAudioCaptionFilter('all');
     setSortBy((current) => (type === 'video' || current !== 'duration' ? current : 'added'));
-  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, mediaNavMode, setOrganizePreviewCategoryId, setMediaType, setSelectedFolderIds, setAudioCaptionFilter, setSortBy]);
+  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setActiveCollectionId, mediaNavMode, setOrganizePreviewCategoryId, setMediaType, setSelectedFolderIds, setAudioCaptionFilter, setSortBy]);
 
   const changeMediaNavMode = useCallback((nextMode: MediaNavMode) => {
     if (nextMode === mediaNavMode) return;
@@ -104,6 +110,7 @@ export function useAppNavigation({
   const openOverview = useCallback(() => {
     hideCompressWorkbenchRef.current();
     setMergeSelectionModeRef.current(false);
+    setActiveCollectionId(null);
     setActivePage('overview');
     startTransition(() => {
       setSidebarFolderTab('source');
@@ -114,7 +121,7 @@ export function useAppNavigation({
       setSelectedFolderIds([]);
       setSearch('');
     });
-  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setOrganizePreviewCategoryId, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds, setSearch]);
+  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setActiveCollectionId, setOrganizePreviewCategoryId, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds, setSearch]);
 
   const scrollOverviewSection = useCallback((section: 'continue' | 'recent' | 'favorites') => {
     const target = document.getElementById(`overview-${section}`);
@@ -123,6 +130,7 @@ export function useAppNavigation({
 
   const openHealth = useCallback(() => {
     hideCompressWorkbenchRef.current();
+    setActiveCollectionId(null);
     setActivePage('health');
     startTransition(() => {
       setMediaType('all');
@@ -131,11 +139,12 @@ export function useAppNavigation({
       setSearch('');
       setSidebarFolderTab('source');
     });
-  }, [hideCompressWorkbenchRef, setMediaType, setShowFavorited, setSelectedFolderIds, setSearch]);
+  }, [hideCompressWorkbenchRef, setActiveCollectionId, setMediaType, setShowFavorited, setSelectedFolderIds, setSearch]);
 
   const openLibrary = useCallback(() => {
     hideCompressWorkbenchRef.current();
     setMergeSelectionModeRef.current(false);
+    setActiveCollectionId(null);
     setActivePage('library');
     startTransition(() => {
       setSidebarFolderTab('source');
@@ -145,11 +154,12 @@ export function useAppNavigation({
       setShowFavoritedInList(true);
       setSelectedFolderIds([]);
     });
-  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setOrganizePreviewCategoryId, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds]);
+  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setActiveCollectionId, setOrganizePreviewCategoryId, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds]);
 
   const openFavorites = useCallback(() => {
     hideCompressWorkbenchRef.current();
     setMergeSelectionModeRef.current(false);
+    setActiveCollectionId(null);
     setActivePage('library');
     startTransition(() => {
       setSidebarFolderTab('source');
@@ -159,10 +169,28 @@ export function useAppNavigation({
       setShowFavorited(true);
       setSelectedFolderIds([]);
     });
-  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setOrganizePreviewCategoryId, setMediaType, setShowFavoritedInList, setShowFavorited, setSelectedFolderIds]);
+  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setActiveCollectionId, setOrganizePreviewCategoryId, setMediaType, setShowFavoritedInList, setShowFavorited, setSelectedFolderIds]);
+
+  const openCollection = useCallback((collectionId: number) => {
+    hideCompressWorkbenchRef.current();
+    setMergeSelectionModeRef.current(false);
+    setBatchSelectionModeRef.current(false);
+    setStampModeRef.current(false);
+    setActivePage('library');
+    setActiveCollectionId(collectionId);
+    startTransition(() => {
+      setSidebarFolderTab('source');
+      setOrganizePreviewCategoryId(null);
+      setMediaType('all');
+      setShowFavorited(false);
+      setShowFavoritedInList(true);
+      setSelectedFolderIds([]);
+    });
+  }, [hideCompressWorkbenchRef, setMergeSelectionModeRef, setBatchSelectionModeRef, setStampModeRef, setActiveCollectionId, setOrganizePreviewCategoryId, setMediaType, setShowFavorited, setShowFavoritedInList, setSelectedFolderIds]);
 
   const openRecycleBin = useCallback(() => {
     hideCompressWorkbenchRef.current();
+    setActiveCollectionId(null);
     setActivePage('trash');
     startTransition(() => {
       setMediaType('video');
@@ -215,16 +243,22 @@ export function useAppNavigation({
     setSelectedFolderIds(matched.folder_id != null ? [matched.folder_id] : []);
   }, [notify, setMediaType, setShowFavorited, setShowFavoritedInList, setViewMode, setSearch, setMergeSelectionModeRef, setBatchSelectionModeRef, setStampModeRef, setSelectedFolderIds]);
 
-  const currentViewTitle = showFavorited ? '收藏' : MEDIA_TYPE_LABEL[mediaType];
-  const currentViewDescription = showFavorited
-    ? '你收藏的内容会出现在这里'
-    : sidebarFolderTab === 'preview'
-      ? (organizePreviewCategoryId == null ? '查看已标记视频的整理分类预览' : '查看当前分类下的视频')
-      : selectedFolderIds.length > 0
-        ? `${selectedFolderIds.length} 个文件夹中的媒体`
-        : search
-          ? `搜索“${search}”的结果`
-          : '浏览本地媒体库中的所有内容';
+  const currentViewTitle = activeCollection
+    ? activeCollection.name
+    : showFavorited
+      ? '收藏'
+      : MEDIA_TYPE_LABEL[mediaType];
+  const currentViewDescription = activeCollection
+    ? (activeCollection.description || '跨目录自定义合集 · 支持视频、音频、小说与漫画自由编排')
+    : showFavorited
+      ? '你收藏的内容会出现在这里'
+      : sidebarFolderTab === 'preview'
+        ? (organizePreviewCategoryId == null ? '查看已标记视频的整理分类预览' : '查看当前分类下的视频')
+        : selectedFolderIds.length > 0
+          ? `${selectedFolderIds.length} 个文件夹中的媒体`
+          : search
+            ? `搜索“${search}”的结果`
+            : '浏览本地媒体库中的所有内容';
 
   return {
     activePage,
@@ -244,6 +278,7 @@ export function useAppNavigation({
     openHealth,
     openLibrary,
     openFavorites,
+    openCollection,
     openRecycleBin,
     openHealthRecycleBin,
     openHealthOrganizePreview,
