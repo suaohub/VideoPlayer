@@ -28,7 +28,7 @@ MediaNest 将**媒体库浏览、原画播放、纸感阅读、空间分析、�
 
 ## 界面实拍预览
 
-> 以下均为 MediaNest v1.10.2 真机实拍截图；前往 [**MediaNest 官方网站**](https://suaohub.github.io/VideoPlayer/) 可体验全套 **25 张交互式细节演示** 与网页日/夜切换。
+> 以下均为 MediaNest v1.10.2 真机实拍截图；前往 [**MediaNest 官方网站**](https://suaohub.github.io/VideoPlayer/) 可体验全套 **28 张交互式细节演示** 与网页日/夜切换。
 
 | 概览工作台 · 云端黄昏（夜间） | 诗意主题与顶部互动控件 · 东方水墨（宣纸日间） |
 | :---: | :---: |
@@ -41,6 +41,10 @@ MediaNest 将**媒体库浏览、原画播放、纸感阅读、空间分析、�
 | `Ctrl + K` 全局命令与全库毫秒秒搜 | 小说纸张双页 3D 翻书与排版/简繁控制 |
 | :---: | :---: |
 | ![Ctrl+K 全局秒搜](website/assets/shots/feature-command-palette.webp) | ![小说双页翻书与排版](website/assets/shots/detail-reader-typo-toc.webp) |
+
+| 高画质压缩 · 左右并排同步对比 | 压缩画质 · 卷帘滑动逐像素验收 |
+| :---: | :---: |
+| ![左右并排画质对比](website/assets/shots/detail-compare-side.webp) | ![卷帘滑动画质对比](website/assets/shots/detail-compare-curtain.webp) |
 
 | 文件分析 · 智能重复视频查重 | 视频合并工作台 · 按编码分组与转码校验 |
 | :---: | :---: |

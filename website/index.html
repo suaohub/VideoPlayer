@@ -392,47 +392,68 @@
       </div>
     </section>
 
-    <!-- CONSOLE 4: FFMPEG MEDIA WORKBENCH (DUPLICATES, TREEMAP, TOP LIST, MERGE, TRIM) -->
+    <!-- CONSOLE 4: FFMPEG MEDIA WORKBENCH (COMPRESS, SIDE/CURTAIN COMPARE, DUPLICATES, TREEMAP, TOP LIST, MERGE, TRIM) -->
     <section class="section section-tinted" id="workbench">
       <div class="container">
         <div class="section-head is-wide reveal">
           <span class="section-kicker">04 · BUILT-IN FFMPEG WORKBENCH</span>
-          <h2>五合一本地影音工作台，后台跑完还能自动关机</h2>
-          <p>无需切换外置软件。查重、空间分析、大文件瘦身、多段视频拼接、连续剧去片头片尾与音频转字幕全部集成在 MediaNest 内部，支持切页后台运行与任务完成自动关机。</p>
+          <h2>六合一本地影音工作台，支持左右并排与卷帘逐像素验收</h2>
+          <p>无需切换外置软件。HEVC 高画质压缩、<strong>左右并排 / 卷帘滑动同步画质对比</strong>、重复视频查重、空间树图、多段视频拼接与剧集去片头片尾全部一站式后台完成，跑完还能自动关机。</p>
         </div>
 
-        <div class="interactive-console reveal" data-console="workbench">
+        <div class="interactive-console is-dense reveal" data-console="workbench">
           <div class="console-rail" role="tablist" aria-label="影音工作台演示">
             <button type="button" class="console-tab is-active" role="tab" aria-selected="true" data-tab-index="0">
               <span class="tab-num">01</span>
               <span class="tab-body">
-                <strong>智能重复视频查重</strong>
-                <small>哈希秒判完全重复 + 画面指纹找相似 · 同框画质对比</small>
+                <strong>卷帘滑动逐像素对比</strong>
+                <small>拖动分割线同帧核验原片与 HEVC 成品 · 支持 2x 放大细节</small>
               </span>
             </button>
             <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="1">
               <span class="tab-num">02</span>
               <span class="tab-body">
-                <strong>交互式空间树图分析</strong>
-                <small>按目录与媒体类型可视化磁盘占比 · 点击逐层下钻</small>
+                <strong>左右并排同步画质对比</strong>
+                <small>双画面同步播放、切音轨、调倍速 · 满意一键移原片入回收站</small>
               </span>
             </button>
             <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="2">
               <span class="tab-num">03</span>
               <span class="tab-body">
-                <strong>大文件占用排行 &amp; 压缩</strong>
-                <small>Top 50 巨无霸排行 · 一键进入 HEVC 硬件加速压缩</small>
+                <strong>HEVC 高画质压缩工作台</strong>
+                <small>CQ 画质档位 · GPU 自动优先与回退 · 智能防越压越大保护</small>
               </span>
             </button>
             <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="3">
               <span class="tab-num">04</span>
               <span class="tab-body">
-                <strong>多片段视频合并工作台</strong>
-                <small>无损直拼优先 · 异构编码智能重编码 + 成品校验</small>
+                <strong>智能重复视频查重</strong>
+                <small>哈希秒判完全重复 + 画面指纹找相似 · 同框画质对比</small>
               </span>
             </button>
             <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="4">
               <span class="tab-num">05</span>
+              <span class="tab-body">
+                <strong>交互式空间树图分析</strong>
+                <small>按目录与媒体类型可视化磁盘占比 · 点击逐层下钻</small>
+              </span>
+            </button>
+            <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="5">
+              <span class="tab-num">06</span>
+              <span class="tab-body">
+                <strong>Top 50 大文件占用排行</strong>
+                <small>一眼锁定体积大户 · 一键直达压缩瘦身或标记清理</small>
+              </span>
+            </button>
+            <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="6">
+              <span class="tab-num">07</span>
+              <span class="tab-body">
+                <strong>多片段视频合并工作台</strong>
+                <small>按编码自动分组 · 无损直拼优先 · 异构重编码与成品校验</small>
+              </span>
+            </button>
+            <button type="button" class="console-tab" role="tab" aria-selected="false" data-tab-index="7">
+              <span class="tab-num">08</span>
               <span class="tab-body">
                 <strong>片头片尾自动跳过与裁剪</strong>
                 <small>零改原文件自动跳片头 · 或批量无损裁剪输出纯净版</small>
@@ -444,24 +465,24 @@
             <div class="cinema-shell">
               <div class="cinema-bar">
                 <div class="cinema-dots" aria-hidden="true"><i></i><i></i><i></i></div>
-                <div class="cinema-bar-title" data-console-bar>智能重复视频查重引擎</div>
+                <div class="cinema-bar-title" data-console-bar>压缩画质验收 · 卷帘滑动逐像素对比</div>
                 <div class="cinema-step-nav">
                   <button type="button" class="step-arrow" data-console-prev aria-label="上一项">←</button>
-                  <span class="step-counter" data-console-counter>1 / 5</span>
+                  <span class="step-counter" data-console-counter>1 / 8</span>
                   <button type="button" class="step-arrow" data-console-next aria-label="下一项">→</button>
                 </div>
               </div>
-              <figure class="app-frame-body" data-console-figure data-lightbox-src="assets/shots/feature-duplicates.webp" data-lightbox-caption="智能重复视频查重">
-                <img data-console-img src="assets/shots/feature-duplicates.webp" alt="MediaNest 影音处理工作台真机界面" width="1440" height="860" loading="lazy" />
+              <figure class="app-frame-body" data-console-figure data-lightbox-src="assets/shots/detail-compare-curtain.webp" data-lightbox-caption="卷帘滑动逐像素对比 — 原片 H.264 (7.7 MB) 与 HEVC 压缩成品 (1.4 MB · 节省 82%) 同帧拖动核验">
+                <img data-console-img src="assets/shots/detail-compare-curtain.webp" alt="MediaNest 视频压缩卷帘滑动画质对比真机界面" width="1440" height="860" loading="lazy" />
                 <span class="zoom-hint" aria-hidden="true">点击全屏放大原图</span>
               </figure>
               <div class="cinema-caption-bar">
                 <div>
-                  <strong data-console-title>智能重复视频查重</strong>
-                  <p data-console-desc>后台无感运行两阶段查重（快速哈希 + 画面指纹），自动推荐保留最优原件、支持双画面对比并测算可释放空间。</p>
+                  <strong data-console-title>卷帘滑动逐像素对比</strong>
+                  <p data-console-desc>实测将高码率 H.264 压至 HEVC 节省 82% 空间后，直接左右拖动中央卷帘分割线在同一画面逐像素对比清晰度与细节，支持 2x 局部放大与双击居中复位。</p>
                 </div>
                 <div class="cinema-chips" data-console-chips>
-                  <span>后台持续运行</span><span>推荐保留原件</span><span>双画面对比</span>
+                  <span>拖动卷帘分割线</span><span>2x 细节放大</span><span>实时节省率统计</span>
                 </div>
               </div>
             </div>
