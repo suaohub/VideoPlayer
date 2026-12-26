@@ -62,14 +62,19 @@ function createZipBuffer(entries) {
 const dir = await mkdtemp(join(tmpdir(), 'medianest-epub-cbz-test-'));
 try {
   const bundlePath = join(dir, 'epub-bundle.mjs');
-  await build({
-    entryPoints: ['electron/epub.ts'],
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    outfile: bundlePath,
-  });
+  const comicBundlePath = join(dir, 'comic-archive-bundle.mjs');
+  const mediaBundlePath = join(dir, 'media-bundle.mjs');
+  const zipBundlePath = join(dir, 'zip-bundle.mjs');
+  await Promise.all([
+    build({ entryPoints: ['electron/epub.ts'], bundle: true, platform: 'node', format: 'esm', outfile: bundlePath }),
+    build({ entryPoints: ['electron/comicArchive.ts'], bundle: true, platform: 'node', format: 'esm', outfile: comicBundlePath }),
+    build({ entryPoints: ['electron/media.ts'], bundle: true, platform: 'node', format: 'esm', outfile: mediaBundlePath }),
+    build({ entryPoints: ['electron/zipReader.ts'], bundle: true, platform: 'node', format: 'esm', outfile: zipBundlePath }),
+  ]);
   const { readEpubFile } = await import(`file:///${bundlePath.replace(/\\/g, '/')}`);
+  const { inspectComicArchive, listComicArchiveBook } = await import(`file:///${comicBundlePath.replace(/\\/g, '/')}`);
+  const { comicArchiveImageUrl, comicArchiveEntryFromUrl, comicFilePathFromUrl } = await import(`file:///${mediaBundlePath.replace(/\\/g, '/')}`);
+  const { readZipEntryByName } = await import(`file:///${zipBundlePath.replace(/\\/g, '/')}`);
 
   // 1. EPUB 3 (Deflate + nav.xhtml + HTML entities + script/style stripping)
   const epub3Path = join(dir, 'sample-v3.epub');
@@ -141,6 +146,60 @@ try {
   assert.equal(res2.content.slice(res2.chapters[0].offset, res2.chapters[0].offset + 8), 'Prologue');
   assert.ok(res2.content.includes('First paragraph line.\n\nSecond paragraph line.'));
   console.log('PASS EPUB 2 NCX parsing and stored ZIP entries');
+
+  // 3. CBZ multi-chapter listing, natural page order, wrapper stripping, and byte extraction
+  const fakeImg1 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
+  const fakeImg2 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x02]);
+  const fakeImg10 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x0a]);
+  const cbzPath = join(dir, '星际漫游.cbz');
+  await writeFile(cbzPath, createZipBuffer([
+    { name: '星际漫游/第2话/10.jpg', data: fakeImg10, deflate: false },
+    { name: '星际漫游/第1话/2.jpg', data: fakeImg2, deflate: true },
+    { name: '星际漫游/第1话/1.png', data: fakeImg1, deflate: false },
+    { name: '星际漫游/第2话/1.jpg', data: fakeImg2, deflate: false },
+    { name: '__MACOSX/星际漫游/._1.png', data: fakeImg1, deflate: false },
+  ]));
+
+  const inspectedCbz = await inspectComicArchive(cbzPath);
+  assert.ok(inspectedCbz);
+  assert.equal(inspectedCbz.pageCount, 4);
+  assert.equal(inspectedCbz.firstEntry, '星际漫游/第1话/1.png');
+
+  const cbzBook = await listComicArchiveBook(cbzPath);
+  assert.equal(cbzBook.name, '星际漫游');
+  assert.equal(cbzBook.chapters.length, 2);
+  assert.equal(cbzBook.chapters[0].name, '第1话');
+  assert.equal(cbzBook.chapters[1].name, '第2话');
+  assert.equal(cbzBook.chapters[0].pages.length, 2);
+  assert.equal(cbzBook.chapters[1].pages.length, 2);
+
+  // Verify URL roundtrip, traversal rejection, and real byte reading
+  const firstUrl = cbzBook.chapters[0].pages[0];
+  assert.equal(comicFilePathFromUrl(firstUrl), null, 'Archive URL must not be treated as direct file path');
+  const parsedUrl = comicArchiveEntryFromUrl(firstUrl);
+  assert.ok(parsedUrl);
+  assert.equal(parsedUrl.entryName, '星际漫游/第1话/1.png');
+  const extracted = await readZipEntryByName(parsedUrl.archivePath, parsedUrl.entryName);
+  assert.deepEqual(extracted, fakeImg1);
+  assert.equal(comicArchiveEntryFromUrl(comicArchiveImageUrl(cbzPath, '../evil.png')), null, 'Must block path traversal');
+  assert.equal(comicArchiveEntryFromUrl(comicArchiveImageUrl(cbzPath, 'secret.txt')), null, 'Must block non-image entry');
+  console.log('PASS CBZ chapter grouping, natural sorting, archive URL security and byte extraction');
+
+  // 4. Comic ZIP recognized vs software ZIP rejected
+  const comicZipPath = join(dir, 'comic-bundle.zip');
+  await writeFile(comicZipPath, createZipBuffer([
+    { name: '01.jpg', data: fakeImg2, deflate: false },
+    { name: '02.jpg', data: fakeImg10, deflate: false },
+  ]));
+  assert.ok(await inspectComicArchive(comicZipPath), 'Image-only ZIP must be recognized as comic');
+
+  const softwareZipPath = join(dir, 'tool-release.zip');
+  await writeFile(softwareZipPath, createZipBuffer([
+    { name: 'icon.png', data: fakeImg1, deflate: false },
+    { name: 'app.exe', data: 'MZ...', deflate: false },
+  ]));
+  assert.equal(await inspectComicArchive(softwareZipPath), null, 'Software ZIP containing .exe must be rejected');
+  console.log('PASS comic ZIP detection and software ZIP rejection');
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

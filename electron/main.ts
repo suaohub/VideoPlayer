@@ -15,7 +15,8 @@ import { registerOrganizeIpc } from './ipc/organize';
 import { registerPlaybackIpc } from './ipc/playback';
 import { registerSystemIpc } from './ipc/system';
 import { attachWindowCrashHandlers, installProcessCrashHandlers, logInfo } from './logger';
-import { comicFilePathFromUrl, VIDEO_MIME } from './media';
+import { comicArchiveEntryFromUrl, comicFilePathFromUrl, VIDEO_MIME } from './media';
+import { readZipEntryByName } from './zipReader';
 import { hideMpvWindow, initMpv, stopMpv, syncMpvWindowBounds } from './mpv';
 import { invalidateLibraryPathCache, isPathInImportedLibrary } from './pathGuard';
 import { getSetting } from './queries';
@@ -222,8 +223,26 @@ function registerCustomProtocols(): void {
     }
   });
 
-  // 漫画页图片：comic:///<encodeURIComponent(路径)> → 读取本地图片（限图片扩展名且位于已导入媒体库或缓存内）
+  // 漫画页图片：支持本地图片路径与 CBZ/ZIP 归档直读（限图片扩展名且位于已导入媒体库或缓存内）
   protocol.handle('comic', async (request) => {
+    const archiveTarget = comicArchiveEntryFromUrl(request.url);
+    if (archiveTarget) {
+      if (!isPathInImportedLibrary(archiveTarget.archivePath)) return new Response(null, { status: 403 });
+      try {
+        const buffer = await readZipEntryByName(archiveTarget.archivePath, archiveTarget.entryName, 64 * 1024 * 1024);
+        if (!buffer) return new Response(null, { status: 404 });
+        const ext = archiveTarget.entryName.slice(archiveTarget.entryName.lastIndexOf('.')).toLowerCase();
+        return new Response(new Uint8Array(buffer), {
+          headers: {
+            'Content-Type': IMAGE_MIME[ext] ?? 'application/octet-stream',
+            'Content-Length': String(buffer.length),
+            'Cache-Control': 'private, max-age=3600',
+          },
+        });
+      } catch {
+        return new Response(null, { status: 404 });
+      }
+    }
     const filePath = comicFilePathFromUrl(request.url);
     if (!filePath) return new Response(null, { status: 404 });
     if (!isPathInImportedLibrary(filePath)) return new Response(null, { status: 403 });

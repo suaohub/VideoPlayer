@@ -20,12 +20,13 @@ import {
   saveAudioCaption,
   simplifyExistingAudioCaptions,
 } from '../audioTranscription';
-import { getComicReadingCache } from '../comicReadingCache';
+import { listComicArchiveBook } from '../comicArchive';
+import { getComicArchiveReadingCache, getComicReadingCache } from '../comicReadingCache';
 import { comicWorkPath, listComicBook } from '../comics';
 import { getDb } from '../db';
 import { readEpubFile } from '../epub';
 import { cancelAllHoverPreviews } from '../hoverPreview';
-import { comicFilePathFromUrl } from '../media';
+import { comicArchiveEntryFromUrl, comicFilePathFromUrl, isComicArchiveFile } from '../media';
 import {
   applyPlayerShortcuts,
   playVideo,
@@ -317,6 +318,10 @@ export function registerPlaybackIpc(ctx: IpcContext): void {
       if (!directory || !isPathInImportedLibrary(directory)) {
         return { success: false, error: '该作品目录不在已导入媒体库范围内' };
       }
+      if (isComicArchiveFile(directory)) {
+        const book = await listComicArchiveBook(directory);
+        return book.chapters.length ? { success: true, book } : { success: false, error: '压缩包中没有可阅读的图片' };
+      }
       const source = getDb().prepare(`SELECT COALESCE(root.path, f.path) importRoot FROM videos v
         JOIN folders f ON v.folder_id = f.id LEFT JOIN folders root ON root.id = f.import_root_id WHERE v.path = ?`).get(directory) as { importRoot: string } | undefined;
       const workPath = source ? comicWorkPath(directory, source.importRoot) : directory;
@@ -329,6 +334,16 @@ export function registerPlaybackIpc(ctx: IpcContext): void {
   });
 
   ipcMain.handle('get-comic-reading-cache', async (_event, imageUrl: string) => {
+    const archiveTarget = comicArchiveEntryFromUrl(imageUrl);
+    if (archiveTarget) {
+      if (!isPathInImportedLibrary(archiveTarget.archivePath)) return null;
+      try {
+        return await getComicArchiveReadingCache(archiveTarget.archivePath, archiveTarget.entryName);
+      } catch (error) {
+        console.warn('[comic] could not prepare archive reading image:', archiveTarget.archivePath, error);
+        return null;
+      }
+    }
     const sourcePath = comicFilePathFromUrl(imageUrl);
     if (!sourcePath) return null;
     try {
@@ -346,6 +361,12 @@ export function registerPlaybackIpc(ctx: IpcContext): void {
       }
       if (!existsSync(comicDir)) {
         return { success: false, error: '漫画文件夹不存在，所在磁盘可能未挂载', pages: [] };
+      }
+      if (isComicArchiveFile(comicDir)) {
+        const book = await listComicArchiveBook(comicDir);
+        const pages = book.chapters.flatMap((chapter) => chapter.pages);
+        if (pages.length === 0) return { success: false, error: '该压缩包内没有图片', pages: [] };
+        return { success: true, pages };
       }
       const pages = listComicPages(comicDir);
       if (pages.length === 0) return { success: false, error: '该文件夹下没有图片', pages: [] };

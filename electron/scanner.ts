@@ -3,8 +3,9 @@ import * as path from 'path';
 import { getDb } from './db';
 import { normalizeThumbnailUrl, thumbnailFilePathFromUrl } from './thumbnail';
 import { enqueueThumbnails, enqueueMissingThumbnails } from './thumbnailQueue';
-import { isSupportedMediaFile, isImageFile, COMIC_EXT, comicImageUrl } from './media';
+import { isSupportedMediaFile, isImageFile, isComicArchiveFile, COMIC_EXT, comicImageUrl } from './media';
 import { compareComicNames, groupComicFolders, comicWorkPath, listComicBook, type ComicImageFolder } from './comics';
+import { getComicArchiveCoverUrl, inspectComicArchive } from './comicArchive';
 
 // 首批优先生成缩略图的数量（首屏尽快出真图，其余静默补）
 const PRIORITY_COUNT = 100;
@@ -135,6 +136,9 @@ async function collectMediaFilesForRefresh(root: string): Promise<{ files: strin
         if (!isIgnoredDirectory(entry.name)) pending.push(fullPath);
       } else if (entry.isFile()) {
         if (isSupportedMediaFile(fullPath)) files.push(fullPath);
+        else if (path.extname(entry.name).toLowerCase() === '.zip') {
+          if (await inspectComicArchive(fullPath)) files.push(fullPath);
+        }
         if (isImageFile(entry.name)) images.push(entry.name);
       }
       if (++visited % 256 === 0) await new Promise<void>((resolve) => setImmediate(resolve));
@@ -256,6 +260,7 @@ function importVideoFiles(importRootPath: string, videoFiles: string[], onProgre
   const getExistingVideo = db.prepare('SELECT id, size, mtime, thumbnail_path FROM videos WHERE path = ?');
   const linkTag = db.prepare('INSERT OR IGNORE INTO video_tags (video_id, tag_id) VALUES (?, ?)');
   const importedVideoIds: number[] = [];
+  const comicArchiveTargets: Array<{ id: number; path: string }> = [];
 
   // 用事务批量插入，性能更好
   const runImport = db.transaction(() => {
@@ -311,6 +316,9 @@ function importVideoFiles(importRootPath: string, videoFiles: string[], onProgre
       // 刷新时只处理新增或内容发生变化的媒体。
       // 历史缺图记录由启动补图或健康中心手动生成处理，避免每次点刷新都重复入队。
       if (!existing || changed) importedVideoIds.push(videoRow.id);
+      if (isComicArchiveFile(filePath) && (!existing || changed || !existing.thumbnail_path)) {
+        comicArchiveTargets.push({ id: videoRow.id, path: filePath });
+      }
 
       // 扁平化标签：把该文件相对导入根的所有子目录名作为标签
       const relative = path.relative(importRootPath, dir);
@@ -327,6 +335,9 @@ function importVideoFiles(importRootPath: string, videoFiles: string[], onProgre
   runImport();
   // 缩略图改为后台异步队列生成（非阻塞）：前 PRIORITY_COUNT 个优先出图
   enqueueThumbnails(importedVideoIds, importedVideoIds.slice(0, PRIORITY_COUNT));
+  if (comicArchiveTargets.length > 0) {
+    void populateComicArchiveCovers(comicArchiveTargets);
+  }
 
   // 统计
   const totalVideos = (db.prepare('SELECT COUNT(*) as c FROM videos').get() as { c: number }).c;
@@ -354,7 +365,28 @@ export function backfillMissingThumbnails(includeBroken = false) {
   for (const row of existing) {
     update.run(normalizeThumbnailUrl(row.thumbnail_path), row.id);
   }
+  const missingArchives = db.prepare(`
+    SELECT id, path FROM videos
+    WHERE LOWER(ext) IN ('.cbz', '.zip')
+      AND (thumbnail_path IS NULL OR thumbnail_path = '')
+  `).all() as Array<{ id: number; path: string }>;
+  if (missingArchives.length > 0) {
+    void populateComicArchiveCovers(missingArchives);
+  }
   enqueueMissingThumbnails([], includeBroken);
+}
+
+async function populateComicArchiveCovers(targets: Array<{ id: number; path: string }>): Promise<void> {
+  const db = getDb();
+  const update = db.prepare('UPDATE videos SET thumbnail_path = ? WHERE id = ?');
+  for (const target of targets) {
+    try {
+      const coverUrl = await getComicArchiveCoverUrl(target.path);
+      if (coverUrl) update.run(coverUrl, target.id);
+    } catch {
+      // 归档损坏或磁盘离线时跳过
+    }
+  }
 }
 
 // 导入漫画文件夹：每个含图片的文件夹作为一条 .comic 记录，缩略图直接指向首图（不走 ffmpeg 队列）

@@ -30,8 +30,9 @@ export const IMAGE_EXTS = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif',
 ]);
 
-// 一部漫画在库里用一条 videos 记录表示，path 指向文件夹，ext 用这个合成值标识
+// 一部漫画在库里用一条 videos 记录表示：文件夹漫画 ext 为 .comic，压缩包漫画为 .cbz / .zip
 export const COMIC_EXT = '.comic';
+export const COMIC_ARCHIVE_EXTS = new Set(['.cbz', '.zip']);
 
 export function isVideoFile(filePath: string): boolean {
   return VIDEO_EXTS.has(path.extname(filePath).toLowerCase());
@@ -49,14 +50,22 @@ export function isImageFile(filePath: string): boolean {
   return IMAGE_EXTS.has(path.extname(filePath).toLowerCase());
 }
 
-// 一条库记录是否为漫画（按合成扩展名判断）
+export function isComicArchiveFile(filePath: string): boolean {
+  return COMIC_ARCHIVE_EXTS.has(path.extname(filePath).toLowerCase());
+}
+
+// 一条库记录是否为漫画（文件夹 .comic 或压缩包 .cbz/.zip）
 export function isComicExt(ext: string | null | undefined): boolean {
-  return (ext ?? '').toLowerCase() === COMIC_EXT;
+  const normalized = (ext ?? '').toLowerCase();
+  return normalized === COMIC_EXT || COMIC_ARCHIVE_EXTS.has(normalized);
 }
 
 export function isSupportedMediaFile(filePath: string): boolean {
   if (path.basename(filePath).startsWith('.medianest-merge-')) return false;
-  return isVideoFile(filePath) || isAudioFile(filePath) || isTextFile(filePath);
+  return isVideoFile(filePath)
+    || isAudioFile(filePath)
+    || isTextFile(filePath)
+    || path.extname(filePath).toLowerCase() === '.cbz';
 }
 
 export type MediaType = 'all' | 'video' | 'audio' | 'text' | 'comic';
@@ -66,7 +75,7 @@ export function extsForType(type: MediaType): string[] {
   if (type === 'video') return [...VIDEO_EXTS];
   if (type === 'audio') return [...AUDIO_EXTS];
   if (type === 'text') return [...TEXT_EXTS];
-  if (type === 'comic') return [COMIC_EXT];
+  if (type === 'comic') return [COMIC_EXT, ...COMIC_ARCHIVE_EXTS];
   return [];
 }
 
@@ -75,9 +84,37 @@ export function comicImageUrl(filePath: string): string {
   return `comic:///${encodeURIComponent(filePath.replace(/\\/g, '/'))}`;
 }
 
+// 把 CBZ/ZIP 漫画压缩包内的图片条目编码为 comic:// URL
+export function comicArchiveImageUrl(archivePath: string, entryName: string): string {
+  const normalizedArchive = archivePath.replace(/\\/g, '/');
+  const normalizedEntry = entryName.replace(/\\/g, '/').replace(/^\/+/, '');
+  return `comic:///archive?file=${encodeURIComponent(normalizedArchive)}&entry=${encodeURIComponent(normalizedEntry)}`;
+}
+
+// 从 comic:///archive?... 解析压缩包路径与内部图片条目（校验扩展名并阻止目录穿越）
+export function comicArchiveEntryFromUrl(url: string): { archivePath: string; entryName: string } | null {
+  if (!url.startsWith('comic:///archive?')) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  const rawFile = parsed.searchParams.get('file');
+  const rawEntry = parsed.searchParams.get('entry');
+  if (!rawFile || !rawEntry) return null;
+  const archivePath = rawFile.replace(/\//g, path.sep);
+  if (!isComicArchiveFile(archivePath)) return null;
+  const cleanParts = rawEntry.replace(/\\/g, '/').replace(/^\/+/, '').split('/').filter(Boolean);
+  if (cleanParts.length === 0 || cleanParts.some((part) => part === '..' || part === '.')) return null;
+  const entryName = cleanParts.join('/');
+  if (!IMAGE_EXTS.has(path.extname(entryName).toLowerCase())) return null;
+  return { archivePath, entryName };
+}
+
 // 从 comic:// URL 还原本地文件路径（仅允许图片扩展名，防止越权读取任意文件）
 export function comicFilePathFromUrl(url: string): string | null {
-  if (!url.startsWith('comic:///')) return null;
+  if (!url.startsWith('comic:///') || url.startsWith('comic:///archive?')) return null;
   const encoded = url.slice('comic:///'.length).split(/[?#]/, 1)[0];
   let decoded: string;
   try {

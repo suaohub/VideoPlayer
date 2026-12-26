@@ -35,7 +35,8 @@ function driveRoot(filePath: string): string | null {
 function mediaPathExists(filePath: string, ext: string | null): boolean {
   try {
     const info = statSync(filePath);
-    return isComicExt(ext) ? info.isDirectory() : info.isFile();
+    const isFolderComic = isComicExt(ext) && (ext ?? '').toLowerCase() === '.comic';
+    return isFolderComic ? info.isDirectory() : info.isFile();
   } catch {
     return false;
   }
@@ -84,7 +85,8 @@ export function getMediaLibraryHealth(): MediaLibraryHealthResult {
 
     if (!available) {
       missingFiles += 1;
-      if (!isComicExt(video.ext)) missingBytes += size;
+      const isFolderComic = isComicExt(video.ext) && (video.ext ?? '').toLowerCase() === '.comic';
+      if (!isFolderComic) missingBytes += size;
       if (pathRoot) {
         let mounted = mountedRoots.get(pathRoot);
         if (mounted == null) {

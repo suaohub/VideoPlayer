@@ -28,8 +28,9 @@ export function isVideoFile(filePath: string): boolean {
   return VIDEO_EXTS.has(extOf(filePath));
 }
 
-// 漫画在库里 ext 为合成值 .comic
+// 漫画目录在库里 ext 为合成值 .comic；压缩包漫画为 .cbz / .zip
 export const COMIC_EXT = '.comic';
+export const COMIC_ARCHIVE_EXTS = new Set(['.cbz', '.zip']);
 
 export function isAudioFile(filePath: string): boolean {
   return AUDIO_EXTS.has(extOf(filePath));
@@ -39,7 +40,8 @@ export function isTextFile(filePath: string): boolean {
   return TEXT_EXTS.has(extOf(filePath));
 }
 
-// 漫画用 ext 字段判断（path 是文件夹，不能靠扩展名）
+// 漫画用 ext 字段判断（文件夹为 .comic，压缩包为 .cbz / .zip）
 export function isComicExt(ext: string | null | undefined): boolean {
-  return (ext ?? '').toLowerCase() === COMIC_EXT;
+  const normalized = (ext ?? '').toLowerCase();
+  return normalized === COMIC_EXT || COMIC_ARCHIVE_EXTS.has(normalized);
 }

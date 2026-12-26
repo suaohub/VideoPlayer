@@ -1,11 +1,12 @@
 import { spawn } from 'child_process';
 import { createHash, randomUUID } from 'crypto';
 import { constants as osConstants, setPriority } from 'os';
-import { open, mkdir, rename, stat, unlink } from 'fs/promises';
+import { open, mkdir, rename, stat, unlink, writeFile } from 'fs/promises';
 import { extname, join } from 'path';
 import { app } from 'electron';
-import { isImageFile, comicImageUrl } from './media';
+import { isComicArchiveFile, isImageFile, comicImageUrl } from './media';
 import { resolveBinary } from './mediaTools';
+import { readZipEntryByName } from './zipReader';
 
 const MAX_READING_IMAGE_EDGE = 2400;
 const JPEG_START_OF_FRAME = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
@@ -227,4 +228,73 @@ export async function getComicReadingCache(sourcePath: string): Promise<string |
   pendingRequests.set(key, result);
   runNextJob();
   return result;
+}
+
+export async function getComicArchiveReadingCache(archivePath: string, entryName: string): Promise<string | null> {
+  if (!isComicArchiveFile(archivePath) || !isImageFile(entryName) || extname(entryName).toLowerCase() === '.gif') return null;
+  const archiveInfo = await stat(archivePath).catch(() => null);
+  if (!archiveInfo?.isFile()) return null;
+
+  const key = createHash('sha256')
+    .update('archive').update('\0').update(archivePath).update('\0').update(entryName)
+    .update('\0').update(String(archiveInfo.size)).update('\0').update(String(archiveInfo.mtimeMs))
+    .update('\0').update(String(MAX_READING_IMAGE_EDGE)).digest('hex');
+  if (skippedSources.has(key)) return null;
+
+  const entryExt = extname(entryName).toLowerCase();
+  const outputFormat = ['.jpg', '.jpeg'].includes(entryExt) ? 'jpg' : 'png';
+  const cachePath = join(cacheDirectory(), `${key}.${outputFormat}`);
+  const cached = await stat(cachePath).catch(() => null);
+  if (cached?.isFile() && cached.size > 0) return comicImageUrl(cachePath);
+
+  const existing = pendingRequests.get(key);
+  if (existing) return existing;
+
+  const task = (async (): Promise<string | null> => {
+    await mkdir(cacheDirectory(), { recursive: true });
+    const raw = await readZipEntryByName(archivePath, entryName, 64 * 1024 * 1024).catch(() => null);
+    if (!raw || raw.length === 0) {
+      skippedSources.add(key);
+      return null;
+    }
+    const tempSource = join(cacheDirectory(), `${key}.${randomUUID()}.src${entryExt}`);
+    const temporaryPath = `${cachePath}.${randomUUID()}.tmp.${outputFormat}`;
+    try {
+      await writeFile(tempSource, raw);
+      const dimensions = await imageDimensions(tempSource);
+      if (!dimensions || dimensions.animated || Math.max(dimensions.width, dimensions.height) <= MAX_READING_IMAGE_EDGE) {
+        skippedSources.add(key);
+        return null;
+      }
+      const filter = `scale=w='min(${MAX_READING_IMAGE_EDGE},iw)':h='min(${MAX_READING_IMAGE_EDGE},ih)':force_original_aspect_ratio=decrease`;
+      const formatOptions = outputFormat === 'jpg' ? ['-q:v', '2'] : ['-compression_level', '9'];
+      const result = await runProcess(resolveBinary('ffmpeg'), [
+        '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', tempSource,
+        '-map', '0:v:0', '-frames:v', '1', '-an', '-sn', '-dn', '-vf', filter,
+        ...formatOptions, temporaryPath,
+      ], 30000);
+      if (result.code !== 0) {
+        skippedSources.add(key);
+        return null;
+      }
+      const output = await stat(temporaryPath).catch(() => null);
+      if (!output?.isFile() || output.size === 0 || output.size >= raw.length) {
+        skippedSources.add(key);
+        return null;
+      }
+      await rename(temporaryPath, cachePath);
+      return comicImageUrl(cachePath);
+    } catch {
+      skippedSources.add(key);
+      return null;
+    } finally {
+      await unlink(tempSource).catch(() => {});
+      await unlink(temporaryPath).catch(() => {});
+    }
+  })().finally(() => {
+    pendingRequests.delete(key);
+  });
+
+  pendingRequests.set(key, task);
+  return task;
 }
