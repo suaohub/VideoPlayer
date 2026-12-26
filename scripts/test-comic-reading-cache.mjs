@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -9,6 +10,17 @@ import { build } from 'esbuild';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const temporaryRoot = resolve(tmpdir());
 const directory = await mkdtemp(join(temporaryRoot, 'medianest-comic-reading-cache-'));
+
+function resolveTool(envKey, binaryName) {
+  const fromEnv = process.env[envKey]?.trim();
+  if (fromEnv && existsSync(fromEnv)) return fromEnv;
+  const bundled = join(root, 'media-tools', 'ffmpeg', 'bin', `${binaryName}.exe`);
+  if (existsSync(bundled)) return bundled;
+  return binaryName;
+}
+
+const resolvedFfmpeg = resolveTool('FFMPEG_BIN', 'ffmpeg');
+const resolvedFfprobe = resolveTool('FFPROBE_BIN', 'ffprobe');
 
 try {
   const bundled = await build({
@@ -34,7 +46,7 @@ try {
         }));
         builder.onResolve({ filter: /^\.\/mediaTools$/ }, () => ({ path: 'media-tools', namespace: 'comic-cache-tools' }));
         builder.onLoad({ filter: /^media-tools$/, namespace: 'comic-cache-tools' }, () => ({
-          contents: 'export const resolveBinary = name => name;',
+          contents: `export const resolveBinary = name => name === 'ffmpeg' ? ${JSON.stringify(resolvedFfmpeg)} : name === 'ffprobe' ? ${JSON.stringify(resolvedFfprobe)} : name;`,
         }));
       },
     }],
@@ -46,8 +58,8 @@ try {
   const animated = join(directory, 'chapter', 'animated.gif');
   const invalid = join(directory, 'chapter', 'invalid.jpg');
   const generated = join(directory, 'chapter', 'generated.jpg');
-  const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
-  const ffprobe = process.env.FFPROBE_BIN || 'ffprobe';
+  const ffmpeg = resolvedFfmpeg;
+  const ffprobe = resolvedFfprobe;
 
   await mkdir(dirname(source), { recursive: true });
   execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=3200x4800', '-frames:v', '1', '-q:v', '1', '-y', source], { windowsHide: true });

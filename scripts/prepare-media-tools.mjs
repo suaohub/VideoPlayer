@@ -148,7 +148,15 @@ function downloadFile(url, destination, redirects = 0) {
 
 function fetchJson(url) {
   return new Promise((resolvePromise, reject) => {
-    httpsGet(url, { headers: { 'User-Agent': 'MediaNest-Build/1.0', Accept: 'application/vnd.github+json' } }, (res) => {
+    const headers = {
+      'User-Agent': 'MediaNest-Build/1.0',
+      Accept: 'application/vnd.github+json',
+    };
+    const token = (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || '').trim();
+    if (token && url.startsWith('https://api.github.com/')) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    httpsGet(url, { headers }, (res) => {
       if (res.statusCode !== 200) {
         res.resume();
         reject(new Error(`HTTP ${res.statusCode} fetching ${url}`));
@@ -218,11 +226,26 @@ async function downloadAndStageMpv() {
   let url = process.env.MPV_DOWNLOAD_URL || '';
   if (!url) {
     console.log('[prepare-tools] Querying latest mpv Windows x64 portable release...');
-    const release = await fetchJson('https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest');
-    const asset = (release.assets || []).find((a) => /^mpv-x86_64-\d+.*\.7z$/i.test(a.name) && !/v3/i.test(a.name))
-      || (release.assets || []).find((a) => /^mpv-x86_64-.*\.7z$/i.test(a.name));
-    if (!asset?.browser_download_url) throw new Error('Could not find mpv x86_64 release asset');
-    url = asset.browser_download_url;
+    const releaseEndpoints = [
+      'https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest',
+      'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest',
+    ];
+    let lastError = null;
+    for (const endpoint of releaseEndpoints) {
+      try {
+        const release = await fetchJson(endpoint);
+        const asset = (release.assets || []).find((a) => /^mpv-x86_64-\d+.*\.7z$/i.test(a.name) && !/v3/i.test(a.name))
+          || (release.assets || []).find((a) => /^mpv-x86_64-.*\.7z$/i.test(a.name) && !/^mpv-dev-/i.test(a.name));
+        if (asset?.browser_download_url) {
+          url = asset.browser_download_url;
+          break;
+        }
+      } catch (error) {
+        lastError = error;
+        console.warn(`[prepare-tools] ${endpoint} failed: ${error.message}`);
+      }
+    }
+    if (!url) throw lastError || new Error('Could not find mpv x86_64 release asset');
   }
   const workDir = join(tmpdir(), `medianest-mpv-${Date.now()}`);
   mkdirSync(workDir, { recursive: true });

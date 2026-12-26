@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 import { build } from 'esbuild';
@@ -11,12 +11,38 @@ import { build } from 'esbuild';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const temporaryRoot = resolve(tmpdir());
 const testDirectory = await mkdtemp(join(temporaryRoot, 'medianest-mpv-input-test-'));
-const defaultMpv = 'C:\\Program Files\\MPV Player\\mpv.exe';
-const binary = process.env.MPV_BIN || (existsSync(defaultMpv) ? defaultMpv : 'mpv');
+
+function findExecutableOnPath(name) {
+  const probe = process.platform === 'win32'
+    ? spawnSync('where.exe', [name], { encoding: 'utf8', windowsHide: true })
+    : spawnSync('which', [name], { encoding: 'utf8' });
+  if (probe.status !== 0 || !probe.stdout) return null;
+  return probe.stdout.split(/\r?\n/).map((line) => line.trim()).find((line) => line && existsSync(line)) ?? null;
+}
+
+function resolveMpvBinary() {
+  const envBin = process.env.MPV_BIN?.trim();
+  if (envBin && existsSync(envBin)) return envBin;
+  const bundled = join(projectRoot, 'media-tools', 'mpv', 'mpv.exe');
+  if (existsSync(bundled)) return bundled;
+  const defaultMpv = 'C:\\Program Files\\MPV Player\\mpv.exe';
+  if (existsSync(defaultMpv)) return defaultMpv;
+  return findExecutableOnPath(process.platform === 'win32' ? 'mpv.exe' : 'mpv');
+}
+
+function resolveFfmpegBinary() {
+  const envBin = process.env.FFMPEG_BIN?.trim();
+  if (envBin && existsSync(envBin)) return envBin;
+  const bundled = join(projectRoot, 'media-tools', 'ffmpeg', 'bin', 'ffmpeg.exe');
+  if (existsSync(bundled)) return bundled;
+  return findExecutableOnPath(process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg') || 'ffmpeg';
+}
+
+const binary = resolveMpvBinary();
 const delay = (ms) => new Promise((resolveDelay) => setTimeout(resolveDelay, ms));
 let buildMpvInputConfig;
 const testGpu = process.env.MPV_TEST_GPU === '1';
-const ffmpeg = process.env.FFMPEG_BIN || 'ffmpeg';
+const ffmpeg = resolveFfmpegBinary();
 
 async function checkInput(key, inputPath, playlist) {
   const pipe = process.platform === 'win32'
@@ -197,26 +223,33 @@ try {
   const { ensureMpvInputConfig, buildMpvInputConfig: buildConfig } = await import(pathToFileURL(modulePath).href);
   buildMpvInputConfig = buildConfig;
   const inputPath = ensureMpvInputConfig(testDirectory);
-  // One second of synthetic silence is sufficient because playback starts paused.
-  const wav = Buffer.alloc(44 + 16000);
-  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
-  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
-  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
-  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(16000, 40);
-  const playlist = [join(testDirectory, 'synthetic-a.wav'), join(testDirectory, 'synthetic-b.wav')];
-  await Promise.all(playlist.map((file) => writeFile(file, wav)));
-  const video = Buffer.concat([
-    Buffer.from('YUV4MPEG2 W32 H24 F1:1 Ip A1:1 C420jpeg\nFRAME\n'),
-    Buffer.alloc(32 * 24 * 3 / 2, 128),
-  ]);
-  const videoPath = join(testDirectory, 'synthetic.y4m');
-  await writeFile(videoPath, video);
-  const encodedPath = join(testDirectory, 'synthetic.mp4');
-  if (testGpu) execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i',
-    'color=red:size=320x240:rate=30,drawbox=x=160:y=0:w=160:h=240:color=blue:t=fill',
-    '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', encodedPath]);
-  await checkInput('ENTER', inputPath, [testGpu ? encodedPath : videoPath, playlist[0]]);
-  await checkInput('KP_ENTER', inputPath, playlist);
+  if (!binary) {
+    if (process.env.MEDIANEST_REQUIRE_MPV_TEST === '1') {
+      throw new Error('mpv binary is required (MEDIANEST_REQUIRE_MPV_TEST=1) but was not found');
+    }
+    console.log('SKIP live mpv IPC checks (mpv binary not found; static config & taskbar checks passed)');
+  } else {
+    // One second of synthetic silence is sufficient because playback starts paused.
+    const wav = Buffer.alloc(44 + 16000);
+    wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(16000, 40);
+    const playlist = [join(testDirectory, 'synthetic-a.wav'), join(testDirectory, 'synthetic-b.wav')];
+    await Promise.all(playlist.map((file) => writeFile(file, wav)));
+    const video = Buffer.concat([
+      Buffer.from('YUV4MPEG2 W32 H24 F1:1 Ip A1:1 C420jpeg\nFRAME\n'),
+      Buffer.alloc(32 * 24 * 3 / 2, 128),
+    ]);
+    const videoPath = join(testDirectory, 'synthetic.y4m');
+    await writeFile(videoPath, video);
+    const encodedPath = join(testDirectory, 'synthetic.mp4');
+    if (testGpu) execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i',
+      'color=red:size=320x240:rate=30,drawbox=x=160:y=0:w=160:h=240:color=blue:t=fill',
+      '-t', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', encodedPath]);
+    await checkInput('ENTER', inputPath, [testGpu ? encodedPath : videoPath, playlist[0]]);
+    await checkInput('KP_ENTER', inputPath, playlist);
+  }
 } finally {
   const relativeTarget = relative(temporaryRoot, resolve(testDirectory));
   if (!relativeTarget || isAbsolute(relativeTarget) || relativeTarget.startsWith('..')
