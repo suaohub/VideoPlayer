@@ -52,6 +52,8 @@ import './FileAnalysis.css';
 interface Props {
   revision: string;
   unmountedDrives: string[];
+  initialViewMode?: AnalysisViewMode;
+  initialViewRequestKey?: number;
   onOpenLibrary: (folder: Folder, kind: MediaType) => void;
   onOpenFolder: (folder: Folder) => void;
   onPlayFile?: (file: StorageFile) => void;
@@ -63,6 +65,8 @@ interface Props {
 export function FileAnalysis({
   revision,
   unmountedDrives,
+  initialViewMode,
+  initialViewRequestKey = 0,
   onOpenLibrary,
   onOpenFolder,
   onPlayFile,
@@ -76,7 +80,7 @@ export function FileAnalysis({
   const [refresh, setRefresh] = useState(0);
   const [scopeId, setScopeId] = useState<number | null>(null);
   const [kind, setKind] = useState<MediaType>('all');
-  const [viewMode, setViewMode] = useState<AnalysisViewMode>('treemap');
+  const [viewMode, setViewMode] = useState<AnalysisViewMode>(initialViewMode ?? 'treemap');
   const [search, setSearch] = useState('');
   const [hovered, setHovered] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -84,7 +88,7 @@ export function FileAnalysis({
   const canvasRef = useRef<HTMLDivElement>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 800, height: 500 });
 
-  // 重复视频查重状态
+  // 重复视频查重状态（持久化在主进程，切出页面后继续在后台运行并同步至任务中心）
   const [dupResult, setDupResult] = useState<DuplicateScanResult | null>(null);
   const [dupLoading, setDupLoading] = useState(false);
   const [dupProgress, setDupProgress] = useState<DuplicateScanProgress | null>(null);
@@ -92,28 +96,54 @@ export function FileAnalysis({
   const [dupFilter, setDupFilter] = useState<'all' | 'exact' | 'similar'>('all');
   const [dupBatchBusyGroupId, setDupBatchBusyGroupId] = useState<string | null>(null);
   const [compareState, setCompareState] = useState<{ items: CompareItem[]; initialIndex: number } | null>(null);
+  const [dupHydrated, setDupHydrated] = useState(false);
   const dupAutoStartedRef = useRef(false);
-  const dupLoadingRef = useRef(false);
 
   useEffect(() => {
-    const off = api.onDuplicateScanProgress((progress) => {
-      setDupProgress(progress);
+    if (initialViewMode && initialViewRequestKey > 0) {
+      setViewMode(initialViewMode);
+    }
+  }, [initialViewMode, initialViewRequestKey]);
+
+  useEffect(() => {
+    let disposed = false;
+    void api.getDuplicateScanState().then((snapshot) => {
+      if (disposed) return;
+      setDupLoading(snapshot.running);
+      setDupProgress(snapshot.progress);
+      if (snapshot.result) setDupResult(snapshot.result);
+      setDupError(snapshot.error || '');
+      if (snapshot.running || snapshot.result) {
+        dupAutoStartedRef.current = true;
+      }
+      setDupHydrated(true);
+    }).catch(() => {
+      if (!disposed) setDupHydrated(true);
+    });
+
+    const offState = api.onDuplicateScanStateChanged((snapshot) => {
+      if (disposed) return;
+      setDupLoading(snapshot.running);
+      setDupProgress(snapshot.progress);
+      if (snapshot.result) setDupResult(snapshot.result);
+      setDupError(snapshot.error || '');
+    });
+    const offProgress = api.onDuplicateScanProgress((progress) => {
+      if (!disposed) setDupProgress(progress);
     });
     return () => {
-      off?.();
-      if (dupLoadingRef.current) {
-        void api.cancelDuplicateScan();
-      }
+      disposed = true;
+      offState?.();
+      offProgress?.();
     };
   }, []);
 
-  const runDuplicateScan = useCallback(async () => {
-    dupLoadingRef.current = true;
+  const runDuplicateScan = useCallback(async (forceRestart = false) => {
     setDupLoading(true);
     setDupError('');
     setDupProgress({ phase: 'loading', current: 0, total: 0, message: '正在读取视频库…' });
     try {
-      const result = await api.scanDuplicateVideos();
+      const result = await api.scanDuplicateVideos(forceRestart);
       if (!result.canceled) {
         setDupResult(result);
       }
@@ -121,18 +151,17 @@ export function FileAnalysis({
       const msg = reason instanceof Error ? reason.message : '查重扫描失败';
       if (!/取消|cancel|abort/i.test(msg)) setDupError(msg);
     } finally {
-      dupLoadingRef.current = false;
       setDupLoading(false);
       setDupProgress(null);
     }
   }, []);
 
   useEffect(() => {
-    if (viewMode === 'duplicates' && !dupAutoStartedRef.current && !dupResult && !dupLoading) {
+    if (dupHydrated && viewMode === 'duplicates' && !dupAutoStartedRef.current && !dupResult && !dupLoading) {
       dupAutoStartedRef.current = true;
-      void runDuplicateScan();
+      void runDuplicateScan(false);
     }
-  }, [viewMode, dupResult, dupLoading, runDuplicateScan]);
+  }, [dupHydrated, viewMode, dupResult, dupLoading, runDuplicateScan]);
 
   useEffect(() => {
     let cancelled = false;
@@ -323,6 +352,7 @@ export function FileAnalysis({
     try {
       await onToggleMarkForDeletion(item.id);
       setDupResult((prev) => (prev ? recomputeDuplicateResult(prev, new Set([item.id])) : prev));
+      void api.syncDuplicateScanMarked([item.id]);
       setRefresh((v) => v + 1);
     } finally {
       setMarkingId(null);
@@ -342,6 +372,7 @@ export function FileAnalysis({
       }
       if (toggled.size > 0) {
         setDupResult((prev) => (prev ? recomputeDuplicateResult(prev, toggled) : prev));
+        void api.syncDuplicateScanMarked(Array.from(toggled));
         setRefresh((v) => v + 1);
       }
     } finally {
@@ -405,7 +436,7 @@ export function FileAnalysis({
           type="button"
           className="analysis-refresh"
           onClick={() => {
-            if (viewMode === 'duplicates') void runDuplicateScan();
+            if (viewMode === 'duplicates') void runDuplicateScan(true);
             else setRefresh((value) => value + 1);
           }}
           disabled={viewMode === 'duplicates' ? dupLoading : loading}
@@ -698,7 +729,7 @@ export function FileAnalysis({
           canMarkForDeletion={Boolean(onToggleMarkForDeletion)}
           onChangeFilter={setDupFilter}
           onCancelScan={() => void api.cancelDuplicateScan()}
-          onRetryScan={() => void runDuplicateScan()}
+          onRetryScan={() => void runDuplicateScan(true)}
           onClearSearch={() => setSearch('')}
           onMarkGroupDuplicates={(group) => void handleMarkGroupDuplicates(group)}
           onOpenCompare={(group, item) => void handleOpenDupCompare(group, item)}

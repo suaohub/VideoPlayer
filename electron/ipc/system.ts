@@ -13,10 +13,14 @@ import { getLogDir, logError, logInfo } from '../logger';
 import { stopMpv } from '../mpv';
 import { getSetting, setSetting } from '../queries';
 import {
+  cancelAutoShutdown,
   cancelBackgroundTask,
   dismissBackgroundTask,
   dismissCompletedBackgroundTasks,
+  executeAutoShutdownNow,
+  getAutoShutdownState,
   getBackgroundTasksSnapshot,
+  setAutoShutdownEnabled,
 } from '../taskManager';
 import { setThumbnailGenerationPaused } from '../thumbnailQueue';
 import type { IpcContext } from './context';
@@ -88,6 +92,18 @@ export function registerSystemIpc(ctx: IpcContext): void {
   });
   ipcMain.handle('dismiss-completed-background-tasks', () => {
     dismissCompletedBackgroundTasks();
+  });
+  ipcMain.handle('get-auto-shutdown-state', () => getAutoShutdownState());
+  ipcMain.handle('set-auto-shutdown', (_event, enabled: boolean) => setAutoShutdownEnabled(Boolean(enabled)));
+  ipcMain.handle('cancel-auto-shutdown', () => cancelAutoShutdown());
+  ipcMain.handle('execute-shutdown-now', async () => {
+    try {
+      const ok = await executeAutoShutdownNow();
+      return { success: ok };
+    } catch (error) {
+      logError('shutdown', 'Execute auto-shutdown failed', error);
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
   });
 
   // ---------- SQLite 在线备份 / 恢复 / 诊断日志 ----------

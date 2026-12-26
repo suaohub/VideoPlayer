@@ -25,7 +25,6 @@ import {
 } from 'lucide-react';
 import { audioCaptionTaskCounts, isAudioCaptionTaskActive } from '../audioCaptionTasks';
 import { SIDEBAR_MIN_WIDTH } from '../layout';
-import type { ThemePalette } from '../themePalettes';
 import type {
   AudioCaptionTask,
   Folder,
@@ -38,15 +37,9 @@ import type {
   TrimBackgroundStatus,
   Video,
 } from '../types';
-import { ChristmasSidebarCard, type ChristmasLightMode } from './ChristmasInteractive';
 import { AppSidebarCollections } from './AppSidebarCollections';
 import { FolderTree } from './FolderTree';
 import { OrganizePreviewTree } from './OrganizePreviewTree';
-import {
-  isPoeticInteractivePalette,
-  ThemeInteractiveSidebarCard,
-  type ThemeFxIntensity,
-} from './ThemeInteractive';
 import { ToolbarMenu } from './ToolbarMenu';
 import type { CompressBackgroundStatus } from './VideoCompressView';
 
@@ -69,6 +62,7 @@ export interface AppSidebarProps {
   compressWorkbenchOpen: boolean;
   compressBackgroundStatus: CompressBackgroundStatus | null;
   trimBackgroundStatus: TrimBackgroundStatus | null;
+  duplicateScanTask: import('../types').BackgroundTaskSummary | null;
   audioCaptionTask: AudioCaptionTask | null;
   overviewVideoCount: number;
   videoCount: number;
@@ -88,10 +82,6 @@ export interface AppSidebarProps {
   organizeCategories: OrganizeCategory[];
   organizePreviewCategoryId: number | null;
   organizePreviewLoading: boolean;
-  themePalette: ThemePalette;
-  xmasLightMode: ChristmasLightMode;
-  poeticFxMode: ThemeFxIntensity;
-  musicPlaying: boolean;
   onOpenOverview: () => void;
   onOpenLibrary: () => void;
   onOpenFavorites: () => void;
@@ -112,13 +102,6 @@ export interface AppSidebarProps {
   onOpenFolder: (folder: Folder) => void;
   onToggleFolderLocked: (folder: Folder) => void;
   onSelectPreviewCategory: (categoryId: number | null) => void;
-  onCycleXmasLightMode: () => void;
-  onTriggerXmasBurst: (x?: number, y?: number, wish?: string) => void;
-  onSummonXmasSleigh: () => void;
-  onCyclePoeticFxMode: () => void;
-  onTriggerPoeticBurst: (x?: number, y?: number, wish?: string) => void;
-  onSummonPoeticFlyer: (notice?: string) => void;
-  onNotify: (message: string, tone?: 'info' | 'success' | 'warning' | 'danger') => void;
   onOpenHealth: () => void;
   onOpenRecycleBin: () => void;
 }
@@ -140,6 +123,7 @@ export function AppSidebar({
   compressWorkbenchOpen,
   compressBackgroundStatus,
   trimBackgroundStatus,
+  duplicateScanTask,
   audioCaptionTask,
   overviewVideoCount,
   videoCount,
@@ -159,10 +143,6 @@ export function AppSidebar({
   organizeCategories,
   organizePreviewCategoryId,
   organizePreviewLoading,
-  themePalette,
-  xmasLightMode,
-  poeticFxMode,
-  musicPlaying,
   onOpenOverview,
   onOpenLibrary,
   onOpenFavorites,
@@ -183,13 +163,6 @@ export function AppSidebar({
   onOpenFolder,
   onToggleFolderLocked,
   onSelectPreviewCategory,
-  onCycleXmasLightMode,
-  onTriggerXmasBurst,
-  onSummonXmasSleigh,
-  onCyclePoeticFxMode,
-  onTriggerPoeticBurst,
-  onSummonPoeticFlyer,
-  onNotify,
   onOpenHealth,
   onOpenRecycleBin,
 }: AppSidebarProps) {
@@ -224,6 +197,14 @@ export function AppSidebar({
         </button>
         <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'analysis' ? ' is-active' : '')} onClick={onOpenAnalysis}>
           <HardDrive size={17} /><span>文件分析</span>
+          {duplicateScanTask && (duplicateScanTask.status === 'running' || duplicateScanTask.status === 'canceling') && (
+            <span className="sidebar-nav-status" title={duplicateScanTask.detail ?? '正在后台查重'}>
+              <Loader2 size={11} className="spin" />
+              {duplicateScanTask.total && duplicateScanTask.total > 0
+                ? `${duplicateScanTask.current ?? 0}/${duplicateScanTask.total}`
+                : '查重中'}
+            </span>
+          )}
         </button>
         <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'trim' ? ' is-active' : '')} onClick={onOpenTrim}>
           <SkipForward size={17} /><span>片头片尾跳过</span>
@@ -405,25 +386,6 @@ export function AppSidebar({
           />
         )}
       </div>
-      {themePalette === 'christmas' && (
-        <ChristmasSidebarCard
-          lightMode={xmasLightMode}
-          onCycleLightMode={onCycleXmasLightMode}
-          onTriggerBurst={onTriggerXmasBurst}
-          onSummonSleigh={onSummonXmasSleigh}
-        />
-      )}
-      {isPoeticInteractivePalette(themePalette) && (
-        <ThemeInteractiveSidebarCard
-          palette={themePalette}
-          fxMode={poeticFxMode}
-          musicPlaying={musicPlaying}
-          onCycleFxMode={onCyclePoeticFxMode}
-          onTriggerBurst={onTriggerPoeticBurst}
-          onSummonFlyer={onSummonPoeticFlyer}
-          onNotify={onNotify}
-        />
-      )}
       <div className="sidebar-footer">
         <span>本地媒体库</span><span className="sidebar-footer-dot" /> <span>Windows</span>
         <div className="sidebar-footer-actions">

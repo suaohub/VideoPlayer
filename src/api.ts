@@ -181,28 +181,23 @@ export const api = {
     if (USE_MOCK) return { ok: false, error: '浏览器预览不支持悬停帧生成' };
     return window.electronAPI.getHoverPreview(videoId);
   },
-  async scanDuplicateVideos(): Promise<import('./types').DuplicateScanResult> {
-    if (USE_MOCK) {
-      return {
-        scannedVideos: dataset.videos.length,
-        totalGroups: 0,
-        exactGroups: 0,
-        similarGroups: 0,
-        totalReclaimableBytes: 0,
-        scannedAt: Date.now(),
-        groups: [],
-      };
-    }
-    return window.electronAPI.scanDuplicateVideos();
+  async scanDuplicateVideos(forceRestart = false): Promise<import('./types').DuplicateScanResult> {
+    if (USE_MOCK) return { scannedVideos: dataset.videos.length, totalGroups: 0, exactGroups: 0, similarGroups: 0, totalReclaimableBytes: 0, scannedAt: Date.now(), groups: [] };
+    return window.electronAPI.scanDuplicateVideos(forceRestart);
   },
-  async cancelDuplicateScan(): Promise<void> {
-    if (!USE_MOCK) await window.electronAPI.cancelDuplicateScan();
+  async cancelDuplicateScan(): Promise<void> { if (!USE_MOCK) await window.electronAPI.cancelDuplicateScan(); },
+  async getDuplicateScanState(): Promise<import('./types').DuplicateScanTaskState> {
+    if (USE_MOCK) return { running: false, progress: null, result: null, error: '', startedAt: null };
+    return window.electronAPI?.getDuplicateScanState?.() ?? { running: false, progress: null, result: null, error: '', startedAt: null };
+  },
+  async syncDuplicateScanMarked(videoIds: number[]): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI?.syncDuplicateScanMarked?.(videoIds);
   },
   onDuplicateScanProgress(cb: (progress: import('./types').DuplicateScanProgress) => void): (() => void) | void {
-    if (!USE_MOCK && window.electronAPI?.onDuplicateScanProgress) {
-      return window.electronAPI.onDuplicateScanProgress(cb);
-    }
-    return undefined;
+    return !USE_MOCK ? window.electronAPI?.onDuplicateScanProgress?.(cb) : undefined;
+  },
+  onDuplicateScanStateChanged(cb: (state: import('./types').DuplicateScanTaskState) => void): (() => void) | void {
+    return !USE_MOCK ? window.electronAPI?.onDuplicateScanStateChanged?.(cb) : undefined;
   },
   async scanIntroOutroGroups(options: import('./types').TrimScanOptions): Promise<import('./types').TrimScanResult> {
     if (USE_MOCK) {
@@ -916,6 +911,28 @@ export const api = {
   onBackgroundTasksChanged(cb: (tasks: import('./types').BackgroundTaskSummary[]) => void) {
     if (!USE_MOCK && window.electronAPI?.onBackgroundTasksChanged) {
       return window.electronAPI.onBackgroundTasksChanged(cb);
+    }
+    return undefined;
+  },
+  async getAutoShutdownState(): Promise<import('./types').AutoShutdownState> {
+    if (USE_MOCK) return { armed: false, waitingForTasks: false, countdownSec: null, activeTaskCount: 0 };
+    return window.electronAPI?.getAutoShutdownState?.() ?? { armed: false, waitingForTasks: false, countdownSec: null, activeTaskCount: 0 };
+  },
+  async setAutoShutdown(enabled: boolean): Promise<import('./types').AutoShutdownState> {
+    if (USE_MOCK) return { armed: enabled, waitingForTasks: enabled, countdownSec: null, activeTaskCount: 0 };
+    return window.electronAPI.setAutoShutdown(enabled);
+  },
+  async cancelAutoShutdown(): Promise<import('./types').AutoShutdownState> {
+    if (USE_MOCK) return { armed: false, waitingForTasks: false, countdownSec: null, activeTaskCount: 0 };
+    return window.electronAPI.cancelAutoShutdown();
+  },
+  async executeShutdownNow(): Promise<{ success: boolean; error?: string }> {
+    if (USE_MOCK) return { success: false, error: '浏览器预览不支持系统关机' };
+    return window.electronAPI.executeShutdownNow();
+  },
+  onAutoShutdownChanged(cb: (state: import('./types').AutoShutdownState) => void) {
+    if (!USE_MOCK && window.electronAPI?.onAutoShutdownChanged) {
+      return window.electronAPI.onAutoShutdownChanged(cb);
     }
     return undefined;
   },

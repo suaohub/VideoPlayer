@@ -116,6 +116,9 @@ export function FileAnalysisDuplicates({
               }}
             />
           </div>
+          <small style={{ color: 'var(--text-tertiary)', fontSize: 11, marginTop: 4, display: 'block' }}>
+            支持后台运行：切回媒体库或其它页面时查重不会中断，进度会实时同步至顶部「后台任务中心」
+          </small>
         </div>
       )}
 

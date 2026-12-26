@@ -4,6 +4,7 @@ import { audioCaptionTaskCounts } from '../audioCaptionTasks';
 import type { AppPage } from '../components/AppSidebar';
 import type {
   AudioCaptionTask,
+  AutoShutdownState,
   BackgroundTaskSummary,
   ImportProgress,
   MediaType,
@@ -64,6 +65,12 @@ export function useBackgroundEvents({
   notify,
 }: UseBackgroundEventsOptions) {
   const [backgroundTasks, setBackgroundTasks] = useState<BackgroundTaskSummary[]>([]);
+  const [autoShutdown, setAutoShutdown] = useState<AutoShutdownState>({
+    armed: false,
+    waitingForTasks: false,
+    countdownSec: null,
+    activeTaskCount: 0,
+  });
   const settingsOpenRef = useRef(false);
   const pendingThumbnailRefreshRef = useRef(false);
   const thumbnailSummaryBatchRef = useRef(0);
@@ -314,15 +321,22 @@ export function useBackgroundEvents({
     const offTasks = api.onBackgroundTasksChanged((list) => {
       setBackgroundTasks((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
     });
+    void api.getAutoShutdownState().then((state) => {
+      if (!disposed) setAutoShutdown(state);
+    }).catch(() => {});
+    const offShutdown = api.onAutoShutdownChanged((state) => {
+      setAutoShutdown(state);
+    });
     const offWatch = api.onLibraryAutoSynced(() => {
       void refreshWorkspaceRef.current();
     });
     return () => {
       disposed = true;
       offTasks?.();
+      offShutdown?.();
       offWatch?.();
     };
   }, []);
 
-  return { backgroundTasks };
+  return { backgroundTasks, autoShutdown, setAutoShutdown };
 }

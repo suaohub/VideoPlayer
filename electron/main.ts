@@ -1,11 +1,13 @@
 import { app, BrowserWindow, dialog, nativeTheme, protocol } from 'electron';
+import { spawn } from 'child_process';
 import { createReadStream } from 'fs';
 import { readFile as readFileAsync, stat as statAsync } from 'fs/promises';
 import { join, resolve } from 'path';
 import { Readable } from 'stream';
 import { WINDOW_MIN_WIDTH } from '../src/layout';
 import { getAudioCaptionTask, stopAudioCaptionTask } from './audioCaptionTasks';
-import { getDb, initDatabase } from './db';
+import { cancelDuplicateScanTask, isDuplicateScanRunning, setDuplicateScanStateListener } from './duplicateScanTask';
+import { closeDatabase, getDb, initDatabase } from './db';
 import { maybeRunScheduledDbBackup } from './dbBackup';
 import { stopFolderWatchers, syncFolderWatchers } from './folderWatcher';
 import { IMAGE_MIME, normalizeComparePathKey, type ActiveTaskRefs, type IpcContext } from './ipc/context';
@@ -23,8 +25,11 @@ import { invalidateLibraryPathCache, isPathInImportedLibrary } from './pathGuard
 import { getSetting } from './queries';
 import { migrateComicLibrary } from './scanner';
 import {
+  cancelAutoShutdown,
   getActiveBackgroundTaskTitles,
+  setAutoShutdownListener,
   setBackgroundTaskListener,
+  setShutdownExecutor,
   upsertBackgroundTask,
 } from './taskManager';
 import { thumbnailFilePathFromUrl } from './thumbnail';
@@ -100,6 +105,7 @@ function getActiveBackgroundTaskNames(): string[] {
   if (activeTasks.compress) tasks.push('视频高画质压缩');
   if (activeTasks.merge) tasks.push('视频合并');
   if (activeTasks.trimBatch) tasks.push('片头片尾批量裁剪');
+  if (isDuplicateScanRunning()) tasks.push('重复视频查重');
   const captionTask = getAudioCaptionTask();
   if (captionTask && (captionTask.status === 'running' || captionTask.status === 'canceling')) {
     tasks.push('音频转文字识别');
@@ -434,6 +440,45 @@ app.whenReady().then(async () => {
     }
   });
 
+  setDuplicateScanStateListener((state) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.send('duplicate-scan-state-changed', state);
+        if (state.progress) {
+          win.webContents.send('duplicate-scan-progress', state.progress);
+        }
+      }
+    }
+  });
+
+  setAutoShutdownListener((state) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.webContents.isDestroyed()) {
+        win.webContents.send('auto-shutdown-changed', state);
+      }
+    }
+  });
+
+  setShutdownExecutor(async () => {
+    logInfo('shutdown', 'All background tasks completed; initiating Windows shutdown');
+    allowCloseWithActiveTasks = true;
+    quittingAfterMpvStop = true;
+    stopFolderWatchers();
+    await Promise.allSettled([stopMpv(), stopAudioCaptionTask()]);
+    closeDatabase();
+    try {
+      const child = spawn('shutdown.exe', ['/s', '/t', '0'], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+    } catch (error) {
+      logInfo('shutdown', `Failed to spawn shutdown.exe: ${String(error)}`);
+    }
+    app.quit();
+  });
+
   initMpv(() => mainWindow);
   createWindow();
 
@@ -458,10 +503,12 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (stopBeforeQuitStarted) return;
   stopBeforeQuitStarted = true;
+  cancelAutoShutdown();
   stopFolderWatchers();
   activeTasks.trimScan?.abort();
   activeTasks.trimBatch?.abort();
   activeTasks.duplicateScan?.abort();
+  cancelDuplicateScanTask();
   activeTasks.merge?.controller.abort();
   activeTasks.compress?.abort();
   void Promise.allSettled([stopMpv(), stopAudioCaptionTask()]).finally(() => {

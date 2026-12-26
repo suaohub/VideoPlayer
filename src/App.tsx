@@ -3,6 +3,7 @@ import './themes.css';
 import { Video, ImportProgress, OperationProgress, MediaType, ThumbnailProgress, TrimBackgroundStatus, BackgroundTaskKind } from './types';
 import { api, IS_MOCK } from './api';
 import { TaskCenter } from './components/TaskCenter';
+import { ThemeFxToolbarControl } from './components/ThemeFxToolbarControl';
 import { Toolbar } from './components/Toolbar';
 import { AppSidebar } from './components/AppSidebar';
 import { AppMainView } from './components/AppMainView';
@@ -96,7 +97,7 @@ function App() {
     changeThemePalette(nextPalette);
     if (nextPalette === 'christmas') {
       window.setTimeout(() => {
-        themeFx.triggerXmasBurst(window.innerWidth * 0.5, window.innerHeight * 0.38, '🎄 圣诞夜语已点亮！点左侧迷你圣诞树可摇树放礼花、切灯效、召唤雪橇');
+        themeFx.triggerXmasBurst(window.innerWidth * 0.5, window.innerHeight * 0.38, '🎄 圣诞夜语已点亮！点右上角「圣诞夜语」可摇树放礼花、切灯效、召唤雪橇');
       }, 220);
     }
   }, [themePalette, changeThemePalette, themeFx]);
@@ -196,6 +197,7 @@ function App() {
   const [audioCaptionTask, setAudioCaptionTask] = useState<AudioCaptionTask | null>(null);
   const [captionTaskOpen, setCaptionTaskOpen] = useState(false);
   const [trimBackgroundStatus, setTrimBackgroundStatus] = useState<TrimBackgroundStatus | null>(null);
+  const [analysisDuplicateFocusKey, setAnalysisDuplicateFocusKey] = useState(0);
 
   const hideCompressWorkbenchRef = useRef<() => void>(() => {});
   const setMergeSelectionModeRef = useRef<(active: boolean) => void>(() => {});
@@ -283,7 +285,7 @@ function App() {
   setSidebarFolderTabRef.current = nav.setSidebarFolderTab;
 
   // 主进程推送事件统一订阅（元数据、缩略图、导入、播放器退出、后台任务中心、目录自动监听、音频字幕）
-  const { backgroundTasks } = useBackgroundEvents({
+  const { backgroundTasks, autoShutdown, setAutoShutdown } = useBackgroundEvents({
     activePage: nav.activePage,
     mediaType,
     settingsOpen,
@@ -391,7 +393,7 @@ function App() {
 
   const { compressWorkbench, setCompressWorkbenchOpen, hideCompressWorkbench } = sel;
   const { setMergeTaskOpen } = merge;
-  const { openTrim, openAudioCaptionWorkbench, openHealth } = nav;
+  const { openAnalysis, openTrim, openAudioCaptionWorkbench, openHealth } = nav;
   const { loadLibraryHealth } = health;
 
   const handleNavigateBackgroundTask = useCallback((kind: BackgroundTaskKind) => {
@@ -401,10 +403,11 @@ function App() {
       return;
     }
     if (kind === 'merge') { hideCompressWorkbench(); setMergeTaskOpen(true); return; }
+    if (kind === 'duplicate') { openAnalysis(); setAnalysisDuplicateFocusKey((k) => k + 1); return; }
     if (kind === 'trim') { openTrim(); return; }
     if (kind === 'caption') { openAudioCaptionWorkbench(null); return; }
     if (kind === 'thumbnail') { openHealth(); void loadLibraryHealth(true); }
-  }, [compressWorkbench, setCompressWorkbenchOpen, hideCompressWorkbench, setMergeTaskOpen, openTrim, openAudioCaptionWorkbench, openHealth, loadLibraryHealth, notify]);
+  }, [compressWorkbench, setCompressWorkbenchOpen, hideCompressWorkbench, setMergeTaskOpen, openAnalysis, openTrim, openAudioCaptionWorkbench, openHealth, loadLibraryHealth, notify]);
 
   // 媒体库操作（导入、刷新、播放分发、清理数据、目录管理、收藏与标删）
   const actions = useLibraryActions({
@@ -506,13 +509,37 @@ function App() {
           </div>
         )}
         <Toolbar
+          themeFxSlot={
+            <ThemeFxToolbarControl
+              themePalette={themePalette}
+              xmasLightMode={themeFx.xmasLightMode}
+              poeticFxMode={themeFx.poeticFxMode}
+              musicPlaying={Boolean(playingAudio)}
+              onCycleXmasLightMode={themeFx.cycleXmasLightMode}
+              onTriggerXmasBurst={(x, y, wish) => themeFx.triggerXmasBurst(x, y, wish)}
+              onSummonXmasSleigh={() => { themeFx.setXmasSleighRunId((id) => id + 1); notify('🦌 鲁道夫正拉着圣诞老人雪橇飞来，快点击捕捉彩蛋！', 'info'); }}
+              onCyclePoeticFxMode={themeFx.cyclePoeticFxMode}
+              onTriggerPoeticBurst={(x, y, wish) => themeFx.triggerPoeticBurst(x, y, wish)}
+              onSummonPoeticFlyer={(notice) => { themeFx.setPoeticSummonRunId((id) => id + 1); if (notice) notify(notice, 'info'); }}
+              onNotify={notify}
+            />
+          }
           taskCenterSlot={
             <TaskCenter
               tasks={backgroundTasks}
+              autoShutdown={autoShutdown}
               onNavigateTask={handleNavigateBackgroundTask}
-              onCancelTask={(taskId) => { void api.cancelBackgroundTask(taskId); }}
-              onDismissTask={(taskId) => { void api.dismissBackgroundTask(taskId); }}
+              onCancelTask={(id) => { void api.cancelBackgroundTask(id); }}
+              onDismissTask={(id) => { void api.dismissBackgroundTask(id); }}
               onDismissCompleted={() => { void api.dismissCompletedBackgroundTasks(); }}
+              onToggleAutoShutdown={(enabled) => {
+                void api.setAutoShutdown(enabled).then((next) => {
+                  setAutoShutdown(next);
+                  notify(next.armed ? (next.activeTaskCount > 0 ? '已开启：全部后台任务完成后将倒计时 60 秒自动关机' : '已开启自动关机待命：将在下一次后台任务全部完成后关机') : '已取消任务完成后自动关机', next.armed ? 'warning' : 'info');
+                });
+              }}
+              onCancelAutoShutdown={() => { void api.cancelAutoShutdown().then((next) => { setAutoShutdown(next); notify('已取消自动关机', 'info'); }); }}
+              onExecuteShutdownNow={() => { void api.executeShutdownNow(); }}
             />
           }
           captionTaskStatus={audioCaptionTask && !backgroundTasks.some((task) => task.kind === 'caption') && (
@@ -606,6 +633,7 @@ function App() {
               compressWorkbenchOpen={sel.compressWorkbenchOpen}
               compressBackgroundStatus={sel.compressBackgroundStatus}
               trimBackgroundStatus={trimBackgroundStatus}
+              duplicateScanTask={backgroundTasks.find((t) => t.kind === 'duplicate') ?? null}
               audioCaptionTask={audioCaptionTask}
               overviewVideoCount={overviewVideoCount}
               videoCount={videoCount}
@@ -625,14 +653,10 @@ function App() {
               organizeCategories={organize.organizeCategories}
               organizePreviewCategoryId={organize.organizePreviewCategoryId}
               organizePreviewLoading={organize.organizePreviewLoading}
-              themePalette={themePalette}
-              xmasLightMode={themeFx.xmasLightMode}
-              poeticFxMode={themeFx.poeticFxMode}
-              musicPlaying={Boolean(playingAudio)}
               onOpenOverview={nav.openOverview}
               onOpenLibrary={nav.openLibrary}
               onOpenFavorites={nav.openFavorites}
-              onOpenAnalysis={nav.openAnalysis}
+              onOpenAnalysis={() => { setAnalysisDuplicateFocusKey(0); nav.openAnalysis(); }}
               onOpenTrim={nav.openTrim}
               onOpenCaptions={() => nav.openAudioCaptionWorkbench(null)}
               onOpenCompressWorkbench={() => {
@@ -680,19 +704,6 @@ function App() {
               onOpenFolder={actions.handleOpenFolder}
               onToggleFolderLocked={actions.handleToggleFolderLocked}
               onSelectPreviewCategory={organize.setOrganizePreviewCategoryId}
-              onCycleXmasLightMode={themeFx.cycleXmasLightMode}
-              onTriggerXmasBurst={(x, y, wish) => themeFx.triggerXmasBurst(x, y, wish)}
-              onSummonXmasSleigh={() => {
-                themeFx.setXmasSleighRunId((id) => id + 1);
-                notify('🦌 鲁道夫正拉着圣诞老人雪橇飞来，快点击捕捉彩蛋！', 'info');
-              }}
-              onCyclePoeticFxMode={themeFx.cyclePoeticFxMode}
-              onTriggerPoeticBurst={(x, y, wish) => themeFx.triggerPoeticBurst(x, y, wish)}
-              onSummonPoeticFlyer={(notice) => {
-                themeFx.setPoeticSummonRunId((id) => id + 1);
-                if (notice) notify(notice, 'info');
-              }}
-              onNotify={notify}
               onOpenHealth={nav.openHealth}
               onOpenRecycleBin={nav.openRecycleBin}
             />
@@ -777,6 +788,7 @@ function App() {
             trimVisited={nav.trimVisited}
             captionsVisited={nav.captionsVisited}
             captionsInitialFolderId={nav.captionsInitialFolderId}
+            analysisDuplicateFocusKey={analysisDuplicateFocusKey}
             audioCaptionTask={audioCaptionTask}
             libraryHealth={health.libraryHealth}
             healthError={health.healthError}

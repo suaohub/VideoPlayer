@@ -261,8 +261,15 @@ export interface VideoFilter {
   offset?: number;
 }
 
-export type BackgroundTaskKind = 'compress' | 'merge' | 'trim' | 'caption' | 'thumbnail';
+export type BackgroundTaskKind = 'compress' | 'merge' | 'trim' | 'caption' | 'thumbnail' | 'duplicate';
 export type BackgroundTaskStatus = 'running' | 'paused' | 'canceling' | 'completed' | 'failed' | 'canceled';
+
+export interface AutoShutdownState {
+  armed: boolean;
+  waitingForTasks: boolean;
+  countdownSec: number | null;
+  activeTaskCount: number;
+}
 
 export interface BackgroundTaskSummary {
   id: string;
@@ -397,6 +404,14 @@ export interface DuplicateScanResult {
   canceled?: boolean;
 }
 
+export interface DuplicateScanTaskState {
+  running: boolean;
+  progress: DuplicateScanProgress | null;
+  result: DuplicateScanResult | null;
+  error: string;
+  startedAt: number | null;
+}
+
 // Electron API 类型
 export interface ElectronAPI {
   getPlayerShortcuts: () => Promise<ShortcutCheck>;
@@ -475,9 +490,12 @@ export interface ElectronAPI {
   getTags: (mediaType?: MediaType) => Promise<Tag[]>;
   getFileAnalysis: () => Promise<import('./fileAnalysis').FileAnalysisData>;
   getHoverPreview: (videoId: number) => Promise<HoverPreviewResult>;
-  scanDuplicateVideos: () => Promise<DuplicateScanResult>;
+  scanDuplicateVideos: (forceRestart?: boolean) => Promise<DuplicateScanResult>;
   cancelDuplicateScan: () => Promise<void>;
+  getDuplicateScanState: () => Promise<DuplicateScanTaskState>;
+  syncDuplicateScanMarked: (videoIds: number[]) => Promise<void>;
   onDuplicateScanProgress: (cb: (progress: DuplicateScanProgress) => void) => (() => void) | void;
+  onDuplicateScanStateChanged: (cb: (state: DuplicateScanTaskState) => void) => (() => void) | void;
   scanIntroOutroGroups: (options: TrimScanOptions) => Promise<TrimScanResult>;
   cancelIntroOutroScan: () => Promise<void>;
   onIntroOutroScanProgress: (cb: (progress: TrimScanProgress) => void) => (() => void) | void;
@@ -591,6 +609,11 @@ export interface ElectronAPI {
   dismissBackgroundTask: (taskId: string) => Promise<void>;
   dismissCompletedBackgroundTasks: () => Promise<void>;
   onBackgroundTasksChanged: (cb: (tasks: BackgroundTaskSummary[]) => void) => (() => void) | void;
+  getAutoShutdownState: () => Promise<AutoShutdownState>;
+  setAutoShutdown: (enabled: boolean) => Promise<AutoShutdownState>;
+  cancelAutoShutdown: () => Promise<AutoShutdownState>;
+  executeShutdownNow: () => Promise<{ success: boolean; error?: string }>;
+  onAutoShutdownChanged: (cb: (state: AutoShutdownState) => void) => (() => void) | void;
   getDbBackups: () => Promise<DbBackupSummary>;
   createDbBackup: () => Promise<{ success: boolean; backup?: DbBackupItem; error?: string }>;
   exportDbBackup: () => Promise<{ success: boolean; canceled?: boolean; filePath?: string; sizeBytes?: number; error?: string }>;

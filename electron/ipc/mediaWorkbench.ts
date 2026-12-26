@@ -6,7 +6,7 @@ import type { MergeOutputSettings } from '../../src/mergeOutput';
 import type { CompressSettings, TrimBatchRequest, TrimScanOptions } from '../../src/types';
 import { compressVideoFile } from '../compress';
 import { getDb } from '../db';
-import { scanDuplicateVideos } from '../duplicates';
+import { cancelDuplicateScanTask, getDuplicateScanState, startDuplicateScanTask, syncDuplicateScanMarkedIds } from '../duplicateScanTask';
 import { measureFileStorage } from '../fileStorage';
 import { getHoverPreviewSprite } from '../hoverPreview';
 import { executeIntroOutroTrimBatch, scanIntroOutroGroups } from '../introOutroTrim';
@@ -291,29 +291,17 @@ export function registerMediaWorkbenchIpc(ctx: IpcContext): void {
   });
 
   ipcMain.handle('cancel-duplicate-scan', async () => {
-    ctx.activeTasks.duplicateScan?.abort();
+    cancelDuplicateScanTask();
   });
 
-  ipcMain.handle('scan-duplicate-videos', async (event) => {
-    if (ctx.activeTasks.duplicateScan) {
-      ctx.activeTasks.duplicateScan.abort();
-    }
-    const controller = new AbortController();
-    ctx.activeTasks.duplicateScan = controller;
-    const sender = event.sender;
-    const onDestroyed = () => controller.abort();
-    sender.once('destroyed', onDestroyed);
-    try {
-      return await scanDuplicateVideos({
-        signal: controller.signal,
-        onProgress: (progress) => {
-          if (!sender.isDestroyed()) sender.send('duplicate-scan-progress', progress);
-        },
-      });
-    } finally {
-      sender.removeListener('destroyed', onDestroyed);
-      if (ctx.activeTasks.duplicateScan === controller) ctx.activeTasks.duplicateScan = null;
-    }
+  ipcMain.handle('get-duplicate-scan-state', () => getDuplicateScanState());
+
+  ipcMain.handle('sync-duplicate-scan-marked', (_event, videoIds: number[]) => {
+    if (Array.isArray(videoIds)) syncDuplicateScanMarkedIds(videoIds);
+  });
+
+  ipcMain.handle('scan-duplicate-videos', async (_event, forceRestart = false) => {
+    return startDuplicateScanTask(Boolean(forceRestart));
   });
 
   // ---------- 片头片尾智能识别、无损跳过与批量裁剪 ----------

@@ -40,6 +40,7 @@ import brandMarkUrl from '../../assets/medianest-mark.svg';
 
 interface ToolbarProps {
   taskCenterSlot?: ReactNode;
+  themeFxSlot?: ReactNode;
   captionTaskStatus?: ReactNode;
   theme: Theme;
   onThemeChange: (t: Theme) => void;
@@ -123,6 +124,7 @@ const ICON = { size: 16, strokeWidth: 1.8 } as const;
 
 function Toolbar({
   taskCenterSlot,
+  themeFxSlot,
   captionTaskStatus,
   theme,
   onThemeChange,
@@ -240,6 +242,7 @@ function Toolbar({
           </div>
         </div>
         <div className="titlebar-spacer" />
+        {themeFxSlot}
         {taskCenterSlot}
         {captionTaskStatus && <div className="caption-task-titlebar-slot">{captionTaskStatus}</div>}
         <div className="window-controls" style={{ WebkitAppRegion: 'no-drag' }}>

@@ -141,6 +141,7 @@ export interface AppMainViewProps {
   trimVisited: boolean;
   captionsVisited: boolean;
   captionsInitialFolderId: number | null;
+  analysisDuplicateFocusKey: number;
   audioCaptionTask: AudioCaptionTask | null;
   libraryHealth: MediaLibraryHealth | null;
   healthError: string | null;
@@ -288,6 +289,7 @@ export function AppMainView({
   trimVisited,
   captionsVisited,
   captionsInitialFolderId,
+  analysisDuplicateFocusKey,
   audioCaptionTask,
   libraryHealth,
   healthError,
@@ -420,6 +422,8 @@ export function AppMainView({
             <FileAnalysis
               revision={[importing, refreshing, organizing, operationProgress?.kind ?? '', videoCount, folders.length, markedForDeletionCount].join(':')}
               unmountedDrives={unmountedDrives}
+              initialViewMode={analysisDuplicateFocusKey > 0 ? 'duplicates' : undefined}
+              initialViewRequestKey={analysisDuplicateFocusKey}
               onImport={onImport}
               onOpenFolder={onOpenFolder}
               onPlayFile={(file) => {

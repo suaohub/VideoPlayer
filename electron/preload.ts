@@ -158,12 +158,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ),
   getFileAnalysis: () => ipcRenderer.invoke('get-file-analysis'),
   getHoverPreview: (videoId: number) => ipcRenderer.invoke('get-hover-preview', videoId),
-  scanDuplicateVideos: () => ipcRenderer.invoke('scan-duplicate-videos'),
+  scanDuplicateVideos: (forceRestart?: boolean) => ipcRenderer.invoke('scan-duplicate-videos', Boolean(forceRestart)),
   cancelDuplicateScan: () => ipcRenderer.invoke('cancel-duplicate-scan'),
+  getDuplicateScanState: () => ipcRenderer.invoke('get-duplicate-scan-state'),
+  syncDuplicateScanMarked: (videoIds: number[]) => ipcRenderer.invoke('sync-duplicate-scan-marked', videoIds),
   onDuplicateScanProgress: (callback: (progress: DuplicateScanProgress) => void) => {
     const listener = (_: Electron.IpcRendererEvent, progress: DuplicateScanProgress) => callback(progress);
     ipcRenderer.on('duplicate-scan-progress', listener);
     return () => ipcRenderer.removeListener('duplicate-scan-progress', listener);
+  },
+  onDuplicateScanStateChanged: (callback: (state: import('../src/types').DuplicateScanTaskState) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, state: import('../src/types').DuplicateScanTaskState) => callback(state);
+    ipcRenderer.on('duplicate-scan-state-changed', listener);
+    return () => ipcRenderer.removeListener('duplicate-scan-state-changed', listener);
   },
   scanIntroOutroGroups: (options: TrimScanOptions) => ipcRenderer.invoke('scan-intro-outro-groups', options),
   cancelIntroOutroScan: () => ipcRenderer.invoke('cancel-intro-outro-scan'),
@@ -295,6 +302,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = (_: Electron.IpcRendererEvent, tasks: import('../src/types').BackgroundTaskSummary[]) => callback(tasks);
     ipcRenderer.on('background-tasks-changed', listener);
     return () => ipcRenderer.removeListener('background-tasks-changed', listener);
+  },
+  getAutoShutdownState: () => ipcRenderer.invoke('get-auto-shutdown-state'),
+  setAutoShutdown: (enabled: boolean) => ipcRenderer.invoke('set-auto-shutdown', enabled),
+  cancelAutoShutdown: () => ipcRenderer.invoke('cancel-auto-shutdown'),
+  executeShutdownNow: () => ipcRenderer.invoke('execute-shutdown-now'),
+  onAutoShutdownChanged: (callback: (state: import('../src/types').AutoShutdownState) => void) => {
+    const listener = (_: Electron.IpcRendererEvent, state: import('../src/types').AutoShutdownState) => callback(state);
+    ipcRenderer.on('auto-shutdown-changed', listener);
+    return () => ipcRenderer.removeListener('auto-shutdown-changed', listener);
   },
   getDbBackups: () => ipcRenderer.invoke('get-db-backups'),
   createDbBackup: () => ipcRenderer.invoke('create-db-backup'),
