@@ -1,6 +1,8 @@
 # Dependencies
 node_modules/
 /media-tools/hevc/
+/media-tools/mpv/
+/media-tools/ffmpeg/
 
 # Build outputs
 dist/

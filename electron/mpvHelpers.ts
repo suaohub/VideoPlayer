@@ -4,12 +4,11 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unl
 import { join } from 'path';
 import type * as net from 'net';
 import { getSetting } from './queries';
+import { resolveMpvBinary } from './mediaTools';
 import { getPlayerShortcuts } from './shortcuts';
 import { electronAccelerator } from '../src/shortcuts';
 
 declare const __dirname: string;
-
-const DEFAULT_WINDOWS_MPV = 'C:\\Program Files\\MPV Player\\mpv.exe';
 
 // mpv 是独立进程，不能读取 app.asar 内的脚本；安装版必须优先使用
 // electron-builder extraResources 放到 resources/osc.lua 的外部文件。
@@ -28,9 +27,7 @@ export const OSC_SCRIPT = process.env.NODE_ENV === 'development' && existsSync(s
       : sourceOscScript;
 
 export function resolveMpvBin(): string {
-  if (process.env.MPV_BIN) return process.env.MPV_BIN;
-  if (existsSync(DEFAULT_WINDOWS_MPV)) return DEFAULT_WINDOWS_MPV;
-  return 'mpv';
+  return resolveMpvBinary();
 }
 
 export function writeRuntimeLog(message: string): void {

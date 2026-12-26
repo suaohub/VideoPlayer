@@ -931,10 +931,11 @@ export const api = {
     return window.electronAPI.executeShutdownNow();
   },
   onAutoShutdownChanged(cb: (state: import('./types').AutoShutdownState) => void) {
-    if (!USE_MOCK && window.electronAPI?.onAutoShutdownChanged) {
-      return window.electronAPI.onAutoShutdownChanged(cb);
-    }
-    return undefined;
+    return !USE_MOCK ? window.electronAPI?.onAutoShutdownChanged?.(cb) : undefined;
+  },
+  async getMediaToolchainStatus(): Promise<import('./types').MediaToolchainStatus> {
+    if (USE_MOCK) return { checkedAt: Date.now(), allBundled: true, tools: [{ name: 'mpv', source: 'bundled', path: 'resources/media-tools/mpv/mpv.exe', available: true, version: 'mpv 0.42.0 (mock)' }, { name: 'ffmpeg', source: 'bundled', path: 'resources/media-tools/ffmpeg/bin/ffmpeg.exe', available: true, version: 'ffmpeg 9.0.2 (mock)' }, { name: 'ffprobe', source: 'bundled', path: 'resources/media-tools/ffmpeg/bin/ffprobe.exe', available: true, version: 'ffprobe 9.0.2 (mock)' }] };
+    return window.electronAPI.getMediaToolchainStatus();
   },
   async getDbBackups(): Promise<import('./types').DbBackupSummary> {
     if (USE_MOCK) return { backupDir: '', dbSizeBytes: 0, backups: [] };

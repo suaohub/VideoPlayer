@@ -271,6 +271,23 @@ export interface AutoShutdownState {
   activeTaskCount: number;
 }
 
+export type MediaToolName = 'mpv' | 'ffmpeg' | 'ffprobe';
+export type MediaToolSource = 'bundled' | 'env' | 'system' | 'missing';
+
+export interface MediaToolInfo {
+  name: MediaToolName;
+  source: MediaToolSource;
+  path: string;
+  available: boolean;
+  version: string | null;
+}
+
+export interface MediaToolchainStatus {
+  checkedAt: number;
+  allBundled: boolean;
+  tools: MediaToolInfo[];
+}
+
 export interface BackgroundTaskSummary {
   id: string;
   kind: BackgroundTaskKind;
@@ -614,6 +631,7 @@ export interface ElectronAPI {
   cancelAutoShutdown: () => Promise<AutoShutdownState>;
   executeShutdownNow: () => Promise<{ success: boolean; error?: string }>;
   onAutoShutdownChanged: (cb: (state: AutoShutdownState) => void) => (() => void) | void;
+  getMediaToolchainStatus: () => Promise<MediaToolchainStatus>;
   getDbBackups: () => Promise<DbBackupSummary>;
   createDbBackup: () => Promise<{ success: boolean; backup?: DbBackupItem; error?: string }>;
   exportDbBackup: () => Promise<{ success: boolean; canceled?: boolean; filePath?: string; sizeBytes?: number; error?: string }>;

@@ -1035,6 +1035,109 @@
   flex-shrink: 0;
 }
 
+/* 核心媒体工具链状态 */
+.health-toolchain-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid color-mix(in srgb, var(--line-subtle) 80%, transparent);
+}
+
+.health-toolchain-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 16px;
+}
+
+.health-toolchain-row + .health-toolchain-row {
+  border-top: 1px solid color-mix(in srgb, var(--line-subtle) 70%, transparent);
+}
+
+.health-toolchain-icon {
+  margin-top: 2px;
+  color: var(--success, #22c55e);
+  flex-shrink: 0;
+}
+
+.health-toolchain-row.is-missing .health-toolchain-icon {
+  color: var(--danger, #ef4444);
+}
+
+.health-toolchain-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.health-toolchain-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.health-toolchain-title strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.health-toolchain-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.health-toolchain-badge.is-bundled {
+  color: var(--success, #22c55e);
+  background: color-mix(in srgb, var(--success, #22c55e) 14%, transparent);
+}
+
+.health-toolchain-badge.is-env,
+.health-toolchain-badge.is-system {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.health-toolchain-badge.is-missing {
+  color: var(--danger, #ef4444);
+  background: color-mix(in srgb, var(--danger, #ef4444) 14%, transparent);
+}
+
+.health-toolchain-ver {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.health-toolchain-role {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.health-toolchain-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: var(--text-tertiary);
+  font-family: Consolas, 'Cascadia Code', monospace;
+  font-size: 11px;
+  overflow: hidden;
+}
+
+.health-toolchain-path svg {
+  flex-shrink: 0;
+}
+
+.health-toolchain-path span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 @container health (max-width: 900px) {
   .health-metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

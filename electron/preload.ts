@@ -307,6 +307,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setAutoShutdown: (enabled: boolean) => ipcRenderer.invoke('set-auto-shutdown', enabled),
   cancelAutoShutdown: () => ipcRenderer.invoke('cancel-auto-shutdown'),
   executeShutdownNow: () => ipcRenderer.invoke('execute-shutdown-now'),
+  getMediaToolchainStatus: () => ipcRenderer.invoke('get-media-toolchain-status'),
   onAutoShutdownChanged: (callback: (state: import('../src/types').AutoShutdownState) => void) => {
     const listener = (_: Electron.IpcRendererEvent, state: import('../src/types').AutoShutdownState) => callback(state);
     ipcRenderer.on('auto-shutdown-changed', listener);

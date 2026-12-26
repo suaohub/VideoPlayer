@@ -1,6 +1,9 @@
-# Optional External Media Tools
+# Bundled External Media Tools
 
 This directory is packaged into `resources/media-tools/` by `electron-builder`.
 
-- Optional local HEVC-enabled `ffmpeg.exe` binaries can be placed under `media-tools/hevc/ffmpeg.exe` for hardware/software HEVC merge and compression acceleration.
-- Large binaries under `media-tools/hevc/` are ignored by Git (`.gitignore`) and are not required for building or running MediaNest; when absent, MediaNest automatically falls back to `FFMPEG_BIN`, WinGet FFmpeg installations, or `ffmpeg` on `PATH`.
+- `media-tools/mpv/`: Windows x64 portable `mpv.exe` + runtime DLLs (`d3dcompiler_43.dll`) and license.
+- `media-tools/ffmpeg/bin/`: Windows x64 `ffmpeg.exe` + `ffprobe.exe` (with `libx264` / `libx265` / NVENC / QSV / AMF support) and any shared DLLs.
+- Large binaries under `media-tools/mpv/`, `media-tools/ffmpeg/`, and legacy `media-tools/hevc/` are ignored by Git (`.gitignore`).
+- Run `npm run prepare:tools` locally (copies & verifies from local tools, or pass `--download` to fetch official Windows x64 releases) before `npm run dist`.
+- When bundled binaries are absent in development, MediaNest automatically falls back to `MPV_BIN` / `FFMPEG_BIN` / `FFPROBE_BIN`, WinGet/standard Windows paths, or `PATH`.

@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CacheCategoryKey, CacheUsageSummary, DbBackupSummary, MediaLibraryHealth, MetadataGenerationProgress, ThumbnailProgress } from '../types';
+import { MediaToolchainCard } from './MediaToolchainCard';
 import './LibraryHealth.css';
 
 interface LibraryHealthProps {
@@ -729,6 +730,8 @@ export function LibraryHealth({
             )}
           </div>
         </section>
+
+        <MediaToolchainCard />
 
         <section className="health-section" id="health-db-backups">
           <div className="health-log-card health-backup-card">

@@ -10,6 +10,7 @@ import {
 } from '../dbBackup';
 import { stopFolderWatchers, syncFolderWatchers } from '../folderWatcher';
 import { getLogDir, logError, logInfo } from '../logger';
+import { inspectMediaToolchain } from '../mediaTools';
 import { stopMpv } from '../mpv';
 import { getSetting, setSetting } from '../queries';
 import {
@@ -105,6 +106,7 @@ export function registerSystemIpc(ctx: IpcContext): void {
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   });
+  ipcMain.handle('get-media-toolchain-status', () => inspectMediaToolchain());
 
   // ---------- SQLite 在线备份 / 恢复 / 诊断日志 ----------
   ipcMain.handle('get-db-backups', async () => listDbBackups());

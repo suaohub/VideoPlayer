@@ -76,9 +76,10 @@ MediaNest/
   - `thumb://`：仅限缩略图缓存目录内的 `.jpg`；
   - `comic://`：经 [pathGuard.ts](file:///d:/CodeStore/VideoPlayer/electron/pathGuard.ts) 校验位于已导入媒体库或缓存内且为图片扩展名；压缩包漫画经 `comic:///archive?file=...&entry=...` 二次校验源归档路径白名单、防路径穿越与图片扩展名后流式解压返回；
   - `media://`：`wallpaper` 与 `compare` 受主进程内存路径白名单保护，`stream/<id>` 仅按数据库 `videos.id` 解析。
-- **外部工具自动探测**：
-  - **mpv**：`MPV_BIN` → `C:\Program Files\MPV Player\mpv.exe` → `PATH`；
-  - **FFmpeg / ffprobe**（[electron/mediaTools.ts](file:///d:/CodeStore/VideoPlayer/electron/mediaTools.ts)）：`FFMPEG_BIN`/`FFPROBE_BIN` → `resources/media-tools` → 常见安装目录 → 动态扫描 `%LOCALAPPDATA%\Microsoft\WinGet\Packages` 与 `WinGet\Links` → `PATH`。
+- **外部工具内置优先与自动回退**（[electron/mediaTools.ts](file:///d:/CodeStore/VideoPlayer/electron/mediaTools.ts)）：
+  - **mpv**：`MPV_BIN` → **内置 `resources/media-tools/mpv/mpv.exe`** → 开发目录 `media-tools/mpv/mpv.exe` → `C:\Program Files\MPV Player\mpv.exe` → `PATH`；
+  - **FFmpeg / ffprobe**：`FFMPEG_BIN`/`FFPROBE_BIN` → **内置 `resources/media-tools/ffmpeg/bin/`** → 兼容旧路径 `media-tools/hevc/` → 常见安装目录 → 动态扫描 WinGet → `PATH`。
+  - 本地或 CI 发布前可执行 `npm run prepare:tools`（或 `--download`）自动整理并校验内置工具，在「健康中心 → 核心媒体工具链」实时查看来源与版本。
 
 ---
 
@@ -114,7 +115,8 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 | 命令 | 覆盖范围 |
 | --- | --- |
 | `npm test` | 本地核心测试集：`test:ci` + `test:comic-cache` |
-| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:tasks`、`test:thumbnails`、`test:captions`、`test:merge`、`test:epub-cbz` |
+| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:tasks`、`test:tools`、`test:thumbnails`、`test:captions`、`test:merge`、`test:epub-cbz` |
+| `npm run test:tools` | 内置优先工具链解析（`env` > `bundled` > `system`）与 HEVC FFmpeg 发现回归 |
 | `npm run test:tasks` | 后台任务中心重型任务登记、重复查重任务与完成后自动关机状态机/倒计时回归 |
 | `npm run test:epub-cbz` | 零依赖 ZIP/EPUB 2/3 章节正文提取、CBZ/ZIP 漫画归档识别与防路径穿越回归 |
 | `npm run test:db-hardening` | 外键约束、孤儿记录自愈、FTS5 trigram 检索与在线热备份（检测到 Node/Electron ABI 不一致时自动切换 `ELECTRON_RUN_AS_NODE=1` 执行） |
@@ -130,7 +132,7 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 
 ### CI 流程（[.github/workflows/ci.yml](file:///d:/CodeStore/VideoPlayer/.github/workflows/ci.yml)）
 - 每次 push / PR 到 `main`/`master` 在 `windows-latest` 执行：`npm ci` → `npm run build` → `npm run test:ci`（覆盖 DB、mpv 输入、快捷键、缩略图生命周期、播放期 I/O 让路、音频转写任务、视频合并核心）。
-- 推送 `v*` 标签时自动执行 `electron-builder --win --x64 --publish never` 并上传安装程序产物。`media-tools/README.md` 保证空工具目录下 `extraResources` 始终存在；如需本地打包内置 HEVC FFmpeg，可将二进制放入 `media-tools/hevc/ffmpeg.exe`（默认已被 `.gitignore` 忽略）。
+- 推送 `v*` 标签时自动执行 `node scripts/prepare-media-tools.mjs --download` 准备内置 `mpv` 与 `FFmpeg/ffprobe`，随后运行 `electron-builder --win --x64 --publish never` 并上传开箱即用的完整安装程序产物。`media-tools/README.md` 保证空工具目录下 `extraResources` 始终存在；二进制目录 `media-tools/mpv/` 与 `media-tools/ffmpeg/` 由 `.gitignore` 忽略不入库。
 
 ---
 
