@@ -1,4 +1,4 @@
-# MediaNest 开发指南与架构文档（v1.10.0）
+# MediaNest 开发指南与架构文档（v1.10.1）
 
 > 本文档面向参与或接手开发的工程师。MediaNest 仅面向 **Windows x64**，主路径不维护 macOS/Linux 兼容分支。
 
@@ -36,7 +36,7 @@ MediaNest/
 │   ├── mpv.ts / mpvHelpers.ts / mpvInput.ts / osc.lua / shortcuts.ts
 │   ├── thumbnail.ts / thumbnailQueue.ts / thumbnailFailures.ts / mediaMetadata.ts
 │   ├── mediaTools.ts           # FFmpeg/ffprobe 与可选 HEVC FFmpeg 动态探测
-│   ├── merge.ts / compress.ts / duplicates.ts / introOutroTrim.ts / introOutroFingerprints.ts / hoverPreview.ts
+│   ├── merge.ts / compress.ts / duplicates.ts / duplicateScanTask.ts / introOutroTrim.ts / introOutroFingerprints.ts / hoverPreview.ts
 │   ├── zipReader.ts / epub.ts  # 零依赖纯 Node ZIP/ZIP64 解析与 EPUB 2/3 目录、正文与封面提取
 │   ├── comics.ts / comicArchive.ts / comicReadingCache.ts / musicArtwork.ts
 │   ├── audioTranscription.ts / audioCaptionTasks.ts
@@ -62,7 +62,7 @@ MediaNest/
 │   │   ├── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
 │   │   ├── useBackgroundEvents.ts      # 主进程推送事件统一订阅（导入/缩略图/任务中心/目录监听/字幕）
 │   │   └── useLibraryActions.tsx       # 媒体库导入、刷新、播放分发、清理、目录管理与收藏/标删
-│   ├── components/             # AppMainView、AppSidebar（含 AppSidebarCollections）、AppOverlays、AppShellBackdrop、CommandPalette（Ctrl+K 全局面板）、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays 及 categoryTooltip/keyboardNav hooks）、TextReader（含 TextReaderPanels/useTextReaderBookFlip/useTextReaderTts/TextReaderTtsControl）、ComicReader、MusicPlayer（拆出 MiniPlayer/LyricsPanel/QueueDrawer）、FileAnalysis（拆出 Detail/Duplicates）、IntroOutroTrimView（拆出 GroupList/MarkerPanel/AdvancedDrawer/MembersList）、AudioCaptionView（拆出 ConfigSidebar/TrackList）及各懒加载工作台
+│   ├── components/             # AppMainView、AppSidebar（含 AppSidebarCollections）、AppOverlays、AppShellBackdrop、CommandPalette（Ctrl+K 全局面板）、TaskCenter（含任务完成后自动关机倒计时）、ThemeFxToolbarControl（顶栏主题氛围气泡）、ShortcutSettings（重构后的分组键帽快捷键配置）、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays 及 categoryTooltip/keyboardNav hooks）、TextReader（含 TextReaderPanels/useTextReaderBookFlip/useTextReaderTts/TextReaderTtsControl）、ComicReader、MusicPlayer（拆出 MiniPlayer/LyricsPanel/QueueDrawer）、FileAnalysis（拆出 Detail/Duplicates）、IntroOutroTrimView（拆出 GroupList/MarkerPanel/AdvancedDrawer/MembersList）、AudioCaptionView（拆出 ConfigSidebar/TrackList）及各懒加载工作台
 │   └── masonry.ts / listLayout.ts / spatialNav.ts / treemap.ts / compressAdvice.ts / merge*.ts
 ├── media-tools/                # 可选外部工具目录（media-tools/hevc/ 由 .gitignore 忽略）
 ├── scripts/                    # 单元/集成测试运行脚本与辅助工具
@@ -114,7 +114,8 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 | 命令 | 覆盖范围 |
 | --- | --- |
 | `npm test` | 本地核心测试集：`test:ci` + `test:comic-cache` |
-| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:thumbnails`、`test:captions`、`test:merge`、`test:epub-cbz` |
+| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:tasks`、`test:thumbnails`、`test:captions`、`test:merge`、`test:epub-cbz` |
+| `npm run test:tasks` | 后台任务中心重型任务登记、重复查重任务与完成后自动关机状态机/倒计时回归 |
 | `npm run test:epub-cbz` | 零依赖 ZIP/EPUB 2/3 章节正文提取、CBZ/ZIP 漫画归档识别与防路径穿越回归 |
 | `npm run test:db-hardening` | 外键约束、孤儿记录自愈、FTS5 trigram 检索与在线热备份（检测到 Node/Electron ABI 不一致时自动切换 `ELECTRON_RUN_AS_NODE=1` 执行） |
 | `npm run test:mpv-input` | mpv 输入绑定、旋转/镜像、回车退出与最小化任务栏行为 |
