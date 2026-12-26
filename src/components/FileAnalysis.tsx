@@ -1,28 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle2,
   ChevronRight,
-  Columns2,
   Copy,
-  File,
-  Film,
   FolderOpen,
-  Images,
   LayoutGrid,
   ListOrdered,
-  Loader2,
-  Minimize2,
-  Music2,
-  Play,
   RefreshCw,
-  RotateCcw,
   Search,
-  ShieldCheck,
-  Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
 import { api } from '../api';
@@ -39,17 +24,29 @@ import {
   ANALYSIS_LABELS,
   analysisKind,
   analyzeStorage,
-  emptyBreakdown,
   formatStorage,
   storageTotal,
-  type AnalysisKind,
   type FileAnalysisData,
-  type StorageBreakdown,
   type StorageFile,
 } from '../fileAnalysis';
 import { layoutTreemap } from '../treemap';
 import { exactBytes } from '../formatBytes';
-import { VideoCompareModal, type CompareItem, type CompareModalLabels } from './VideoCompareModal';
+import { VideoCompareModal, type CompareItem } from './VideoCompareModal';
+import {
+  dominantKind,
+  DUP_COMPARE_LABELS,
+  fileBreakdown,
+  formatDupCodec,
+  formatPercent,
+  KIND_COLORS,
+  KindIcon,
+  normalizeAnalysisPath,
+  recomputeDuplicateResult,
+  type AnalysisViewMode,
+  type Entry,
+} from './fileAnalysisUtils';
+import { FileAnalysisDetailBar, FileAnalysisTopList } from './FileAnalysisDetail';
+import { FileAnalysisDuplicates } from './FileAnalysisDuplicates';
 import './FileAnalysis.css';
 
 interface Props {
@@ -62,120 +59,6 @@ interface Props {
   onToggleMarkForDeletion?: (fileId: number) => Promise<void> | void;
   onImport: () => void;
 }
-
-interface Entry {
-  key: string;
-  name: string;
-  path: string;
-  bytes: number;
-  count: number;
-  folder?: Folder;
-  file?: StorageFile;
-  value: StorageBreakdown;
-  dominant: AnalysisKind;
-  childCount: number;
-  previews: { key: string; bytes: number; name: string }[];
-}
-
-type AnalysisViewMode = 'treemap' | 'top' | 'duplicates';
-
-const KIND_COLORS: Record<AnalysisKind, string> = {
-  video: '#4b83f2',
-  audio: '#2ba98a',
-  text: '#d6953b',
-  comic: '#8c6ce6',
-};
-
-const DUP_COMPARE_LABELS: CompareModalLabels = {
-  dialogAriaLabel: '重复视频双画面同步对比',
-  titleTag: '重复视频同步对比',
-  leftBadge: '待清理副本',
-  rightBadge: '推荐保留',
-  leftAudio: '听副本',
-  rightAudio: '听推荐版',
-  leftMpvTitle: '用内置 mpv 单独播放待清理副本',
-  rightMpvTitle: '用内置 mpv 单独播放推荐保留版',
-  leftFallbackBtn: '用 mpv 播放副本',
-  rightFallbackBtn: '用 mpv 播放推荐版',
-  keepAction: '保留两者',
-  keepNextAction: '保留两者，下一个',
-  trashAction: '副本标记删除',
-  recycledTag: '副本已标记删除',
-  hideDeltaRatio: true,
-};
-
-function formatDupDuration(sec: number | null): string {
-  if (!sec || !Number.isFinite(sec)) return '';
-  const total = Math.floor(sec);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function formatDupCodec(codec: string | null): string {
-  if (!codec) return '';
-  const c = codec.toLowerCase();
-  if (c === 'hevc' || c === 'h265') return 'HEVC';
-  if (c === 'h264' || c === 'avc') return 'H.264';
-  if (c === 'av1') return 'AV1';
-  if (c === 'vp9') return 'VP9';
-  return codec.toUpperCase();
-}
-
-function recomputeDuplicateResult(prev: DuplicateScanResult, toggledIds: Set<number>): DuplicateScanResult {
-  let totalReclaimable = 0;
-  const groups = prev.groups.map((group) => {
-    const items = group.items.map((item) => (
-      toggledIds.has(item.id)
-        ? { ...item, markedForDeletion: !item.markedForDeletion }
-        : item
-    ));
-    const reclaimableBytes = items
-      .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
-      .reduce((sum, item) => sum + item.size, 0);
-    totalReclaimable += reclaimableBytes;
-    return { ...group, items, reclaimableBytes };
-  });
-  return { ...prev, groups, totalReclaimableBytes: totalReclaimable };
-}
-
-function KindIcon({ kind, size = 14 }: { kind: AnalysisKind; size?: number }) {
-  if (kind === 'video') return <Film size={size} />;
-  if (kind === 'audio') return <Music2 size={size} />;
-  if (kind === 'text') return <BookOpen size={size} />;
-  return <Images size={size} />;
-}
-
-function normalize(path: string) {
-  let value = path.split(String.fromCharCode(92)).join('/').toLowerCase();
-  while (value.endsWith('/')) value = value.slice(0, -1);
-  return value;
-}
-
-function fileBreakdown(file: StorageFile) {
-  const value = emptyBreakdown();
-  value[analysisKind(file.ext)] = { bytes: file.bytes, count: 1, markedBytes: file.marked ? file.bytes : 0 };
-  return value;
-}
-
-function dominantKind(breakdown: StorageBreakdown, filterKind: MediaType): AnalysisKind {
-  if (filterKind !== 'all') return filterKind;
-  let best: AnalysisKind = 'video';
-  let bestBytes = -1;
-  for (const k of ANALYSIS_KINDS) {
-    if (breakdown[k].bytes > bestBytes) {
-      bestBytes = breakdown[k].bytes;
-      best = k;
-    }
-  }
-  return best;
-}
-
-const percent = (bytes: number, total: number) => (
-  total > 0 ? (bytes / total * 100 < 0.1 ? '< 0.1' : (bytes / total * 100).toFixed(1)) + '%' : '0%'
-);
 
 export function FileAnalysis({
   revision,
@@ -275,7 +158,8 @@ export function FileAnalysis({
   const available = useMemo(() => {
     if (!data) return null;
     const folders = data.folders.filter((folder) => !unmountedDrives.some((drive) => (
-      normalize(folder.path) === normalize(drive) || normalize(folder.path).startsWith(normalize(drive) + '/')
+      normalizeAnalysisPath(folder.path) === normalizeAnalysisPath(drive)
+      || normalizeAnalysisPath(folder.path).startsWith(normalizeAnalysisPath(drive) + '/')
     )));
     const ids = new Set(folders.map((folder) => folder.id));
     return {
@@ -510,14 +394,6 @@ export function FileAnalysis({
     setCompareState({ items: compareItems, initialIndex });
   };
 
-  const detailSegments = detail?.folder
-    ? ANALYSIS_KINDS.map((k) => ({
-        kind: k,
-        bytes: detail.value[k].bytes,
-        ratio: detail.bytes > 0 ? (detail.value[k].bytes / detail.bytes) * 100 : 0,
-      })).filter((seg) => seg.bytes > 0)
-    : [];
-
   return (
     <section className="analysis-page" aria-label="文件分析" aria-busy={loading || dupLoading}>
       <header className="analysis-header">
@@ -729,7 +605,7 @@ export function FileAnalysis({
                   onMouseEnter={() => setHovered(entry.key)}
                   title={
                     entry.name + '\n'
-                    + formatStorage(entry.bytes) + '（' + exactBytes(entry.bytes) + '） · ' + percent(entry.bytes, total.bytes) + '\n'
+                    + formatStorage(entry.bytes) + '（' + exactBytes(entry.bytes) + '） · ' + formatPercent(entry.bytes, total.bytes) + '\n'
                     + entry.path
                   }
                   aria-label={(entry.folder ? '分析文件夹 ' : '查看文件 ') + entry.name + '，' + formatStorage(entry.bytes)}
@@ -741,7 +617,7 @@ export function FileAnalysis({
                   </span>
                   <span className="analysis-tile-size">
                     {formatStorage(entry.bytes)}
-                    <small>{percent(entry.bytes, total.bytes)}</small>
+                    <small>{formatPercent(entry.bytes, total.bytes)}</small>
                   </span>
                   {!compact && (
                     <span className="analysis-tile-meta">
@@ -781,380 +657,54 @@ export function FileAnalysis({
             )}
           </div>
 
-          <div className="analysis-detail" aria-live="polite">
-            {detail ? (
-              <>
-                <span className="analysis-detail-icon" style={{ color: KIND_COLORS[detail.dominant] }}>
-                  {detail.folder ? <FolderOpen size={18} /> : <KindIcon kind={detail.dominant} size={18} />}
-                </span>
-                <div className="analysis-detail-main">
-                  <div className="analysis-detail-title-row">
-                    <strong>{detail.name}</strong>
-                    {detail.file?.marked && <span className="analysis-marked-pill">已标记删除</span>}
-                  </div>
-                  <span className="analysis-detail-path" title={detail.path}>{detail.path}</span>
-                  {detailSegments.length > 0 && (
-                    <div className="analysis-detail-bar" aria-hidden="true">
-                      {detailSegments.map((seg) => (
-                        <span
-                          key={seg.kind}
-                          style={{ width: `${Math.max(2, seg.ratio)}%`, background: KIND_COLORS[seg.kind] }}
-                          title={`${ANALYSIS_LABELS[seg.kind]} ${formatStorage(seg.bytes)}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <b className="analysis-detail-size" title={exactBytes(detail.bytes)}>
-                  {formatStorage(detail.bytes)}
-                  <small>{percent(detail.bytes, total.bytes)}</small>
-                </b>
-                {(detail.folder || detailPinned) && (
-                <div className="analysis-detail-actions">
-                  {detail.folder && (
-                    <>
-                      <button type="button" title="查看媒体" onClick={() => onOpenLibrary(detail.folder!, kind)}>
-                        <ArrowUpRight size={15} />
-                        <span>查看媒体</span>
-                      </button>
-                      <button type="button" title="打开文件夹" onClick={() => onOpenFolder(detail.folder!)}>
-                        <FolderOpen size={15} />
-                      </button>
-                    </>
-                  )}
-                  {detail.file && onPlayFile && (
-                    <button type="button" className="is-primary" title="立即播放 / 打开" onClick={() => onPlayFile(detail.file!)}>
-                      <Play size={14} fill="currentColor" />
-                      <span>打开</span>
-                    </button>
-                  )}
-                  {detail.file && onCompressFile && analysisKind(detail.file.ext) === 'video' && !detail.file.marked && (
-                    <button type="button" title="高画质压缩该视频" onClick={() => onCompressFile(detail.file!)}>
-                      <Minimize2 size={14} />
-                      <span>压缩</span>
-                    </button>
-                  )}
-                  {detail.file && onToggleMarkForDeletion && (
-                    <button
-                      type="button"
-                      className={detail.file.marked ? 'is-restore' : 'is-danger'}
-                      disabled={markingId === detail.file.id}
-                      title={detail.file.marked ? '取消删除标记' : '标记删除（移入回收站）'}
-                      onClick={() => void handleToggleMark(detail.file!)}
-                    >
-                      {detail.file.marked ? <RotateCcw size={14} /> : <Trash2 size={14} />}
-                      <span>{detail.file.marked ? '取消标记' : '标记删除'}</span>
-                    </button>
-                  )}
-                  {selected && (
-                    <button type="button" aria-label="关闭文件详情" onClick={() => { setSelected(null); setHovered(null); }}>
-                      <X size={15} />
-                    </button>
-                  )}
-                </div>
-                )}
-              </>
-            ) : (
-              <span className="analysis-detail-hint">
-                悬停色块预览路径与媒体占比 · 左键点击文件夹下钻 · 右键空白处快速返回上一级
-              </span>
-            )}
-          </div>
+          <FileAnalysisDetailBar
+            detail={detail}
+            detailPinned={detailPinned}
+            selected={selected}
+            totalBytes={total.bytes}
+            kind={kind}
+            markingId={markingId}
+            onOpenLibrary={onOpenLibrary}
+            onOpenFolder={onOpenFolder}
+            onPlayFile={onPlayFile}
+            onCompressFile={onCompressFile}
+            onToggleMarkForDeletion={onToggleMarkForDeletion ? (file) => void handleToggleMark(file) : undefined}
+            onClearSelection={() => { setSelected(null); setHovered(null); }}
+          />
         </>
       ) : viewMode === 'top' ? (
-        <div className="analysis-top-list" aria-label="大文件排行榜">
-          {topFiles.length === 0 ? (
-            <div className="analysis-empty">
-              <File size={28} />
-              <h3>{loading ? '正在统计大文件…' : search.trim() ? '没有匹配的大文件' : '当前范围没有大文件'}</h3>
-              {search.trim() && <button type="button" onClick={() => setSearch('')}>清除搜索</button>}
-            </div>
-          ) : (
-            topFiles.map((file, index) => {
-              const fileKind = analysisKind(file.ext);
-              const barWidth = topFiles[0]?.bytes > 0 ? Math.max(4, (file.bytes / topFiles[0].bytes) * 100) : 0;
-              const barTitle = topFiles[0]?.bytes > 0
-                ? `体积占比条：约为榜首大文件的 ${percent(file.bytes, topFiles[0].bytes)}（占当前范围 ${percent(file.bytes, total.bytes)}）`
-                : '体积占比条';
-              return (
-                <div key={file.id} className={'analysis-top-row' + (file.marked ? ' is-marked' : '')}>
-                  <span className={'analysis-top-rank' + (index < 3 ? ' is-podium' : '')}>
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="analysis-top-icon" style={{ color: KIND_COLORS[fileKind], background: `color-mix(in srgb, ${KIND_COLORS[fileKind]} 13%, transparent)` }}>
-                    <KindIcon kind={fileKind} size={15} />
-                  </span>
-                  <div className="analysis-top-info">
-                    <div className="analysis-top-name-row">
-                      <strong title={file.name}>{file.name}</strong>
-                      {file.marked && <span className="analysis-marked-pill">已标记删除</span>}
-                    </div>
-                    <span className="analysis-top-path" title={file.path}>{file.path}</span>
-                    <div className="analysis-top-bar" title={barTitle} aria-label={barTitle}>
-                      <span style={{ width: `${barWidth}%`, background: KIND_COLORS[fileKind] }} />
-                    </div>
-                  </div>
-                  <div className="analysis-top-size" title={exactBytes(file.bytes)}>
-                    <strong>{formatStorage(file.bytes)}</strong>
-                    <small>{percent(file.bytes, total.bytes)}</small>
-                  </div>
-                  <div className="analysis-top-actions">
-                    {onPlayFile && (
-                      <button type="button" className="is-primary" onClick={() => onPlayFile(file)} title="播放 / 打开">
-                        <Play size={13} fill="currentColor" />
-                        <span>打开</span>
-                      </button>
-                    )}
-                    {onCompressFile && fileKind === 'video' && !file.marked && (
-                      <button type="button" onClick={() => onCompressFile(file)} title="高画质压缩该视频">
-                        <Minimize2 size={13} />
-                        <span>压缩</span>
-                      </button>
-                    )}
-                    {onToggleMarkForDeletion && (
-                      <button
-                        type="button"
-                        className={file.marked ? 'is-restore' : 'is-danger'}
-                        disabled={markingId === file.id}
-                        onClick={() => void handleToggleMark(file)}
-                        title={file.marked ? '取消删除标记' : '标记删除（移入回收站）'}
-                      >
-                        {file.marked ? <RotateCcw size={13} /> : <Trash2 size={13} />}
-                        <span>{file.marked ? '恢复' : '标记删除'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <FileAnalysisTopList
+          topFiles={topFiles}
+          totalBytes={total.bytes}
+          loading={loading}
+          search={search}
+          markingId={markingId}
+          onClearSearch={() => setSearch('')}
+          onPlayFile={onPlayFile}
+          onCompressFile={onCompressFile}
+          onToggleMarkForDeletion={onToggleMarkForDeletion ? (file) => void handleToggleMark(file) : undefined}
+        />
       ) : (
-        <div className="analysis-dup-view" aria-label="重复视频查重">
-          <div className="analysis-dup-bar">
-            <div className="analysis-dup-filters" role="group" aria-label="重复类型筛选">
-              <button
-                type="button"
-                aria-pressed={dupFilter === 'all'}
-                onClick={() => setDupFilter('all')}
-              >
-                全部 {dupResult ? `(${dupResult.totalGroups})` : ''}
-              </button>
-              <button
-                type="button"
-                aria-pressed={dupFilter === 'exact'}
-                onClick={() => setDupFilter('exact')}
-              >
-                完全重复 {dupResult ? `(${dupResult.exactGroups})` : ''}
-              </button>
-              <button
-                type="button"
-                aria-pressed={dupFilter === 'similar'}
-                onClick={() => setDupFilter('similar')}
-              >
-                疑似同内容 {dupResult ? `(${dupResult.similarGroups})` : ''}
-              </button>
-            </div>
-
-            <div className="analysis-dup-bar-right">
-              {dupResult && dupResult.totalReclaimableBytes > 0 && (
-                <span className="analysis-dup-reclaim" title={exactBytes(dupResult.totalReclaimableBytes)}>
-                  <Sparkles size={13} />
-                  <span>可释放 <strong>{formatStorage(dupResult.totalReclaimableBytes)}</strong></span>
-                </span>
-              )}
-              {dupLoading && (
-                <button
-                  type="button"
-                  className="analysis-dup-cancel"
-                  onClick={() => void api.cancelDuplicateScan()}
-                >
-                  取消扫描
-                </button>
-              )}
-            </div>
-          </div>
-
-          {dupError && (
-            <div className="analysis-error" role="alert">
-              <span>{dupError}</span>
-              <button type="button" onClick={() => void runDuplicateScan()}>重试</button>
-            </div>
-          )}
-
-          {dupLoading && (
-            <div className="analysis-dup-progress">
-              <div className="analysis-dup-progress-head">
-                <Loader2 size={15} className="spin" />
-                <span>{dupProgress?.message || '正在扫描重复视频…'}</span>
-                {dupProgress && dupProgress.total > 0 && (
-                  <b>{dupProgress.current} / {dupProgress.total}</b>
-                )}
-              </div>
-              <div className="analysis-dup-progress-track">
-                <span
-                  style={{
-                    width: dupProgress && dupProgress.total > 0
-                      ? `${Math.max(4, Math.min(100, Math.round((dupProgress.current / dupProgress.total) * 100)))}%`
-                      : '25%',
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="analysis-dup-list">
-            {!dupLoading && filteredDupGroups.length === 0 ? (
-              <div className="analysis-empty">
-                <CheckCircle2 size={30} />
-                <h3>
-                  {search.trim()
-                    ? '没有匹配的重复视频组'
-                    : dupResult
-                      ? '媒体库很干净，未发现重复视频'
-                      : '点击上方“重新查重”开始检测重复视频'}
-                </h3>
-                {search.trim() ? (
-                  <button type="button" onClick={() => setSearch('')}>清除搜索</button>
-                ) : (
-                  dupResult && (
-                    <span className="analysis-dup-empty-sub">
-                      已扫描 {dupResult.scannedVideos.toLocaleString()} 个视频（含完全一致校验与画面指纹比对）
-                    </span>
-                  )
-                )}
-              </div>
-            ) : (
-              filteredDupGroups.map((group) => {
-                const unmarkedCopies = group.items.filter((item) => !item.recommendedKeep && !item.markedForDeletion);
-                const batchBusy = dupBatchBusyGroupId === group.id;
-                return (
-                  <article key={group.id} className="analysis-dup-group">
-                    <header className="analysis-dup-group-head">
-                      <span className={`analysis-dup-type ${group.matchType === 'exact' ? 'is-exact' : 'is-similar'}`}>
-                        {group.matchType === 'exact' ? '完全重复' : `疑似同内容 · ${Math.round(group.confidence)}%`}
-                      </span>
-                      <span className="analysis-dup-reason">{group.reason}</span>
-                      <span className="analysis-dup-group-count">{group.items.length} 个文件</span>
-                      {group.reclaimableBytes > 0 && (
-                        <span className="analysis-dup-group-reclaim" title={exactBytes(group.reclaimableBytes)}>
-                          可释放 {formatStorage(group.reclaimableBytes)}
-                        </span>
-                      )}
-                      {onToggleMarkForDeletion && (
-                        <button
-                          type="button"
-                          className="analysis-dup-batch-btn"
-                          disabled={unmarkedCopies.length === 0 || batchBusy}
-                          onClick={() => void handleMarkGroupDuplicates(group)}
-                        >
-                          {batchBusy ? <Loader2 size={13} className="spin" /> : <Trash2 size={13} />}
-                          <span>
-                            {unmarkedCopies.length === 0
-                              ? '副本已全部标删'
-                              : `保留推荐，标删其余 ${unmarkedCopies.length} 个`}
-                          </span>
-                        </button>
-                      )}
-                    </header>
-
-                    <div className="analysis-dup-items">
-                      {group.items.map((item) => {
-                        const specs = [
-                          item.width && item.height ? `${item.width}×${item.height}` : '',
-                          formatDupCodec(item.videoCodec),
-                          formatDupDuration(item.duration),
-                          item.bitrateMbps ? `${item.bitrateMbps.toFixed(1)} Mbps` : '',
-                        ].filter(Boolean);
-                        return (
-                          <div
-                            key={item.id}
-                            className={
-                              'analysis-dup-item'
-                              + (item.recommendedKeep ? ' is-recommended' : '')
-                              + (item.markedForDeletion ? ' is-marked' : '')
-                            }
-                          >
-                            <div className="analysis-dup-thumb">
-                              {item.thumbnailPath && !item.thumbnailPath.startsWith('gradient:') ? (
-                                <img src={item.thumbnailPath} alt={item.name} loading="lazy" decoding="async" />
-                              ) : (
-                                <Film size={18} />
-                              )}
-                            </div>
-
-                            <div className="analysis-dup-info">
-                              <div className="analysis-dup-name-row">
-                                <strong title={item.name}>{item.name}</strong>
-                                {item.recommendedKeep && (
-                                  <span className="analysis-dup-keep-pill" title={item.keepReason}>
-                                    <ShieldCheck size={12} />
-                                    <span>推荐保留{item.keepReason ? ` · ${item.keepReason}` : ''}</span>
-                                  </span>
-                                )}
-                                {item.markedForDeletion && (
-                                  <span className="analysis-marked-pill">已标记删除</span>
-                                )}
-                              </div>
-                              <span className="analysis-dup-path" title={item.path}>{item.path}</span>
-                              {specs.length > 0 && (
-                                <div className="analysis-dup-specs">
-                                  {specs.map((spec, idx) => (
-                                    <span key={idx}>{spec}</span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-
-                            <div className="analysis-dup-size" title={exactBytes(item.size)}>
-                              <strong>{formatStorage(item.size)}</strong>
-                              <small>{item.ext.replace('.', '').toUpperCase()}</small>
-                            </div>
-
-                            <div className="analysis-top-actions">
-                              {!item.recommendedKeep && (
-                                <button
-                                  type="button"
-                                  className="is-compare"
-                                  onClick={() => void handleOpenDupCompare(group, item)}
-                                  title="与推荐保留版双画面同步对比"
-                                >
-                                  <Columns2 size={13} />
-                                  <span>对比</span>
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="is-primary"
-                                onClick={() => handlePlayDupItem(item)}
-                                title="播放视频"
-                              >
-                                <Play size={13} fill="currentColor" />
-                                <span>打开</span>
-                              </button>
-                              {onToggleMarkForDeletion && (
-                                <button
-                                  type="button"
-                                  className={item.markedForDeletion ? 'is-restore' : 'is-danger'}
-                                  disabled={markingId === item.id}
-                                  onClick={() => void handleToggleDupMark(item)}
-                                  title={item.markedForDeletion ? '取消删除标记' : '标记删除（移入回收站）'}
-                                >
-                                  {item.markedForDeletion ? <RotateCcw size={13} /> : <Trash2 size={13} />}
-                                  <span>{item.markedForDeletion ? '恢复' : '标记删除'}</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </article>
-                );
-              })
-            )}
-          </div>
-        </div>
+        <FileAnalysisDuplicates
+          dupResult={dupResult}
+          filteredDupGroups={filteredDupGroups}
+          dupLoading={dupLoading}
+          dupProgress={dupProgress}
+          dupError={dupError}
+          dupFilter={dupFilter}
+          dupBatchBusyGroupId={dupBatchBusyGroupId}
+          markingId={markingId}
+          search={search}
+          canMarkForDeletion={Boolean(onToggleMarkForDeletion)}
+          onChangeFilter={setDupFilter}
+          onCancelScan={() => void api.cancelDuplicateScan()}
+          onRetryScan={() => void runDuplicateScan()}
+          onClearSearch={() => setSearch('')}
+          onMarkGroupDuplicates={(group) => void handleMarkGroupDuplicates(group)}
+          onOpenCompare={(group, item) => void handleOpenDupCompare(group, item)}
+          onPlayItem={handlePlayDupItem}
+          onToggleDupMark={(item) => void handleToggleDupMark(item)}
+        />
       )}
 
       {viewMode === 'treemap' && entries.some((entry) => entry.bytes === 0) && (
