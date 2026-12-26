@@ -1,4 +1,4 @@
-# MediaNest 开发指南与架构文档（v1.8.7）
+# MediaNest 开发指南与架构文档（v1.9.0）
 
 > 本文档面向参与或接手开发的工程师。MediaNest 仅面向 **Windows x64**，主路径不维护 macOS/Linux 兼容分支。
 
@@ -36,7 +36,8 @@ MediaNest/
 │   ├── thumbnail.ts / thumbnailQueue.ts / thumbnailFailures.ts / mediaMetadata.ts
 │   ├── mediaTools.ts           # FFmpeg/ffprobe 与可选 HEVC FFmpeg 动态探测
 │   ├── merge.ts / compress.ts / duplicates.ts / introOutroTrim.ts / hoverPreview.ts
-│   ├── comics.ts / comicReadingCache.ts / musicArtwork.ts
+│   ├── zipReader.ts / epub.ts  # 零依赖纯 Node ZIP/ZIP64 解析与 EPUB 2/3 目录/正文提取
+│   ├── comics.ts / comicArchive.ts / comicReadingCache.ts / musicArtwork.ts
 │   ├── audioTranscription.ts / audioCaptionTasks.ts
 │   └── health.ts / cacheManager.ts / taskManager.ts / logger.ts
 ├── src/
@@ -55,7 +56,7 @@ MediaNest/
 │   │   ├── useMergeTasks.ts            # 视频合并任务队列、取消/重试与原片移入回收站
 │   │   ├── useBackgroundEvents.ts      # 主进程推送事件统一订阅（导入/缩略图/任务中心/目录监听/字幕）
 │   │   └── useLibraryActions.tsx       # 媒体库导入、刷新、播放分发、清理、目录管理与收藏/标删
-│   ├── components/             # AppSidebar、AppOverlays、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays）及各懒加载工作台/阅读器
+│   ├── components/             # AppSidebar、AppOverlays、Toolbar、Overview、VideoGrid（含 VideoCard/VideoListRow/VideoGridThumb/VideoGridOverlays 及 categoryTooltip/keyboardNav hooks）、MusicPlayer（拆出 MiniPlayer/LyricsPanel/QueueDrawer）、FileAnalysis（拆出 Detail/Duplicates）、IntroOutroTrimView（拆出 GroupList/MarkerPanel/AdvancedDrawer/MembersList）及各懒加载工作台/阅读器
 │   └── masonry.ts / listLayout.ts / spatialNav.ts / treemap.ts / compressAdvice.ts / merge*.ts
 ├── media-tools/                # 可选外部工具目录（media-tools/hevc/ 由 .gitignore 忽略）
 ├── scripts/                    # 单元/集成测试运行脚本与辅助工具
@@ -67,7 +68,7 @@ MediaNest/
 - **播放期磁盘 I/O 让路**：mpv 播放开始时调用 `setPlaybackIoActive(true)` 主动中止/暂停后台缩略图与编码探测，退出后恢复，避免磁盘与解码器争抢。
 - **自定义协议安全边界**：
   - `thumb://`：仅限缩略图缓存目录内的 `.jpg`；
-  - `comic://`：经 [pathGuard.ts](file:///d:/CodeStore/VideoPlayer/electron/pathGuard.ts) 校验位于已导入媒体库或缓存内且为图片扩展名；
+  - `comic://`：经 [pathGuard.ts](file:///d:/CodeStore/VideoPlayer/electron/pathGuard.ts) 校验位于已导入媒体库或缓存内且为图片扩展名；压缩包漫画经 `comic:///archive?file=...&entry=...` 二次校验源归档路径白名单、防路径穿越与图片扩展名后流式解压返回；
   - `media://`：`wallpaper` 与 `compare` 受主进程内存路径白名单保护，`stream/<id>` 仅按数据库 `videos.id` 解析。
 - **外部工具自动探测**：
   - **mpv**：`MPV_BIN` → `C:\Program Files\MPV Player\mpv.exe` → `PATH`；
@@ -107,7 +108,8 @@ npm run dist         # 构建并生成 Windows x64 NSIS 安装包
 | 命令 | 覆盖范围 |
 | --- | --- |
 | `npm test` | 本地核心测试集：`test:ci` + `test:comic-cache` |
-| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:thumbnails`、`test:captions`、`test:merge` |
+| `npm run test:ci` | 无外部二进制依赖的 CI 测试集：`test:db-hardening`、`test:mpv-input`、`test:shortcuts`、`test:thumbnails`、`test:captions`、`test:merge`、`test:epub-cbz` |
+| `npm run test:epub-cbz` | 零依赖 ZIP/EPUB 2/3 章节正文提取、CBZ/ZIP 漫画归档识别与防路径穿越回归 |
 | `npm run test:db-hardening` | 外键约束、孤儿记录自愈、FTS5 trigram 检索与在线热备份（检测到 Node/Electron ABI 不一致时自动切换 `ELECTRON_RUN_AS_NODE=1` 执行） |
 | `npm run test:mpv-input` | mpv 输入绑定、旋转/镜像、回车退出与最小化任务栏行为 |
 | `npm run test:shortcuts` | 快捷键持久化、标准化、冲突检测与 mpv 映射 |

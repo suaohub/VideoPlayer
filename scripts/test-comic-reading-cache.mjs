@@ -29,6 +29,7 @@ try {
         builder.onLoad({ filter: /^media$/, namespace: 'comic-cache-media' }, () => ({
           contents: `import { extname } from 'node:path';
             export const isImageFile = path => ['.jpg','.jpeg','.png','.webp','.gif','.bmp','.avif'].includes(extname(path).toLowerCase());
+            export const isComicArchiveFile = path => ['.cbz','.zip'].includes(extname(path).toLowerCase());
             export const comicImageUrl = path => 'comic:///' + encodeURIComponent(path.replace(/\\\\/g, '/'));`,
         }));
         builder.onResolve({ filter: /^\.\/mediaTools$/ }, () => ({ path: 'media-tools', namespace: 'comic-cache-tools' }));
