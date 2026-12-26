@@ -5,6 +5,7 @@ import { join } from 'path';
 import type * as net from 'net';
 import { getSetting } from './queries';
 import { getPlayerShortcuts } from './shortcuts';
+import { electronAccelerator } from '../src/shortcuts';
 
 declare const __dirname: string;
 
@@ -174,10 +175,12 @@ export async function captureMpvFrameToWallpaper(ctx: CaptureContext): Promise<v
 }
 
 export function registerMpvWallpaperShortcut(ctx: CaptureContext, accelerator = getPlayerShortcuts().wallpaper): void {
-  if (!accelerator) return;
+  unregisterMpvWallpaperShortcut();
+  const electronAcc = electronAccelerator(accelerator);
+  if (!electronAcc) return;
   try {
-    if (globalShortcut.register(accelerator, () => { void captureMpvFrameToWallpaper(ctx); })) {
-      wallpaperAccelerator = accelerator;
+    if (globalShortcut.register(electronAcc, () => { void captureMpvFrameToWallpaper(ctx); })) {
+      wallpaperAccelerator = electronAcc;
     }
   } catch (e) {
     console.error('[wallpaper] register shortcut failed:', e);

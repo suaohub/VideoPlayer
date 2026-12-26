@@ -300,6 +300,7 @@ export function SettingsModal(props: SettingsModalProps) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (document.querySelector('.app-dialog-backdrop')) return;
+        if (document.querySelector('[data-shortcut-recording="true"]')) return;
         if (activeSection === 'organize' && categoryBatchMode && !batchDeletingCategories) {
           setCategoryBatchMode(false);
           setSelectedCategoryIds(new Set());

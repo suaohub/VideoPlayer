@@ -715,65 +715,277 @@
   background: color-mix(in srgb, var(--settings-danger) 10%, transparent);
 }
 
-/* ============ Shortcuts Panel ============ */
+/* ============ Shortcuts Panel (Refactored) ============ */
+.shortcut-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcut-group-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--settings-ink);
+}
+
+.shortcut-group-head svg {
+  color: var(--settings-blue);
+  flex-shrink: 0;
+}
+
+.shortcut-group-head strong {
+  font-weight: 650;
+}
+
+.shortcut-group-head span {
+  font-size: 11px;
+  color: var(--settings-secondary);
+}
+
 .shortcut-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
-  padding: 13px 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  transition: background-color 140ms ease;
 }
 
 .shortcut-row + .shortcut-row {
   border-top: 1px solid var(--settings-line);
 }
 
-.shortcut-key {
-  min-width: 112px;
-  font-family: Consolas, 'Cascadia Code', monospace !important;
-  font-size: 12px !important;
-  letter-spacing: 0.02em;
+.shortcut-row.has-issue {
+  background: color-mix(in srgb, var(--settings-danger, #ef4444) 7%, transparent);
 }
 
-.shortcut-key.is-recording {
-  border-color: var(--settings-blue) !important;
-  background: var(--settings-blue-soft) !important;
-  color: var(--settings-blue) !important;
+.shortcut-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
-.shortcut-manual {
+.shortcut-row-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.shortcut-row-title h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--settings-ink);
+}
+
+.shortcut-dirty-dot {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--settings-blue-soft);
+  color: var(--settings-blue);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.shortcut-row-info p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--settings-secondary);
+  line-height: 1.4;
+}
+
+.shortcut-issue-line {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--settings-danger, #ef4444);
+  font-size: 11.5px;
+}
+
+.shortcut-resolve-btn {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--settings-blue) 45%, transparent);
+  border-radius: 6px;
+  background: var(--settings-blue-soft);
+  color: var(--settings-blue);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shortcut-resolve-btn:hover {
+  filter: brightness(1.06);
+}
+
+.shortcut-row-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.shortcut-keycap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 128px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--settings-line-strong);
+  border-radius: 9px;
+  background: var(--settings-muted);
+  color: var(--settings-ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.shortcut-keycap-btn:hover:not(:disabled) {
+  border-color: var(--settings-blue);
+}
+
+.shortcut-keycap-btn.is-recording {
+  border-color: var(--settings-blue);
+  background: var(--settings-blue-soft);
+  color: var(--settings-blue);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--settings-blue) 18%, transparent);
+}
+
+.shortcut-keycap-btn.is-empty {
+  border-style: dashed;
+  color: var(--settings-secondary);
+}
+
+.shortcut-recording-prompt {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: Consolas, 'Cascadia Code', monospace;
+}
+
+.shortcut-keycap-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.shortcut-keycap-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.shortcut-keycap-plus {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--settings-secondary);
+}
+
+.shortcut-keycap-group kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--settings-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--settings-card);
+  color: var(--settings-ink);
+  font-family: Consolas, 'Cascadia Code', monospace;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.shortcut-empty-label {
+  font-size: 12px;
+}
+
+.shortcut-inline-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-inline-edit input {
+  width: 136px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--settings-blue);
+  border-radius: 8px;
+  background: var(--settings-muted);
+  color: var(--settings-ink);
+  font: 12px Consolas, 'Cascadia Code', monospace;
+  outline: none;
+}
+
+.shortcut-row-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shortcut-mini-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--settings-line);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--settings-secondary);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.shortcut-mini-icon:hover:not(:disabled) {
+  color: var(--settings-ink);
+  background: color-mix(in srgb, var(--settings-ink) 7%, transparent);
+  border-color: var(--settings-line-strong);
+}
+
+.shortcut-mini-icon.is-ok:hover:not(:disabled) {
+  color: #22c55e;
+  border-color: color-mix(in srgb, #22c55e 45%, transparent);
+}
+
+.shortcut-mini-icon.is-danger:hover:not(:disabled) {
+  color: var(--settings-danger, #ef4444);
+  border-color: color-mix(in srgb, var(--settings-danger, #ef4444) 45%, transparent);
+}
+
+.shortcut-mini-icon:disabled {
+  opacity: 0.34;
+  cursor: default;
+}
+
+.shortcut-footer-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--settings-line);
+  border-radius: 12px;
+  background: var(--settings-card);
+}
+
+.shortcut-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
   font-size: 12px;
   color: var(--settings-secondary);
 }
 
-.shortcut-manual summary {
-  cursor: pointer;
-  list-style: none;
-  padding: 4px 6px;
-  border-radius: 6px;
-  user-select: none;
-}
-
-.shortcut-manual summary::-webkit-details-marker {
-  display: none;
-}
-
-.shortcut-manual summary:hover {
-  color: var(--settings-ink);
-  background: color-mix(in srgb, var(--settings-ink) 6%, transparent);
-}
-
-.shortcut-manual input {
-  margin-top: 6px;
-  height: 30px;
-  width: 150px;
-  padding: 0 9px;
-  border: 1px solid var(--settings-line-strong);
-  border-radius: 7px;
-  background: var(--settings-muted);
-  color: var(--settings-ink);
-  font: 12px Consolas, monospace;
-}
+.shortcut-status.is-info { color: var(--settings-blue); }
+.shortcut-status.is-success { color: #22c55e; }
+.shortcut-status.is-warning { color: #f59e0b; }
+.shortcut-status.is-danger { color: var(--settings-danger, #ef4444); }
 
 .shortcut-actions {
   display: flex;
@@ -783,11 +995,76 @@
   gap: 8px;
 }
 
-.shortcut-status {
-  margin: -6px 0 0;
-  min-height: 18px;
-  font-size: 12px;
-  color: var(--settings-blue);
+.shortcut-reference-box {
+  border: 1px solid var(--settings-line);
+  border-radius: 12px;
+  background: var(--settings-card);
+  overflow: hidden;
+}
+
+.shortcut-reference-box summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--settings-ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+.shortcut-reference-box summary small {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--settings-secondary);
+}
+
+.shortcut-reference-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+  padding: 0 14px 14px;
+}
+
+.shortcut-ref-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--settings-line);
+  background: var(--settings-muted);
+}
+
+.shortcut-ref-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shortcut-ref-group {
+  font-size: 10px;
+  color: var(--settings-secondary);
+}
+
+.shortcut-ref-meta strong {
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--settings-ink);
+}
+
+.shortcut-ref-kbd {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid var(--settings-line-strong);
+  border-radius: 5px;
+  background: var(--settings-card);
+  color: var(--settings-ink);
+  font-family: Consolas, 'Cascadia Code', monospace;
+  font-size: 11px;
 }
 
 /* ============ Responsive Narrow Windows ============ */

@@ -924,8 +924,10 @@ const replacedShortcutKeys = new Set<string>();
 export function applyPlayerShortcuts(bindings: ShortcutMap, previous: ShortcutMap) {
   ensureMpvInputConfig(app.getPath('userData'), bindings);
   if (!ipcSocket || ipcSocket.destroyed) return false;
-  // Clear all previous custom keys before activating the new section.
-  for (const action of SHORTCUT_ACTIONS) if (previous[action.id]) replacedShortcutKeys.add(mpvShortcut(previous[action.id]));
+  // Clear all previous custom mpv keys before activating the new section.
+  for (const action of SHORTCUT_ACTIONS) {
+    if (action.command && previous[action.id]) replacedShortcutKeys.add(mpvShortcut(previous[action.id]));
+  }
   const oldKeys = [...replacedShortcutKeys].map(key => key + ' ignore');
   sendCommand(['define-section', 'medianest-shortcuts', [...oldKeys, buildMpvInputConfig(bindings)].join('\n'), 'force']);
   sendCommand(['enable-section', 'medianest-shortcuts', 'allow-hide-cursor+allow-vo-dragging']);
