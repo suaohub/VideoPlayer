@@ -1,187 +1,42 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { X, List, Minus, Plus, ChevronLeft, ChevronRight, Maximize, Minimize, BookmarkPlus, Search, Trash2, Type, EyeOff, Eye } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { Theme, Video } from '../types';
 import { api } from '../api';
+import {
+  buildChunks,
+  FONT_FAMILIES,
+  FONT_MAX,
+  FONT_MIN,
+  LINE_HEIGHTS,
+  loadZhConverter,
+  PAPER_TINTS,
+  PARA_GAPS,
+  parseParagraphs,
+  ZH_MODES,
+  type Chapter,
+  type FontFamilyKey,
+  type LineHeightKey,
+  type PaperTintKey,
+  type ParaGapKey,
+  type ReaderBookmark,
+  type ReaderTheme,
+  type ReadMode,
+  type ZhConverterFn,
+  type ZhModeKey,
+} from './textReaderUtils';
+import {
+  TextReaderFlipLayer,
+  TextReaderSearchPanel,
+  TextReaderTocDrawer,
+  TextReaderTopbar,
+} from './TextReaderPanels';
+import { useTextReaderBookFlip } from './useTextReaderBookFlip';
 import './TextReader.css';
 
 interface TextReaderProps {
   video: Video;
   onClose: () => void;
   appTheme: Theme;
-}
-
-type ReaderTheme = 'paper' | 'day' | 'night';
-// 翻页模式：横向翻页（多栏左右）/ 竖向翻页（整屏上下）/ 滚动（连续纵向滚动）
-type ReadMode = 'horizontal' | 'vertical' | 'scroll';
-
-interface Chapter {
-  title: string;
-  offset: number; // 在全文中的字符偏移
-}
-
-interface ReaderBookmark extends Chapter {
-  label: string;
-}
-
-// 纸张双页 3D 翻书动画快照：支持自动翻页（auto）与鼠标按住页缘跟手拖动翻页（drag）
-interface PageFlipState {
-  id: number;
-  mode: 'auto' | 'drag';
-  direction: 'next' | 'prev';
-  oldClone: HTMLElement;
-  targetClone?: HTMLElement;
-  targetChunk: number;
-  commitPage?: number;
-}
-
-const BOOK_FLIP_DURATION_MS = 580;
-
-function applyDragFlipVisuals(layer: HTMLElement | null, direction: 'next' | 'prev', rawProgress: number) {
-  if (!layer) return;
-  const p = Math.max(0, Math.min(1, rawProgress));
-  const angle = direction === 'next' ? -p * 180 : p * 180;
-  const under = Math.max(0, 1 - p / 0.58);
-  const land = Math.max(0, (p - 0.42) / 0.58);
-  const sinArc = Math.sin(p * Math.PI);
-  const frontShade = p <= 0.5 ? sinArc : 0;
-  const backShade = p >= 0.5 ? sinArc : 0;
-  layer.style.setProperty('--flip-angle', `${angle.toFixed(2)}deg`);
-  layer.style.setProperty('--flip-under-op', (under * 0.92).toFixed(3));
-  layer.style.setProperty('--flip-under-sx', (0.04 + under * 0.96).toFixed(3));
-  layer.style.setProperty('--flip-land-op', (land * 0.88).toFixed(3));
-  layer.style.setProperty('--flip-land-sx', (0.04 + land * 0.96).toFixed(3));
-  layer.style.setProperty('--flip-front-op', frontShade.toFixed(3));
-  layer.style.setProperty('--flip-back-op', backShade.toFixed(3));
-}
-
-// 虚拟化分块：任意时刻只把一个 chunk 的段落挂进 DOM，避免整本书一次性进多栏布局
-interface ChunkRange {
-  start: number;       // 段落起始下标（含）
-  end: number;         // 段落结束下标（不含）
-  startOffset: number; // 该块首段字符偏移
-}
-// 单块字数：达到软阈值遇章节即断，超过硬上限强制断（应对超长章节/无章节长文）
-const CHUNK_SOFT = 12000;
-const CHUNK_HARD = 24000;
-
-const FONT_MIN = 14;
-const FONT_MAX = 32;
-const THEMES: { key: ReaderTheme; label: string }[] = [
-  { key: 'paper', label: '纸张' },
-  { key: 'day', label: '日间' },
-  { key: 'night', label: '夜间' },
-];
-const READ_MODES: { key: ReadMode; label: string }[] = [
-  { key: 'horizontal', label: '横向' },
-  { key: 'vertical', label: '竖向' },
-  { key: 'scroll', label: '滚动' },
-];
-
-// 段落间距档位（对应段落下外边距，单位 em）
-type ParaGapKey = 'compact' | 'normal' | 'loose';
-const PARA_GAPS: { key: ParaGapKey; label: string; em: number }[] = [
-  { key: 'compact', label: '紧凑', em: 0.15 },
-  { key: 'normal', label: '标准', em: 0.7 },
-  { key: 'loose', label: '宽松', em: 1.3 },
-];
-
-type FontFamilyKey = 'serif' | 'kaiti' | 'fangsong' | 'sans';
-const FONT_FAMILIES: { key: FontFamilyKey; label: string; stack: string }[] = [
-  { key: 'serif', label: '思源宋体', stack: "'Noto Serif SC','Source Han Serif SC','Songti SC','STSong','FZShuSong-Z01','PMingLiU','Microsoft YaHei UI',Georgia,serif" },
-  { key: 'kaiti', label: '楷体', stack: "'KaiTi','STKaiti','Kaiti SC','Noto Serif SC',Georgia,serif" },
-  { key: 'fangsong', label: '仿宋', stack: "'FangSong','STFangsong','FangSong SC','Noto Serif SC',Georgia,serif" },
-  { key: 'sans', label: '雅黑', stack: "'Microsoft YaHei UI','Segoe UI','PingFang SC',sans-serif" },
-];
-
-type LineHeightKey = 'compact' | 'normal' | 'loose';
-const LINE_HEIGHTS: { key: LineHeightKey; label: string; value: number }[] = [
-  { key: 'compact', label: '紧凑', value: 1.75 },
-  { key: 'normal', label: '适中', value: 2.02 },
-  { key: 'loose', label: '舒展', value: 2.32 },
-];
-
-type PaperTintKey = 'ivory' | 'aged' | 'celadon';
-const PAPER_TINTS: { key: PaperTintKey; label: string; swatch: string }[] = [
-  { key: 'ivory', label: '象牙棉纸', swatch: '#f6eedc' },
-  { key: 'aged', label: '古籍羊皮', swatch: '#edd9b4' },
-  { key: 'celadon', label: '淡青宣纸', swatch: '#e2ecde' },
-];
-
-type ZhModeKey = 'original' | 't2s' | 's2t';
-const ZH_MODES: { key: ZhModeKey; label: string }[] = [
-  { key: 'original', label: '原文' },
-  { key: 't2s', label: '转简体' },
-  { key: 's2t', label: '转繁体' },
-];
-type ZhConverterFn = (text: string) => string;
-let t2sConverterPromise: Promise<ZhConverterFn> | null = null;
-let s2tConverterPromise: Promise<ZhConverterFn> | null = null;
-
-function loadZhConverter(mode: Exclude<ZhModeKey, 'original'>): Promise<ZhConverterFn> {
-  if (mode === 't2s') {
-    t2sConverterPromise ??= import('opencc-js/t2cn').then((mod) => {
-      const Converter = mod.Converter ?? mod.default?.Converter;
-      return Converter({ from: 't', to: 'cn' });
-    });
-    return t2sConverterPromise;
-  }
-  s2tConverterPromise ??= import('opencc-js/cn2t').then((mod) => {
-    const Converter = mod.Converter ?? mod.default?.Converter;
-    return Converter({ from: 'cn', to: 'tw' });
-  });
-  return s2tConverterPromise;
-}
-
-// 章节标题正则：第X章/回/节/卷/话/篇 + 序章/楔子/引子/番外/尾声
-const CHAPTER_RE = new RegExp(
-  '^\\s*(' +
-  '第[0-9零一二三四五六七八九十百千两]+[章回节卷话篇集部]' +
-  '|序章|序言|楔子|引子|前言|后记|尾声|番外[^\\n]*|第[0-9零一二三四五六七八九十百千两]+)' +
-  '[^\\n]{0,30}$',
-);
-
-interface Para {
-  text: string;
-  offset: number;   // 该段首字符在全文中的偏移
-  isChapter: boolean;
-}
-
-// 把全文切成段落：丢弃空行，每段记录其在原文中的起始偏移（用于进度/章节定位）
-function parseParagraphs(text: string, explicitChapterOffsets?: Set<number>): Para[] {
-  const paras: Para[] = [];
-  let offset = 0;
-  const lines = text.split('\n');
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed.length > 0) {
-      const paraOffset = offset + line.indexOf(trimmed);
-      const isChapter = explicitChapterOffsets && explicitChapterOffsets.size > 0
-        ? explicitChapterOffsets.has(paraOffset)
-        : (trimmed.length <= 40 && CHAPTER_RE.test(trimmed));
-      paras.push({ text: trimmed, offset: paraOffset, isChapter });
-    }
-    offset += line.length + 1; // +1 为被 split 掉的 \n
-  }
-  return paras;
-}
-
-// 把段落序列切成块：遇章节且已积够软阈值 -> 自然断；累计超硬上限 -> 强制断
-function buildChunks(paras: Para[]): ChunkRange[] {
-  if (paras.length === 0) return [];
-  const chunks: ChunkRange[] = [];
-  let start = 0;
-  let chars = 0;
-  for (let i = 0; i < paras.length; i++) {
-    const boundary = i > start && paras[i].isChapter;
-    if (i > start && ((boundary && chars >= CHUNK_SOFT) || chars >= CHUNK_HARD)) {
-      chunks.push({ start, end: i, startOffset: paras[start].offset });
-      start = i;
-      chars = 0;
-    }
-    chars += paras[i].text.length;
-  }
-  chunks.push({ start, end: paras.length, startOffset: paras[start].offset });
-  return chunks;
 }
 
 export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
@@ -215,37 +70,11 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   const [spread, setSpread] = useState<1 | 2>(1); // 横向双页
   const [pageStep, setPageStep] = useState(1);    // 每次翻页的步进像素（双页含栏间距）
   const [posOffset, setPosOffset] = useState(0);  // 当前阅读位置的字符偏移（进度/章节高亮/持久化）
-  const [pageFlip, setPageFlip] = useState<PageFlipState | null>(null);
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const readerRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const columnsRef = useRef<HTMLDivElement>(null);
-  const typographyRef = useRef<HTMLDivElement>(null);
-  const flipLayerRef = useRef<HTMLDivElement>(null);
-  const flipUnderHostRef = useRef<HTMLDivElement>(null);
-  const flipStaticHostRef = useRef<HTMLDivElement>(null);
-  const flipFrontHostRef = useRef<HTMLDivElement>(null);
-  const flipBackHostRef = useRef<HTMLDivElement>(null);
-  const flipIdRef = useRef(0);
-  const flipMountedIdRef = useRef(0);
-  const flipTimerRef = useRef<number | null>(null);
-  const dragTweenRafRef = useRef<number | null>(null);
-  const suppressStageClickRef = useRef(false);
-  const dragSessionRef = useRef<{
-    pointerId: number;
-    direction: 'next' | 'prev';
-    startX: number;
-    startY: number;
-    stageWidth: number;
-    lastX: number;
-    lastTime: number;
-    velocity: number;
-    engaged: boolean;
-    progress: number;
-    targetPage: number | null;
-    crossChunk: boolean;
-  } | null>(null);
   const wheelFlipUntilRef = useRef(0);
   const pageWidthRef = useRef(1);
   const lastClipSizeRef = useRef({ w: 0, h: 0 });
@@ -363,7 +192,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     setExplicitChapters(null);
     setPage(0);
     setChunkIdx(0);
-    setPageFlip(null);
+    clearBookFlipRef.current();
 
     (async () => {
       // 设置读取与文件读取并行发出，避免多次串行 IPC 往返把打开拖慢
@@ -563,18 +392,91 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     relayout();
   }, [content, fontSize, fontFamily, lineHeightKey, paraGap, zhConverter, theme, readMode, spread, immersive, safeChunk, loading, relayout]);
 
-  const cancelDragTween = useCallback(() => {
-    if (dragTweenRafRef.current != null) {
-      cancelAnimationFrame(dragTweenRafRef.current);
-      dragTweenRafRef.current = null;
-    }
-    dragSessionRef.current = null;
-  }, []);
+  const lastChunk = chunks.length - 1;
+  const startBookFlipRef = useRef<(direction: 'next' | 'prev', targetChunk: number) => void>(() => {});
+  const clearBookFlipRef = useRef<() => void>(() => {});
 
-  const clearBookFlip = useCallback(() => {
-    cancelDragTween();
-    setPageFlip(null);
-  }, [cancelDragTween]);
+  const prevPage = useCallback(() => {
+    if (readMode === 'scroll') {
+      const clip = clipRef.current;
+      if (!clip) return;
+      if (clip.scrollTop <= 2) {
+        if (safeChunk > 0) { pendingScrollRef.current = 'bottom'; setChunkIdx(safeChunk - 1); }
+      } else {
+        clip.scrollBy({ top: -clip.clientHeight * 0.9, behavior: 'smooth' });
+      }
+      return;
+    }
+    if (page > 0) {
+      startBookFlipRef.current('prev', safeChunk);
+      setPage(page - 1);
+      return;
+    }
+    if (safeChunk > 0) {
+      startBookFlipRef.current('prev', safeChunk - 1);
+      pendingLastPageRef.current = true;
+      setPage(0);
+      setChunkIdx(safeChunk - 1);
+    }
+  }, [readMode, page, safeChunk]);
+
+  const nextPage = useCallback(() => {
+    if (readMode === 'scroll') {
+      const clip = clipRef.current;
+      if (!clip) return;
+      if (clip.scrollTop + clip.clientHeight >= clip.scrollHeight - 2) {
+        if (safeChunk < lastChunk) { pendingScrollRef.current = 'top'; setChunkIdx(safeChunk + 1); }
+      } else {
+        clip.scrollBy({ top: clip.clientHeight * 0.9, behavior: 'smooth' });
+      }
+      return;
+    }
+    if (page < pageCount - 1) {
+      startBookFlipRef.current('next', safeChunk);
+      setPage(page + 1);
+      return;
+    }
+    if (safeChunk < lastChunk) {
+      startBookFlipRef.current('next', safeChunk + 1);
+      setPage(0);
+      setChunkIdx(safeChunk + 1);
+    }
+  }, [readMode, page, pageCount, safeChunk, lastChunk]);
+
+  const {
+    pageFlip,
+    flipLayerRef,
+    flipUnderHostRef,
+    flipStaticHostRef,
+    flipFrontHostRef,
+    flipBackHostRef,
+    suppressStageClickRef,
+    clearBookFlip,
+    startBookFlip,
+    finishAutoFlip,
+    handleStagePointerDown,
+    handleStagePointerMove,
+    finishStageDrag,
+  } = useTextReaderBookFlip({
+    theme,
+    readMode,
+    spread,
+    loading,
+    error,
+    showToc,
+    typographyOpen,
+    page,
+    pageCount,
+    pageStep,
+    safeChunk,
+    lastChunk,
+    columnsRef,
+    setPage,
+    prevPage,
+    nextPage,
+  });
+  startBookFlipRef.current = startBookFlip;
+  clearBookFlipRef.current = clearBookFlip;
 
   useLayoutEffect(() => {
     if (previousSearchOpenRef.current === searchOpen) return;
@@ -590,71 +492,6 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     pendingOffsetRef.current = activeSearchOffset;
     relayout();
   }, [activeSearchOffset, relayout, clearBookFlip]);
-
-  // 将翻页前后两张多栏文本快照注入 3D 书页前后表面（位于 relayout 之后，确保跨块或末页定位已在绘制前同步落定）
-  useLayoutEffect(() => {
-    if (!pageFlip) {
-      flipMountedIdRef.current = 0;
-      return;
-    }
-    if (pageFlip.mode === 'drag' && pageFlip.commitPage != null && page === pageFlip.commitPage) {
-      setPageFlip(null);
-      return;
-    }
-    if (flipMountedIdRef.current !== pageFlip.id) {
-      flipMountedIdRef.current = pageFlip.id;
-      if (flipStaticHostRef.current) {
-        const staticNode = pageFlip.oldClone.cloneNode(true) as HTMLElement;
-        staticNode.style.transition = 'none';
-        flipStaticHostRef.current.replaceChildren(staticNode);
-      }
-      if (flipFrontHostRef.current) {
-        const frontNode = pageFlip.oldClone.cloneNode(true) as HTMLElement;
-        frontNode.style.transition = 'none';
-        flipFrontHostRef.current.replaceChildren(frontNode);
-      }
-      if (pageFlip.mode === 'drag' && pageFlip.targetClone) {
-        if (flipUnderHostRef.current) {
-          const underNode = pageFlip.targetClone.cloneNode(true) as HTMLElement;
-          underNode.style.transition = 'none';
-          flipUnderHostRef.current.replaceChildren(underNode);
-        }
-        if (flipBackHostRef.current) {
-          const backNode = pageFlip.targetClone.cloneNode(true) as HTMLElement;
-          backNode.style.transition = 'none';
-          flipBackHostRef.current.replaceChildren(backNode);
-        }
-        applyDragFlipVisuals(flipLayerRef.current, pageFlip.direction, dragSessionRef.current?.progress ?? 0);
-      }
-    }
-    if (pageFlip.mode === 'auto' && safeChunk === pageFlip.targetChunk && columnsRef.current && flipBackHostRef.current) {
-      const backNode = columnsRef.current.cloneNode(true) as HTMLElement;
-      backNode.style.transition = 'none';
-      backNode.style.transform = `translateX(${-page * pageStep}px)`;
-      flipBackHostRef.current.replaceChildren(backNode);
-    }
-  }, [pageFlip, page, pageStep, safeChunk]);
-
-  useEffect(() => {
-    if (flipTimerRef.current != null) {
-      window.clearTimeout(flipTimerRef.current);
-      flipTimerRef.current = null;
-    }
-    if (!pageFlip || pageFlip.mode !== 'auto') return;
-    const activeId = pageFlip.id;
-    flipTimerRef.current = window.setTimeout(() => {
-      flipTimerRef.current = null;
-      setPageFlip((current) => (current?.id === activeId ? null : current));
-    }, BOOK_FLIP_DURATION_MS + 120);
-    return () => {
-      if (flipTimerRef.current != null) {
-        window.clearTimeout(flipTimerRef.current);
-        flipTimerRef.current = null;
-      }
-    };
-  }, [pageFlip]);
-
-  useEffect(() => () => { cancelDragTween(); }, [cancelDragTween]);
 
   useLayoutEffect(() => {
     const reader = readerRef.current;
@@ -694,82 +531,7 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
       observer?.disconnect();
       window.removeEventListener('resize', onResize);
     };
-  }, [loading]);
-
-  const lastChunk = chunks.length - 1;
-
-  // 纸张 + 横向双页模式下启动实体 3D 翻书动画（减弱动态效果时自动跳过）
-  const startBookFlip = useCallback((direction: 'next' | 'prev', targetChunk: number) => {
-    if (theme !== 'paper' || readMode !== 'horizontal' || spread !== 2 || loading || error) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const cols = columnsRef.current;
-    if (!cols) return;
-    cancelDragTween();
-    const oldClone = cols.cloneNode(true) as HTMLElement;
-    oldClone.style.transition = 'none';
-    oldClone.style.transform = `translateX(${-page * pageStep}px)`;
-    flipIdRef.current += 1;
-    setPageFlip({ id: flipIdRef.current, mode: 'auto', direction, oldClone, targetChunk });
-  }, [theme, readMode, spread, loading, error, page, pageStep, cancelDragTween]);
-
-  const prevPage = useCallback(() => {
-    if (readMode === 'scroll') {
-      const clip = clipRef.current;
-      if (!clip) return;
-      if (clip.scrollTop <= 2) {
-        if (safeChunk > 0) { pendingScrollRef.current = 'bottom'; setChunkIdx(safeChunk - 1); }
-      } else {
-        clip.scrollBy({ top: -clip.clientHeight * 0.9, behavior: 'smooth' });
-      }
-      return;
-    }
-    if (page > 0) {
-      startBookFlip('prev', safeChunk);
-      setPage(page - 1);
-      return;
-    }
-    if (safeChunk > 0) {
-      startBookFlip('prev', safeChunk - 1);
-      pendingLastPageRef.current = true;
-      setPage(0);
-      setChunkIdx(safeChunk - 1);
-    }
-  }, [readMode, page, safeChunk, startBookFlip]);
-
-  const nextPage = useCallback(() => {
-    if (readMode === 'scroll') {
-      const clip = clipRef.current;
-      if (!clip) return;
-      if (clip.scrollTop + clip.clientHeight >= clip.scrollHeight - 2) {
-        if (safeChunk < lastChunk) { pendingScrollRef.current = 'top'; setChunkIdx(safeChunk + 1); }
-      } else {
-        clip.scrollBy({ top: clip.clientHeight * 0.9, behavior: 'smooth' });
-      }
-      return;
-    }
-    if (page < pageCount - 1) {
-      startBookFlip('next', safeChunk);
-      setPage(page + 1);
-      return;
-    }
-    if (safeChunk < lastChunk) {
-      startBookFlip('next', safeChunk + 1);
-      setPage(0);
-      setChunkIdx(safeChunk + 1);
-    }
-  }, [readMode, page, pageCount, safeChunk, lastChunk, startBookFlip]);
-
-  // 点击排版弹出层外部自动收起
-  useEffect(() => {
-    if (!typographyOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!typographyRef.current?.contains(event.target as Node)) {
-        setTypographyOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [typographyOpen]);
+  }, [loading, clearBookFlip]);
 
   // 翻页模式支持鼠标滚轮/触控板横滑翻页（带冷却节流，避免一次滚动连跳多页）
   useEffect(() => {
@@ -952,127 +714,6 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
     setZhMode(key);
     api.setSetting('readerZhMode', key);
   };
-  // 纸张 + 横向双页：鼠标按住左右外缘 28% 区域拖动即可跟手 3D 翻书
-  const handleStagePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || loading || error || showToc || typographyOpen) return;
-    if (theme !== 'paper' || readMode !== 'horizontal' || spread !== 2) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    if (event.target instanceof Element && event.target.closest('button, a, input, mark')) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = (event.clientX - rect.left) / rect.width;
-    let direction: 'next' | 'prev' | null = null;
-    let targetPage: number | null = null;
-    let crossChunk = false;
-    if (ratio >= 0.72) {
-      if (page < pageCount - 1) { direction = 'next'; targetPage = page + 1; }
-      else if (safeChunk < lastChunk) { direction = 'next'; crossChunk = true; }
-    } else if (ratio <= 0.28) {
-      if (page > 0) { direction = 'prev'; targetPage = page - 1; }
-      else if (safeChunk > 0) { direction = 'prev'; crossChunk = true; }
-    }
-    if (!direction) return;
-    cancelDragTween();
-    dragSessionRef.current = {
-      pointerId: event.pointerId,
-      direction,
-      startX: event.clientX,
-      startY: event.clientY,
-      stageWidth: rect.width,
-      lastX: event.clientX,
-      lastTime: performance.now(),
-      velocity: 0,
-      engaged: false,
-      progress: 0,
-      targetPage,
-      crossChunk,
-    };
-  };
-  const handleStagePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const session = dragSessionRef.current;
-    if (!session || session.pointerId !== event.pointerId) return;
-    const dx = event.clientX - session.startX;
-    const dy = event.clientY - session.startY;
-    const signedDx = session.direction === 'next' ? -dx : dx;
-    if (!session.engaged) {
-      if (signedDx < 10 || Math.abs(dy) > Math.abs(dx) * 1.15) return;
-      session.engaged = true;
-      suppressStageClickRef.current = true;
-      window.getSelection()?.removeAllRanges();
-      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* ignore */ }
-      if (!session.crossChunk && session.targetPage != null && columnsRef.current) {
-        const oldClone = columnsRef.current.cloneNode(true) as HTMLElement;
-        oldClone.style.transition = 'none';
-        oldClone.style.transform = `translateX(${-page * pageStep}px)`;
-        const targetClone = columnsRef.current.cloneNode(true) as HTMLElement;
-        targetClone.style.transition = 'none';
-        targetClone.style.transform = `translateX(${-session.targetPage * pageStep}px)`;
-        flipIdRef.current += 1;
-        setPageFlip({
-          id: flipIdRef.current,
-          mode: 'drag',
-          direction: session.direction,
-          oldClone,
-          targetClone,
-          targetChunk: safeChunk,
-        });
-      }
-    }
-    const now = performance.now();
-    const dt = Math.max(1, now - session.lastTime);
-    const stepDelta = session.direction === 'next' ? session.lastX - event.clientX : event.clientX - session.lastX;
-    session.velocity = stepDelta / dt;
-    session.lastX = event.clientX;
-    session.lastTime = now;
-    const span = Math.max(240, session.stageWidth * 0.72);
-    const nextProgress = Math.max(0, Math.min(1, signedDx / span));
-    session.progress = nextProgress;
-    if (!session.crossChunk) {
-      applyDragFlipVisuals(flipLayerRef.current, session.direction, nextProgress);
-    }
-  };
-  const finishStageDrag = (event: React.PointerEvent<HTMLDivElement>, canceled: boolean) => {
-    const session = dragSessionRef.current;
-    if (!session || session.pointerId !== event.pointerId) return;
-    dragSessionRef.current = null;
-    if (session.engaged) {
-      try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
-    }
-    if (!session.engaged) return;
-    const recentVelocity = performance.now() - session.lastTime <= 80 ? session.velocity : 0;
-    const shouldCommit = !canceled && (session.progress >= 0.36 || (recentVelocity >= 0.45 && session.progress >= 0.08));
-    if (session.crossChunk) {
-      if (shouldCommit) {
-        if (session.direction === 'next') nextPage();
-        else prevPage();
-      }
-      return;
-    }
-    const fromP = session.progress;
-    const toP = shouldCommit ? 1 : 0;
-    const targetPage = session.targetPage;
-    const direction = session.direction;
-    const duration = Math.max(160, Math.round(Math.abs(toP - fromP) * (shouldCommit ? 420 : 340)));
-    const startAt = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - startAt) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const currentP = fromP + (toP - fromP) * eased;
-      applyDragFlipVisuals(flipLayerRef.current, direction, currentP);
-      if (t < 1) {
-        dragTweenRafRef.current = requestAnimationFrame(tick);
-        return;
-      }
-      dragTweenRafRef.current = null;
-      if (shouldCommit && targetPage != null) {
-        setPageFlip((current) => (current && current.mode === 'drag' ? { ...current, commitPage: targetPage } : null));
-        setPage(targetPage);
-      } else {
-        setPageFlip(null);
-      }
-    };
-    dragTweenRafRef.current = requestAnimationFrame(tick);
-  };
   const handleStageClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (suppressStageClickRef.current) {
       suppressStageClickRef.current = false;
@@ -1183,192 +824,86 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
   return (
     <div ref={readerRef} className={`text-reader theme-${theme} paper-tint-${paperTint}${searchOpen ? ' search-open' : ''}${immersive ? ' is-immersive' : ''}${closing ? ' is-closing' : ''}`}>
       {/* 顶栏 */}
-      <div className="reader-topbar">
-        <button className="reader-icon-btn" onClick={() => { setImmersive(false); setTypographyOpen(false); setShowToc((s) => !s); }} title="目录">
-          <List size={20} />
-        </button>
-        <div className="reader-book-identity"><span>正在阅读</span><div className="reader-title" title={video.name}>{video.name}</div></div>
-        <div className="reader-tools">
-          <button className={'reader-icon-btn' + (searchOpen ? ' active' : '')} onClick={() => { setImmersive(false); setTypographyOpen(false); setSearchOpen(open => !open); setSearchMessage(''); }} title="查找正文"><Search size={17} /></button>
-          <button className={'reader-icon-btn' + (bookmarks.some(item => Math.abs(item.offset - posOffset) < 80) ? ' active' : '')} onClick={toggleBookmark} title="添加或移除当前位置书签"><BookmarkPlus size={17} /></button>
-          <button className="reader-icon-btn" onClick={() => changeFont(-2)} title="缩小字号"><Minus size={18} /></button>
-          <span className="reader-font-size">{fontSize}</span>
-          <button className="reader-icon-btn" onClick={() => changeFont(2)} title="放大字号"><Plus size={18} /></button>
-          <div className="reader-typography-anchor" ref={typographyRef}>
-            <button
-              className={'reader-icon-btn' + (typographyOpen ? ' active' : '')}
-              onClick={() => setTypographyOpen((open) => !open)}
-              title="排版与纸色设置"
-              aria-label="排版与纸色设置"
-              aria-expanded={typographyOpen}
-            >
-              <Type size={17} />
-            </button>
-            {typographyOpen && (
-              <div className="reader-typography-popover" role="dialog" aria-label="排版与纸色设置">
-                <div className="reader-typo-section">
-                  <span className="reader-typo-label">阅读字体</span>
-                  <div className="reader-typo-grid is-cols-2">
-                    {FONT_FAMILIES.map((f) => (
-                      <button
-                        key={f.key}
-                        type="button"
-                        className={'reader-typo-chip' + (fontFamily === f.key ? ' active' : '')}
-                        style={{ fontFamily: f.stack }}
-                        onClick={() => changeFontFamily(f.key)}
-                      >{f.label}</button>
-                    ))}
-                  </div>
-                </div>
-                <div className="reader-typo-section">
-                  <span className="reader-typo-label">行距</span>
-                  <div className="reader-typo-grid is-cols-3">
-                    {LINE_HEIGHTS.map((l) => (
-                      <button
-                        key={l.key}
-                        type="button"
-                        className={'reader-typo-chip' + (lineHeightKey === l.key ? ' active' : '')}
-                        onClick={() => changeLineHeight(l.key)}
-                      >{l.label}</button>
-                    ))}
-                  </div>
-                </div>
-                <div className="reader-typo-section">
-                  <span className="reader-typo-label">纸张色调</span>
-                  <div className="reader-typo-grid is-cols-3">
-                    {PAPER_TINTS.map((p) => (
-                      <button
-                        key={p.key}
-                        type="button"
-                        className={'reader-typo-chip is-tint' + (theme === 'paper' && paperTint === p.key ? ' active' : '')}
-                        onClick={() => changePaperTint(p.key)}
-                      >
-                        <i className="reader-typo-swatch" style={{ background: p.swatch }} />
-                        <span>{p.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="reader-typo-section">
-                  <span className="reader-typo-label">简繁转换</span>
-                  <div className="reader-typo-grid is-cols-3">
-                    {ZH_MODES.map((z) => (
-                      <button
-                        key={z.key}
-                        type="button"
-                        className={'reader-typo-chip' + (zhMode === z.key ? ' active' : '')}
-                        onClick={() => changeZhMode(z.key)}
-                      >{z.label}</button>
-                    ))}
-                  </div>
-                </div>
-                <div className="reader-typo-footer">
-                  <button
-                    type="button"
-                    className="reader-typo-immersive-btn"
-                    onClick={() => { setTypographyOpen(false); setImmersive(true); }}
-                  >
-                    <EyeOff size={14} />
-                    <span>进入沉浸阅读（按 H 或点击页中恢复）</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-          <div className="reader-theme-group" title="翻页效果">
-            {READ_MODES.map((m) => (
-              <button
-                key={m.key}
-                className={'reader-theme-btn' + (readMode === m.key ? ' active' : '')}
-                onClick={() => changeMode(m.key)}
-              >{m.label}</button>
-            ))}
-          </div>
-          {readMode === 'horizontal' && (
-            <button
-              className={'reader-theme-btn' + (spread === 2 ? ' active' : '')}
-              onClick={toggleSpread}
-              title={spread === 1 ? '单页（点击切换双页）' : '双页（点击切换单页）'}
-            >{spread === 1 ? '单页' : '双页'}</button>
-          )}
-          <div className="reader-theme-group" title="段落间距">
-            {PARA_GAPS.map((g) => (
-              <button
-                key={g.key}
-                className={'reader-theme-btn' + (paraGap === g.key ? ' active' : '')}
-                onClick={() => changeGap(g.key)}
-              >{g.label}</button>
-            ))}
-          </div>
-          <div className="reader-theme-group">
-            {THEMES.map((t) => (
-              <button
-                key={t.key}
-                className={'reader-theme-btn' + (theme === t.key ? ' active' : '')}
-                onClick={() => changeTheme(t.key)}
-              >{t.label}</button>
-            ))}
-          </div>
-          <button className="reader-icon-btn" onClick={toggleFullscreen} title="全屏 (F)">
-            {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-          </button>
-          <button className="reader-icon-btn" onClick={closeReader} title="关闭 (Esc)"><X size={20} /></button>
-        </div>
-      </div>
+      <TextReaderTopbar
+        bookTitle={video.name}
+        searchOpen={searchOpen}
+        hasBookmarkHere={bookmarks.some(item => Math.abs(item.offset - posOffset) < 80)}
+        fontSize={fontSize}
+        typographyOpen={typographyOpen}
+        fontFamily={fontFamily}
+        lineHeightKey={lineHeightKey}
+        theme={theme}
+        paperTint={paperTint}
+        zhMode={zhMode}
+        readMode={readMode}
+        spread={spread}
+        paraGap={paraGap}
+        isFullscreen={isFullscreen}
+        onToggleToc={() => { setImmersive(false); setTypographyOpen(false); setShowToc((s) => !s); }}
+        onToggleSearch={() => { setImmersive(false); setTypographyOpen(false); setSearchOpen(open => !open); setSearchMessage(''); }}
+        onToggleBookmark={toggleBookmark}
+        onChangeFont={changeFont}
+        onSetTypographyOpen={setTypographyOpen}
+        onChangeFontFamily={changeFontFamily}
+        onChangeLineHeight={changeLineHeight}
+        onChangePaperTint={changePaperTint}
+        onChangeZhMode={changeZhMode}
+        onEnterImmersive={() => { setTypographyOpen(false); setImmersive(true); }}
+        onChangeMode={changeMode}
+        onToggleSpread={toggleSpread}
+        onChangeGap={changeGap}
+        onChangeTheme={changeTheme}
+        onToggleFullscreen={toggleFullscreen}
+        onClose={closeReader}
+      />
 
-      {searchOpen && <aside className="reader-search-panel" aria-label="正文搜索">
-        <div className="reader-search-heading"><div><Search size={18} /><strong>搜索正文</strong></div><button className="reader-icon-btn" title="关闭正文搜索" onClick={() => setSearchOpen(false)}><X size={17} /></button></div>
-        <form className="reader-search" onSubmit={event => { event.preventDefault(); searchText(1); }}>
-          <div className="reader-search-field"><Search size={16} /><input autoFocus aria-label="查找正文" placeholder="输入要查找的内容" value={searchQuery} onChange={event => { setSearchQuery(event.target.value); setSearchResultLimit(100); setSearchMessage(''); setActiveSearchOffset(null); searchMatchRef.current = null; }} /></div>
-          <span role="status">{searchMessage || (searchQuery.trim() ? `找到 ${searchMatches.length} 处` : '搜索这本书的全部内容')}</span>
-          <button type="button" title="上一个结果" onClick={() => searchText(-1)} disabled={!searchMatches.length}><ChevronLeft size={16} /></button>
-          <button type="submit" title="下一个结果" disabled={!searchMatches.length}><ChevronRight size={16} /></button>
-        </form>
-        <div className="reader-search-results">
-          {searchMatches.slice(0, searchResultLimit).map((offset, index) => <button className={'reader-search-result' + (activeSearchOffset === offset ? ' active' : '')} key={offset} onClick={() => {
+      {searchOpen && (
+        <TextReaderSearchPanel
+          content={content}
+          chapters={chapters}
+          searchQuery={searchQuery}
+          searchMessage={searchMessage}
+          searchMatches={searchMatches}
+          searchResultLimit={searchResultLimit}
+          activeSearchOffset={activeSearchOffset}
+          onChangeQuery={(value) => {
+            setSearchQuery(value);
+            setSearchResultLimit(100);
+            setSearchMessage('');
+            setActiveSearchOffset(null);
+            searchMatchRef.current = null;
+          }}
+          onSearchDirection={searchText}
+          onSelectMatch={(offset, index) => {
             searchMatchRef.current = { query: searchQuery.trim(), offset };
             setActiveSearchOffset(offset);
             setSearchMessage(`${index + 1} / ${searchMatches.length}`);
             jumpToOffset(offset);
-          }}><small>{[...chapters].reverse().find(item => item.offset <= offset)?.title ?? '正文'}</small><p>{content.slice(Math.max(0, offset - 18), offset)}<mark>{content.slice(offset, offset + searchQuery.trim().length)}</mark>{content.slice(offset + searchQuery.trim().length, offset + searchQuery.trim().length + 42)}</p></button>)}
-          {searchMatches.length > searchResultLimit && <button className="reader-search-more" onClick={() => setSearchResultLimit(limit => limit + 100)}>加载更多结果</button>}
-          {searchQuery.trim() && !searchMatches.length && <div className="reader-search-empty">没有找到匹配内容</div>}
-        </div>
-      </aside>}
+          }}
+          onLoadMore={() => setSearchResultLimit(limit => limit + 100)}
+          onClose={() => setSearchOpen(false)}
+        />
+      )}
 
       {/* 目录抽屉 */}
       {showToc && (
-        <div className="reader-toc-mask" onClick={() => setShowToc(false)}>
-          <div className="reader-toc" onClick={(e) => e.stopPropagation()}>
-            <div className="reader-toc-heading"><strong>{video.name}</strong><span>{overallPct}% 已读</span></div>
-            <div className="reader-toc-tabs">
-              <button className={tocSection === 'chapters' ? 'active' : ''} onClick={() => setTocSection('chapters')}>目录 <small>{chapters.length}</small></button>
-              <button className={tocSection === 'bookmarks' ? 'active' : ''} onClick={() => setTocSection('bookmarks')}>书签 <small>{bookmarks.length}</small></button>
-            </div>
-            <div className="reader-toc-list">
-              {tocSection === 'chapters' ? <>
-                {chapters.length === 0 && <div className="reader-toc-empty">未识别到章节</div>}
-                {chapters.map((ch, i) => (
-                  <button key={i} className={'reader-toc-item' + (i === activeChapterIdx ? ' active' : '')} onClick={() => jumpToChapter(ch)}>
-                    <span>{String(i + 1).padStart(2, '0')}</span>{ch.title}
-                  </button>
-                ))}
-              </> : <>
-                {bookmarks.length === 0 && <div className="reader-toc-empty">点击书签按钮，保存当前位置</div>}
-                {bookmarks.map(item => <div className="reader-bookmark-row" key={item.offset}>
-                  <button className="reader-toc-item" onClick={() => { setShowToc(false); jumpToOffset(item.offset); }}>
-                    <span><BookmarkPlus size={14} /></span><span className="reader-bookmark-copy"><strong>{item.label}</strong><small>{item.title}</small></span>
-                  </button>
-                  <button className="reader-bookmark-remove" title="删除书签" aria-label={'删除书签 ' + item.label} onClick={() => {
-                    const next = bookmarks.filter(bookmark => bookmark !== item);
-                    setBookmarks(next);
-                    void api.setSetting(bookmarksKey, JSON.stringify(next));
-                  }}><Trash2 size={14} /></button>
-                </div>)}
-              </>}
-            </div>
-          </div>
-        </div>
+        <TextReaderTocDrawer
+          bookTitle={video.name}
+          overallPct={overallPct}
+          tocSection={tocSection}
+          chapters={chapters}
+          activeChapterIdx={activeChapterIdx}
+          bookmarks={bookmarks}
+          onChangeSection={setTocSection}
+          onJumpToChapter={jumpToChapter}
+          onJumpToBookmark={(offset) => { setShowToc(false); jumpToOffset(offset); }}
+          onDeleteBookmark={(item) => {
+            const next = bookmarks.filter(bookmark => bookmark !== item);
+            setBookmarks(next);
+            void api.setSetting(bookmarksKey, JSON.stringify(next));
+          }}
+          onClose={() => setShowToc(false)}
+        />
       )}
 
       {/* 阅读区 */}
@@ -1405,48 +940,15 @@ export function TextReader({ video, onClose, appTheme }: TextReaderProps) {
             )}
           </div>
           {pageFlip && theme === 'paper' && readMode === 'horizontal' && spread === 2 && (
-            <div
-              key={pageFlip.id}
-              ref={flipLayerRef}
-              className={`reader-flip-layer is-${pageFlip.direction}${pageFlip.mode === 'drag' ? ' is-interactive' : ''}`}
-              aria-hidden="true"
-            >
-              {pageFlip.mode === 'drag' && (
-                <div className={`reader-flip-under-page ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
-                  <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
-                    <div className="reader-clip reader-flip-clip" ref={flipUnderHostRef} />
-                  </div>
-                </div>
-              )}
-              <div className="reader-flip-under-shadow" />
-              <div className={`reader-flip-static-cover ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
-                <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
-                  <div className="reader-clip reader-flip-clip" ref={flipStaticHostRef} />
-                </div>
-                <div className="reader-flip-landing-shadow" />
-              </div>
-              <div
-                className="reader-flip-leaf"
-                onAnimationEnd={(event) => {
-                  if (pageFlip.mode !== 'auto' || event.target !== event.currentTarget) return;
-                  const doneId = pageFlip.id;
-                  setPageFlip((current) => (current?.id === doneId ? null : current));
-                }}
-              >
-                <div className={`reader-flip-face is-front ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
-                  <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-right-half' : 'is-left-half'}`}>
-                    <div className="reader-clip reader-flip-clip" ref={flipFrontHostRef} />
-                  </div>
-                  <div className="reader-flip-face-shade" />
-                </div>
-                <div className={`reader-flip-face is-back ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
-                  <div className={`reader-flip-sheet-inner ${pageFlip.direction === 'next' ? 'is-left-half' : 'is-right-half'}`}>
-                    <div className="reader-clip reader-flip-clip" ref={flipBackHostRef} />
-                  </div>
-                  <div className="reader-flip-face-shade" />
-                </div>
-              </div>
-            </div>
+            <TextReaderFlipLayer
+              pageFlip={pageFlip}
+              flipLayerRef={flipLayerRef}
+              flipUnderHostRef={flipUnderHostRef}
+              flipStaticHostRef={flipStaticHostRef}
+              flipFrontHostRef={flipFrontHostRef}
+              flipBackHostRef={flipBackHostRef}
+              onAutoFlipEnd={finishAutoFlip}
+            />
           )}
         </div>
 
