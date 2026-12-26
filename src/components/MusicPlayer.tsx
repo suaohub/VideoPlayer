@@ -1,12 +1,26 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type WheelEvent } from 'react';
 import {
-  AudioLines, Clock3, ListMusic, Music2, Pause, Play, Repeat, Repeat1,
-  ChevronDown, ChevronUp, LoaderCircle, MoreHorizontal, Pencil, Save, Shuffle, SkipBack, SkipForward, Sparkles, Volume2, VolumeX, X,
+  ChevronDown, Clock3, ListMusic, LoaderCircle, Music2, Pause, Play, Repeat, Repeat1,
+  Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { AudioCaptionData, AudioCaptionFormat, AudioCaptionTask, AudioTranscriptionLanguage, AudioTranscriptionModel, Video } from '../types';
 import { api } from '../api';
 import { getActiveCaptionIndex, parseAudioCaptionText } from '../audioCaptions';
-import { audioCaptionPathKey, audioCaptionTaskCounts, audioCaptionTaskLabels, audioCaptionTaskPercent, audioCaptionTaskSummary, isAudioCaptionTaskActive } from '../audioCaptionTasks';
+import { audioCaptionPathKey, isAudioCaptionTaskActive } from '../audioCaptionTasks';
+import { MusicMiniPlayer } from './MusicMiniPlayer';
+import { MusicCaptionTools, MusicLyricsStage } from './MusicLyricsPanel';
+import { MusicQueueDrawer } from './MusicQueueDrawer';
+import {
+  formatTime,
+  parseTitle,
+  readHintSeen,
+  SLEEP_OPTIONS,
+  WHEEL_MAX_HINT_KEY,
+  WHEEL_MIN_HINT_KEY,
+  WheelMouseIcon,
+  writeHintSeen,
+  type RepeatMode,
+} from './musicPlayerUtils';
 import './MusicPlayer.css';
 
 interface MusicPlayerProps {
@@ -22,59 +36,6 @@ interface MusicPlayerProps {
   onExpand?: () => void;
   onSelectTrack: (video: Video) => void;
   onClose: () => void;
-}
-
-type RepeatMode = 'off' | 'all' | 'one';
-const SLEEP_OPTIONS = [0, 15, 30, 60];
-const WHEEL_MIN_HINT_KEY = 'medianest:hint:music-wheel-min';
-const WHEEL_MAX_HINT_KEY = 'medianest:hint:music-wheel-max';
-
-function readHintSeen(key: string): boolean {
-  try {
-    return window.localStorage.getItem(key) === '1';
-  } catch {
-    return true;
-  }
-}
-
-function writeHintSeen(key: string) {
-  try {
-    window.localStorage.setItem(key, '1');
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function WheelMouseIcon({ direction }: { direction: 'down' | 'up' }) {
-  return (
-    <span className={`music-wheel-mouse is-${direction}`} aria-hidden="true">
-      <svg width="16" height="22" viewBox="0 0 16 22" fill="none">
-        <rect x="1.25" y="1.25" width="13.5" height="19.5" rx="6.75" stroke="currentColor" strokeWidth="1.5" />
-        <rect className="music-wheel-dot" x="6.75" y="5.5" width="2.5" height="5" rx="1.25" fill="currentColor" />
-      </svg>
-      <span className="music-wheel-arrows">
-        <i />
-        <i />
-      </span>
-    </span>
-  );
-}
-
-function formatTime(seconds: number): string {
-  const safe = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const remaining = safe % 60;
-  return hours
-    ? hours + ':' + String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
-    : String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0');
-}
-
-function parseTitle(name: string) {
-  const parts = name.replace(/\.[^.]+$/, '').split(/\s+-\s+/);
-  return parts.length > 1
-    ? { title: parts.slice(1).join(' - '), artist: parts[0] }
-    : { title: parts[0], artist: '本地音乐' };
 }
 
 export function MusicPlayer({
@@ -126,13 +87,11 @@ export function MusicPlayer({
   const initializingRef = useRef(true);
   const onCloseRef = useRef(onClose);
   const optionsRef = useRef<HTMLDivElement>(null);
-  const captionMenuRef = useRef<HTMLDivElement>(null);
   const onEndedRef = useRef<() => void>(() => {});
   const endedRef = useRef(false);
   const currentPathRef = useRef(video.path);
   currentPathRef.current = video.path;
   const transcriptionModelTouchedRef = useRef(false);
-  const activeCaptionElRef = useRef<HTMLButtonElement | null>(null);
   const closingRef = useRef(false);
   const queueTimerRef = useRef<number | null>(null);
   const wheelCooldownRef = useRef(0);
@@ -158,8 +117,6 @@ export function MusicPlayer({
   const batchTranscribing = transcribing && captionTask?.mode === 'batch';
   const showLyrics = captionLines.length > 0 || captionEditing || Boolean(captionTask) || Boolean(captionStatus);
   const activeCaptionIndex = getActiveCaptionIndex(captionLines, position);
-  const captionTaskCounts = captionTask ? audioCaptionTaskCounts(captionTask) : null;
-  const currentCaptionItem = captionTask?.items[captionTask.currentIndex];
   const trackCaptionStatus = captionTask?.items.find(item => audioCaptionPathKey(item.path) === audioCaptionPathKey(video.path))?.status;
   const isPlaying = ready && !paused;
   const coverInitial = title.trim().slice(0, 1).toUpperCase() || 'M';
@@ -183,14 +140,6 @@ export function MusicPlayer({
     document.addEventListener('pointerdown', dismiss);
     return () => document.removeEventListener('pointerdown', dismiss);
   }, [optionsOpen]);
-  useEffect(() => {
-    if (!captionMenuOpen) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!captionMenuRef.current?.contains(event.target as Node)) setCaptionMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [captionMenuOpen]);
   useEffect(() => {
     let active = true;
     setArtwork(null);
@@ -232,12 +181,6 @@ export function MusicPlayer({
       }
     };
   }, [queueOpen, queueMounted]);
-
-  useEffect(() => {
-    if (showLyrics && !captionEditing && activeCaptionElRef.current) {
-      activeCaptionElRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [activeCaptionIndex, showLyrics, captionEditing]);
 
   useEffect(() => {
     let active = true;
@@ -598,148 +541,31 @@ export function MusicPlayer({
 
   if (minimized) {
     return (
-      <aside
-        className={
-          'music-mini-player'
-          + (isPlaying ? ' is-playing' : '')
-          + (compactCorner ? ' is-compact-corner' : '')
-          + (liftAboveBar ? ' is-lifted' : '')
-        }
-        aria-label="后台音频播放条"
+      <MusicMiniPlayer
+        title={title}
+        artwork={artwork}
+        activeLyricText={activeLyricText}
+        isPlaying={isPlaying}
+        paused={paused}
+        position={position}
+        duration={duration}
+        progress={progress}
+        volume={volume}
+        muted={muted}
+        compactCorner={compactCorner}
+        liftAboveBar={liftAboveBar}
+        showMaxHint={showMaxHint}
+        onDismissMaxHint={dismissMaxHint}
         onWheel={handleMiniWheel}
-      >
-        {showMaxHint && (
-          <div className="music-wheel-hint is-mini-hint" role="status">
-            <WheelMouseIcon direction="up" />
-            <span>悬停向上滚轮，可展开全屏播放</span>
-            <button type="button" className="music-wheel-hint-close" onClick={dismissMaxHint} aria-label="关闭提示">
-              <X size={12} />
-            </button>
-          </div>
-        )}
-        <div
-          className="music-mini-progress"
-          role="slider"
-          aria-label="播放进度"
-          aria-valuemin={0}
-          aria-valuemax={Math.max(1, Math.floor(duration))}
-          aria-valuenow={Math.floor(position)}
-          tabIndex={0}
-          onClick={event => {
-            if (duration <= 0) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(1, rect.width)));
-            seekTo(ratio * duration);
-          }}
-        >
-          <span className="music-mini-progress-fill" style={{ width: `${progress}%` }} />
-        </div>
-
-        <button
-          type="button"
-          className="music-mini-main"
-          onClick={() => { dismissMaxHint(); onExpand?.(); }}
-          title="点击展开音频播放器"
-        >
-          <span className="music-mini-disc" aria-hidden="true">
-            {artwork ? (
-              <img src={artwork} alt="" onError={() => setArtwork(null)} />
-            ) : (
-              <span className="music-mini-disc-core">
-                <Music2 size={14} strokeWidth={2} />
-              </span>
-            )}
-          </span>
-          <span className="music-mini-copy">
-            <strong className="music-mini-title">{title}</strong>
-            <span className={'music-mini-sub' + (activeLyricText ? ' is-lyric' : '')}>
-              {activeLyricText || `${formatTime(position)} / ${formatTime(duration)}`}
-            </span>
-          </span>
-        </button>
-
-        <div className="music-mini-controls">
-          <button
-            type="button"
-            className="music-mini-btn"
-            onClick={() => selectRelative(-1)}
-            aria-label="上一首"
-            title="上一首"
-          >
-            <SkipBack size={15} />
-          </button>
-          <button
-            type="button"
-            className="music-mini-play"
-            onClick={() => void api.togglePause()}
-            aria-label={paused ? '播放' : '暂停'}
-            title={paused ? '播放' : '暂停'}
-          >
-            {paused ? <Play size={15} fill="currentColor" /> : <Pause size={15} fill="currentColor" />}
-          </button>
-          <button
-            type="button"
-            className="music-mini-btn"
-            onClick={() => selectRelative(1)}
-            aria-label="下一首"
-            title="下一首"
-          >
-            <SkipForward size={15} />
-          </button>
-          <div
-            className="music-mini-volume"
-            onWheel={event => {
-              event.preventDefault();
-              event.stopPropagation();
-              const delta = event.deltaY < 0 ? 5 : -5;
-              const base = muted ? 0 : volume;
-              changeVolume(Math.min(100, Math.max(0, base + delta)));
-            }}
-          >
-            <button
-              type="button"
-              className="music-mini-btn"
-              onClick={toggleMute}
-              aria-label={muted || volume === 0 ? '取消静音' : '静音'}
-              title={`音量 ${muted ? 0 : volume}%（点击静音，滚轮微调）`}
-            >
-              {muted || volume === 0 ? <VolumeX size={15} /> : <Volume2 size={15} />}
-            </button>
-            <div className="music-mini-volume-popover" role="group" aria-label="调整音量">
-              <span className="music-mini-volume-value">{muted ? 0 : volume}%</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={muted ? 0 : volume}
-                aria-label="迷你播放器音量"
-                onChange={event => changeVolume(Number(event.target.value))}
-                style={{ '--range-progress': `${muted ? 0 : volume}%` } as CSSProperties}
-              />
-            </div>
-          </div>
-          {!compactCorner && (
-            <button
-              type="button"
-              className="music-mini-btn"
-              onClick={() => onExpand?.()}
-              aria-label="展开播放器"
-              title="展开全屏播放器"
-            >
-              <ChevronUp size={16} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="music-mini-btn is-close"
-            onClick={() => void closePlayer()}
-            aria-label="停止并关闭音频"
-            title="停止播放并关闭"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      </aside>
+        onSeekTo={seekTo}
+        onClearArtwork={() => setArtwork(null)}
+        onExpand={onExpand}
+        onSelectRelative={selectRelative}
+        onTogglePause={() => void api.togglePause()}
+        onChangeVolume={changeVolume}
+        onToggleMute={toggleMute}
+        onClose={() => void closePlayer()}
+      />
     );
   }
 
@@ -812,198 +638,64 @@ export function MusicPlayer({
                     )}
                   </div>
 
-                  <div className="music-lyric-tools" ref={captionMenuRef}>
-                    {captionEditing && (
-                      <div className="music-caption-formats" role="tablist" aria-label="字幕格式">
-                        <button
-                          role="tab"
-                          aria-selected={captionFormat === 'lrc'}
-                          disabled={batchTranscribing}
-                          onClick={() => { setCaptionFormat('lrc'); setCaptionDraft(captionData?.lrc ?? ''); }}
-                        >LRC</button>
-                        <button
-                          role="tab"
-                          aria-selected={captionFormat === 'srt'}
-                          disabled={batchTranscribing}
-                          onClick={() => { setCaptionFormat('srt'); setCaptionDraft(captionData?.srt ?? ''); }}
-                        >SRT</button>
-                      </div>
-                    )}
-                    {captionEditing ? (
-                      <>
-                        <button className="music-caption-btn" onClick={() => setCaptionEditing(false)}>取消</button>
-                        <button className="music-caption-btn is-primary" onClick={() => void saveCaptionEdits()}>
-                          <Save size={13} /><span>保存</span>
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          className={'music-caption-menu-trigger' + (captionMenuOpen ? ' is-active' : '')}
-                          onClick={() => setCaptionMenuOpen(open => !open)}
-                          aria-expanded={captionMenuOpen}
-                          aria-label="歌词与识别选项"
-                          title="歌词设置与更多操作"
-                        >
-                          <MoreHorizontal size={17} />
-                        </button>
-
-                        {captionMenuOpen && (
-                          <div className="music-caption-popover" role="menu">
-                            <div className="music-popover-section">
-                              <button className="music-popover-item" disabled={captionSubmitting || captionTask?.status === 'canceling'} onClick={() => void submitCaptionTask('single')}>
-                                <Sparkles size={14} />
-                                <span>{isAudioCaptionTaskActive(captionTask) ? '将当前音频追加到队列' : captionLines.length ? '后台重新识别歌词' : '后台识别当前音频'}</span>
-                              </button>
-                              <button className="music-popover-item" disabled={captionSubmitting} onClick={openEditor}>
-                                <Pencil size={14} />
-                                <span>手动编辑 / 粘贴文本</span>
-                              </button>
-                              <button
-                                className="music-popover-item"
-                                disabled={captionSubmitting || captionTask?.status === 'canceling' || captionBatchTracks.length === 0}
-                                onClick={() => void submitCaptionTask('batch')}
-                              >
-                                <ListMusic size={14} />
-                                <span>{isAudioCaptionTaskActive(captionTask) ? `追加当前列表到队列（${captionBatchTracks.length} 首）` : `快速批量识别当前列表（${captionBatchTracks.length} 首）`}</span>
-                              </button>
-                              {onOpenCaptionWorkbench && (
-                                <button
-                                  className="music-popover-item"
-                                  onClick={() => {
-                                    setCaptionMenuOpen(false);
-                                    void minimizePlayer();
-                                    onOpenCaptionWorkbench();
-                                  }}
-                                >
-                                  <AudioLines size={14} />
-                                  <span>打开音频转文字工作台</span>
-                                </button>
-                              )}
-                              {!batchTranscribing && captionData?.lrc && captionData.lrcLocation === 'appdata' && (
-                                <button className="music-popover-item" onClick={() => void moveLyricsBesideAudio()}>
-                                  <Save size={14} />
-                                  <span>保存 LRC 到音频目录</span>
-                                </button>
-                              )}
-                            </div>
-
-                            <div className="music-popover-divider" />
-
-                            <div className="music-popover-settings">
-                              <div className="music-popover-setting-row">
-                                <span>识别语言</span>
-                                <select
-                                  aria-label="识别语言"
-                                  value={captionLanguage}
-                                  disabled={batchTranscribing || transcribing}
-                                  onChange={event => setCaptionLanguage(event.target.value as AudioTranscriptionLanguage)}
-                                >
-                                  <option value="zh">中文</option>
-                                  <option value="auto">自动</option>
-                                  <option value="en">英语</option>
-                                </select>
-                              </div>
-                              <div className="music-popover-setting-row">
-                                <span>识别精度</span>
-                                <select
-                                  aria-label="识别精度"
-                                  value={transcriptionModel}
-                                  disabled={batchTranscribing || transcribing}
-                                  onChange={event => {
-                                    const model = event.target.value as AudioTranscriptionModel;
-                                    transcriptionModelTouchedRef.current = true;
-                                    setTranscriptionModel(model);
-                                    void api.setSetting('audioTranscriptionModel', model);
-                                  }}
-                                >
-                                  <option value="base">标准 · 148 MB</option>
-                                  <option value="small">高精度 · 488 MB</option>
-                                </select>
-                              </div>
-                              {selectedCaptionText.trim() && (
-                                <p className="music-popover-hint">当前来源：{captionModelLabel}</p>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
+                  <MusicCaptionTools
+                    captionEditing={captionEditing}
+                    captionFormat={captionFormat}
+                    captionData={captionData}
+                    captionMenuOpen={captionMenuOpen}
+                    captionSubmitting={captionSubmitting}
+                    captionTask={captionTask}
+                    captionLinesCount={captionLines.length}
+                    captionBatchCount={captionBatchTracks.length}
+                    captionLanguage={captionLanguage}
+                    transcriptionModel={transcriptionModel}
+                    transcribing={transcribing}
+                    batchTranscribing={batchTranscribing}
+                    selectedCaptionText={selectedCaptionText}
+                    captionModelLabel={captionModelLabel}
+                    onSetCaptionMenuOpen={setCaptionMenuOpen}
+                    onSwitchFormat={(format) => {
+                      setCaptionFormat(format);
+                      setCaptionDraft(format === 'lrc' ? captionData?.lrc ?? '' : captionData?.srt ?? '');
+                    }}
+                    onCancelEdit={() => setCaptionEditing(false)}
+                    onSaveEdit={() => void saveCaptionEdits()}
+                    onSubmitTask={(mode) => void submitCaptionTask(mode)}
+                    onOpenEditor={openEditor}
+                    onOpenCaptionWorkbench={onOpenCaptionWorkbench ? () => {
+                      setCaptionMenuOpen(false);
+                      void minimizePlayer();
+                      onOpenCaptionWorkbench();
+                    } : undefined}
+                    onMoveLyricsBesideAudio={() => void moveLyricsBesideAudio()}
+                    onChangeLanguage={setCaptionLanguage}
+                    onChangeModel={(model) => {
+                      transcriptionModelTouchedRef.current = true;
+                      setTranscriptionModel(model);
+                      void api.setSetting('audioTranscriptionModel', model);
+                    }}
+                  />
                 </div>
                 {message && <div className="music-status" role="status">{message}</div>}
               </div>
 
               {showLyrics && (
-                <section className="music-lyric-stage" aria-label="歌词与字幕">
-                  {captionEditing ? (
-                    <textarea
-                      className="music-caption-editor"
-                      aria-label={captionFormat === 'lrc' ? '编辑歌词' : '编辑字幕'}
-                      placeholder="在此粘贴或校对 LRC / SRT 文本…"
-                      value={captionDraft}
-                      onChange={event => setCaptionDraft(event.target.value)}
-                      spellCheck={false}
-                    />
-                  ) : captionLines.length > 0 ? (
-                    <div className="music-caption-lines" aria-live="polite">
-                      {captionLines.map((line, index) => {
-                        const isCurrent = index === activeCaptionIndex;
-                        const isPast = activeCaptionIndex >= 0 && index < activeCaptionIndex;
-                        return (
-                          <button
-                            key={`${line.start}-${index}`}
-                            ref={isCurrent ? activeCaptionElRef : null}
-                            type="button"
-                            className={'music-caption-line' + (isCurrent ? ' is-current' : isPast ? ' is-past' : '')}
-                            onClick={() => seekTo(line.start)}
-                            title={`跳转到 ${formatTime(line.start)}`}
-                          >
-                            <span className="music-caption-line-text">{line.text}</span>
-                            <span className="music-caption-line-time">{formatTime(line.start)}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-
-                  {(captionTask || captionStatus) && (
-                    <div className="music-caption-banners">
-                      {captionTask && (
-                        <div className="music-caption-progress" role="status">
-                          <div className="music-caption-progress-copy">
-                            {transcribing && <LoaderCircle size={14} className="is-spinning" />}
-                            <span>{audioCaptionTaskLabels[captionTask.status]}</span>
-                            <button className="music-progress-details" onClick={onOpenCaptionTask}>查看任务</button>
-                            {transcribing
-                              ? <button className="music-progress-cancel" disabled={captionTask.status === 'canceling'} onClick={cancelCaptionWork}>停止</button>
-                              : <button className="music-progress-cancel" onClick={() => void api.dismissAudioCaptionTask(captionTask.id)} aria-label="清除字幕任务结果"><X size={13} /></button>}
-                          </div>
-                          {transcribing && <>
-                            <div className="music-caption-progress-track"><span style={{ width: audioCaptionTaskPercent(captionTask) + '%' }} /></div>
-                            <div className="music-caption-progress-summary">
-                              {currentCaptionItem?.name} · {captionTask.progress?.message ?? '正在准备'}
-                              {captionTask.progress?.percent != null ? ' ' + Math.round(captionTask.progress.percent) + '%' : ''}
-                            </div>
-                            <div className="music-caption-progress-summary">
-                              已处理 {captionTaskCounts?.settled} / {captionTask.items.length} 首 · 收起播放器后继续生成
-                            </div>
-                          </>}
-                          {!transcribing && <div className="music-caption-progress-summary">{audioCaptionTaskSummary(captionTask)}</div>}
-                        </div>
-                      )}
-
-                      {captionStatus && (
-                        <div className="music-caption-status" role="status">
-                          <span>{captionStatus}</span>
-                          <button type="button" className="music-status-dismiss" onClick={() => setCaptionStatus('')} aria-label="关闭提示">
-                            <X size={13} />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </section>
+                <MusicLyricsStage
+                  captionEditing={captionEditing}
+                  captionFormat={captionFormat}
+                  captionDraft={captionDraft}
+                  captionLines={captionLines}
+                  activeCaptionIndex={activeCaptionIndex}
+                  captionTask={captionTask}
+                  captionStatus={captionStatus}
+                  transcribing={transcribing}
+                  onChangeDraft={setCaptionDraft}
+                  onSeekTo={seekTo}
+                  onOpenCaptionTask={onOpenCaptionTask}
+                  onCancelCaptionWork={cancelCaptionWork}
+                  onDismissCaptionTask={(taskId) => void api.dismissAudioCaptionTask(taskId)}
+                  onClearCaptionStatus={() => setCaptionStatus('')}
+                />
               )}
             </div>
           </div>
@@ -1149,44 +841,14 @@ export function MusicPlayer({
         </main>
 
         {queueMounted && (
-          <aside className={'music-queue' + (queueOpen ? ' is-open' : ' is-closing')} aria-label="播放队列">
-            <div className="music-queue-heading">
-              <div>
-                <strong>播放队列</strong>
-                <span>当前目录 · 共 {orderedPlaylist.length} 首</span>
-              </div>
-              <button className="music-icon-btn" title="收起播放队列" onClick={() => setQueueOpen(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="music-queue-list">
-              {orderedPlaylist.map((track, index) => {
-                const trackDetails = parseTitle(track.name);
-                const isCurrent = track.path === video.path;
-                return (
-                  <button
-                    key={track.path}
-                    className={'music-queue-track' + (isCurrent ? ' is-current' : '')}
-                    onClick={() => onSelectTrack(track)}
-                    aria-current={isCurrent ? 'true' : undefined}
-                  >
-                    <span className="music-queue-index">
-                      {isCurrent ? (
-                        <span className={'music-eq-bars' + (isPlaying ? ' is-animated' : '')} aria-hidden="true">
-                          <i /><i /><i />
-                        </span>
-                      ) : String(index + 1).padStart(2, '0')}
-                    </span>
-                    <span className="music-queue-track-copy">
-                      <strong>{trackDetails.title}</strong>
-                      <small>{trackDetails.artist}</small>
-                    </span>
-                    <span className="music-queue-duration">{formatTime(track.duration ?? 0)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
+          <MusicQueueDrawer
+            open={queueOpen}
+            tracks={orderedPlaylist}
+            currentPath={video.path}
+            isPlaying={isPlaying}
+            onSelectTrack={onSelectTrack}
+            onClose={() => setQueueOpen(false)}
+          />
         )}
       </div>
     </div>
