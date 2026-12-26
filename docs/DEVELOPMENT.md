@@ -1,4 +1,4 @@
-# MediaNest 开发指南与架构文档（v1.8.6）
+# MediaNest 开发指南与架构文档（v1.8.7）
 
 > 本文档面向参与或接手开发的工程师。MediaNest 仅面向 **Windows x64**，主路径不维护 macOS/Linux 兼容分支。
 
