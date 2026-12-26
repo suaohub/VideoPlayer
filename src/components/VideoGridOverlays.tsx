@@ -542,7 +542,7 @@ export function BatchActionBar({
 }) {
   const [collectionMenuOpen, setCollectionMenuOpen] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState('');
-  return (
+  return createPortal(
     <div
       className={`batch-action-bar${selectedCount === 0 ? ' is-empty' : ''}`}
       aria-label="批量操作"
@@ -712,7 +712,8 @@ export function BatchActionBar({
       >
         取消
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -745,7 +746,7 @@ export function StampActionBar({
   onCreateStampCategory: () => void;
   onExit: () => void;
 }) {
-  return (
+  return createPortal(
     <div
       className="batch-action-bar stamp-action-bar"
       aria-label="印章分类栏"
@@ -825,6 +826,7 @@ export function StampActionBar({
       >
         退出
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }

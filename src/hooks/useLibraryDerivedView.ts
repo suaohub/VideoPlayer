@@ -52,32 +52,51 @@ export function useLibraryDerivedView({
   unmountedDrives,
   isUnmountedPath,
 }: UseLibraryDerivedViewOptions) {
-  const previewVideos = organizePreviewVideos.filter((video) => (
-    isVideoFile(video.ext) && video.organize_category_id != null
-    && (organizePreviewCategoryId == null || video.organize_category_id === organizePreviewCategoryId)
-  ));
-  const workingVideos = activeCollectionId != null && activePage === 'library'
-    ? collectionVideos
-    : sidebarFolderTab === 'preview'
-      ? previewVideos
-      : (!showFavorited
-        ? videos.filter((video) => (
-          !isVideoFile(video.ext)
-          || video.organize_category_id == null
-          || isOrganizedVideo(video, organizeCategories, organizeOutputPath)
-        ))
-        : videos);
-  const captionFilteredVideos = activeCollectionId == null && mediaType === 'audio' && audioCaptionFilter !== 'all'
-    ? workingVideos.filter((video) => (
-      audioCaptionFilter === 'with' ? Boolean(video.has_captions) : !video.has_captions
-    ))
-    : workingVideos;
-  const layoutVideos = unmountedDrives.length === 0
-    ? captionFilteredVideos
-    : captionFilteredVideos.filter((video) => !isUnmountedPath(video.path));
-  const visibleVideos = fixedLayoutMode
-    ? layoutVideos.filter((video) => !locallyHiddenVideoIds.has(video.id))
-    : layoutVideos;
+  const layoutVideos = useMemo(() => {
+    const previewVideos = organizePreviewVideos.filter((video) => (
+      isVideoFile(video.ext) && video.organize_category_id != null
+      && (organizePreviewCategoryId == null || video.organize_category_id === organizePreviewCategoryId)
+    ));
+    const workingVideos = activeCollectionId != null && activePage === 'library'
+      ? collectionVideos
+      : sidebarFolderTab === 'preview'
+        ? previewVideos
+        : (!showFavorited
+          ? videos.filter((video) => (
+            !isVideoFile(video.ext)
+            || video.organize_category_id == null
+            || isOrganizedVideo(video, organizeCategories, organizeOutputPath)
+          ))
+          : videos);
+    const captionFilteredVideos = activeCollectionId == null && mediaType === 'audio' && audioCaptionFilter !== 'all'
+      ? workingVideos.filter((video) => (
+        audioCaptionFilter === 'with' ? Boolean(video.has_captions) : !video.has_captions
+      ))
+      : workingVideos;
+    return unmountedDrives.length === 0
+      ? captionFilteredVideos
+      : captionFilteredVideos.filter((video) => !isUnmountedPath(video.path));
+  }, [
+    organizePreviewVideos,
+    organizePreviewCategoryId,
+    activeCollectionId,
+    activePage,
+    collectionVideos,
+    sidebarFolderTab,
+    showFavorited,
+    videos,
+    organizeCategories,
+    organizeOutputPath,
+    mediaType,
+    audioCaptionFilter,
+    unmountedDrives,
+    isUnmountedPath,
+  ]);
+
+  const visibleVideos = useMemo(
+    () => (fixedLayoutMode ? layoutVideos.filter((video) => !locallyHiddenVideoIds.has(video.id)) : layoutVideos),
+    [fixedLayoutMode, layoutVideos, locallyHiddenVideoIds],
+  );
   const categorizedVideoCount = videos.filter((video) => isVideoFile(video.ext) && video.organize_category_id != null).length;
   const pendingOrganizeCount = organizePreviewVideos.filter((video) => (
     needsOrganizingVideo(video, organizeCategories, organizeOutputPath)

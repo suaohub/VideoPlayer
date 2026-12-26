@@ -62,7 +62,7 @@ export function useCollections({ search, ask, notify }: UseCollectionsOptions) {
     if (activeCollectionId != null) {
       void loadCollectionVideos(activeCollectionId, search);
     } else {
-      setCollectionVideos([]);
+      setCollectionVideos((prev) => (prev.length === 0 ? prev : []));
     }
   }, [activeCollectionId, search, loadCollectionVideos]);
 

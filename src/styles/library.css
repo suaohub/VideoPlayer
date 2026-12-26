@@ -220,6 +220,8 @@
   bottom: 18px;
   z-index: 40;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 6px;
   max-width: calc(100vw - 32px);

@@ -227,15 +227,18 @@ function App() {
   // 跨目录自定义合集与歌单
   const col = useCollections({ search, ask, notify });
 
+  const { loadOrganizePreview } = organize;
+  const { refreshCollections, loadCollectionVideos, activeCollectionId } = col;
+
   const refreshVisibleData = useCallback(async () => {
     await refreshAll();
     await loadVideos();
-    await organize.loadOrganizePreview();
-    await col.refreshCollections();
-    if (col.activeCollectionId != null) {
-      await col.loadCollectionVideos(col.activeCollectionId, search);
+    await loadOrganizePreview();
+    await refreshCollections();
+    if (activeCollectionId != null) {
+      await loadCollectionVideos(activeCollectionId, search);
     }
-  }, [refreshAll, loadVideos, organize, col, search]);
+  }, [refreshAll, loadVideos, loadOrganizePreview, refreshCollections, loadCollectionVideos, activeCollectionId, search]);
 
   const refreshWorkspace = useCallback(async () => {
     await refreshVisibleData();
@@ -247,8 +250,8 @@ function App() {
     const list = await api.getVideos({ mediaType, markedForDeletion: false });
     setVideos(list);
     setLocallyHiddenVideoIds(new Set());
-    await organize.loadOrganizePreview();
-  }, [refreshAll, mediaType, organize]);
+    await loadOrganizePreview();
+  }, [refreshAll, mediaType, setVideos, setLocallyHiddenVideoIds, loadOrganizePreview]);
 
   // 页面导航与视图切换
   const nav = useAppNavigation({
@@ -386,39 +389,22 @@ function App() {
     }
   }, [sel.mergeDraftScope, derived.mergeEntryVisible, derived.mergeScopeKey, sel.setMergeDraftScope]);
 
+  const { compressWorkbench, setCompressWorkbenchOpen, hideCompressWorkbench } = sel;
+  const { setMergeTaskOpen } = merge;
+  const { openTrim, openAudioCaptionWorkbench, openHealth } = nav;
+  const { loadLibraryHealth } = health;
+
   const handleNavigateBackgroundTask = useCallback((kind: BackgroundTaskKind) => {
     if (kind === 'compress') {
-      if (sel.compressWorkbench) {
-        sel.setCompressWorkbenchOpen(true);
-      } else {
-        notify('压缩任务记录已关闭，请在媒体列表中重新选择视频进入压缩台。', 'info');
-      }
+      if (compressWorkbench) setCompressWorkbenchOpen(true);
+      else notify('压缩任务记录已关闭，请在媒体列表中重新选择视频进入压缩台。', 'info');
       return;
     }
-    if (kind === 'merge') {
-      sel.hideCompressWorkbench();
-      merge.setMergeTaskOpen(true);
-      return;
-    }
-    if (kind === 'trim') {
-      sel.hideCompressWorkbench();
-      sel.setMergeSelectionMode(false);
-      nav.setSidebarFolderTab('source');
-      nav.setActivePage('trim');
-      return;
-    }
-    if (kind === 'caption') {
-      sel.hideCompressWorkbench();
-      nav.openAudioCaptionWorkbench(null);
-      return;
-    }
-    if (kind === 'thumbnail') {
-      sel.hideCompressWorkbench();
-      sel.setMergeSelectionMode(false);
-      nav.setActivePage('health');
-      void health.loadLibraryHealth(true);
-    }
-  }, [sel, merge, nav, health, notify]);
+    if (kind === 'merge') { hideCompressWorkbench(); setMergeTaskOpen(true); return; }
+    if (kind === 'trim') { openTrim(); return; }
+    if (kind === 'caption') { openAudioCaptionWorkbench(null); return; }
+    if (kind === 'thumbnail') { openHealth(); void loadLibraryHealth(true); }
+  }, [compressWorkbench, setCompressWorkbenchOpen, hideCompressWorkbench, setMergeTaskOpen, openTrim, openAudioCaptionWorkbench, openHealth, loadLibraryHealth, notify]);
 
   // 媒体库操作（导入、刷新、播放分发、清理数据、目录管理、收藏与标删）
   const actions = useLibraryActions({

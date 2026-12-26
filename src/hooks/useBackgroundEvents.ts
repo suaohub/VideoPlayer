@@ -300,24 +300,29 @@ export function useBackgroundEvents({
     };
   }, [setOperationProgress]);
 
+  const refreshWorkspaceRef = useRef(refreshWorkspace);
+  refreshWorkspaceRef.current = refreshWorkspace;
+
   // 后台任务中心与目录自动监听
   useEffect(() => {
     let disposed = false;
     void api.getBackgroundTasks().then((list) => {
-      if (!disposed) setBackgroundTasks(list);
+      if (!disposed) {
+        setBackgroundTasks((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
+      }
     }).catch(() => {});
     const offTasks = api.onBackgroundTasksChanged((list) => {
-      setBackgroundTasks(list);
+      setBackgroundTasks((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
     });
     const offWatch = api.onLibraryAutoSynced(() => {
-      void refreshWorkspace();
+      void refreshWorkspaceRef.current();
     });
     return () => {
       disposed = true;
       offTasks?.();
       offWatch?.();
     };
-  }, [refreshWorkspace]);
+  }, []);
 
   return { backgroundTasks };
 }
