@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MediaNest — 你的私人本地影音与阅读空间</title>
+  <meta name="description" content="MediaNest 是一款专为 Windows 打造的本地媒体库管理、播放器、小说漫画阅读与影音处理工作台。完整内置 mpv、FFmpeg 与 ffprobe，12 套诗意主题，100% 本地私密运行。" />
+  <meta property="og:title" content="MediaNest — 你的私人本地影音与阅读空间" />
+  <meta property="og:description" content="视频影库 · 纸张双页 3D 翻书 · 漫画图集 · 重复查重 · 内置 mpv & FFmpeg，开箱即用的 Windows 本地媒体中心。" />
+  <meta property="og:image" content="assets/shots/theme-twilight.webp" />
+  <meta name="theme-color" content="#060811" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient Background Canvas -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="site-nav" id="siteNav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="MediaNest 首页">
+        <img src="assets/icon.png" alt="MediaNest 图标" class="brand-icon" width="32" height="32" />
+        <span class="brand-name">MediaNest</span>
+        <span class="brand-version" data-release-tag>v1.10.2</span>
+      </a>
+
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#themes">诗意主题</a>
+        <a href="#features">核心体验</a>
+        <a href="#workbench">媒体工作台</a>
+        <a href="#architecture">内置引擎</a>
+        <a href="#faq">常见问题</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-ghost btn-sm" href="https://github.com/suaohub/VideoPlayer" target="_blank" rel="noopener noreferrer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <a class="btn btn-primary btn-sm" href="#download" data-download-link>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>免费下载</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-copy reveal">
+          <div class="eyebrow-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>Windows 10/11 原生桌面应用</span>
+            <span class="sep">·</span>
+            <span data-release-tag>v1.10.2</span>
+            <span class="sep">·</span>
+            <span>开箱即用</span>
+          </div>
+
+          <h1 class="hero-title">
+            把散落硬盘的影音与文字，<br />
+            <span class="text-gradient">安放进一座私人影院</span>
+          </h1>
+
+          <p class="hero-subtitle">
+            集本地视频海报墙、无损音乐播放、纸张双页 3D 翻书小说、漫画图集阅读与 FFmpeg 处理工作台于一身。完整内置 <strong>mpv</strong> 与 <strong>FFmpeg</strong>，无需配置环境，100% 本地离线私密运行。
+          </p>
+
+          <div class="hero-ctas">
+            <a class="btn btn-primary btn-lg" href="https://github.com/suaohub/VideoPlayer/releases/latest" target="_blank" rel="noopener noreferrer" data-download-direct>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>下载 Windows 安装包</span>
+              <span class="btn-meta" data-download-meta>x64 · 免费开源</span>
+            </a>
+            <a class="btn btn-secondary btn-lg" href="#themes">
+              <span>切换体验 12 套主题</span>
+            </a>
+          </div>
+
+          <div class="hero-highlights">
+            <span>✓ 完整内置 mpv / FFmpeg / ffprobe</span>
+            <span>✓ SQLite 本地索引 · 零隐私上传</span>
+            <span>✓ 原文件零改动 · 兼容移动硬盘</span>
+          </div>
+        </div>
+
+        <!-- Hero Real App Window -->
+        <div class="hero-stage reveal">
+          <div class="stage-glow" aria-hidden="true"></div>
+          <figure class="app-frame is-hero" data-lightbox-src="assets/shots/theme-twilight.webp" data-lightbox-caption="MediaNest 概览首页（云端黄昏主题）— 自动记录观看进度与精选片单">
+            <img
+              src="assets/shots/theme-twilight.webp"
+              alt="MediaNest 概览页真实界面：展示继续播放大海报、进度条、自定义合集与目录树"
+              width="1440"
+              height="860"
+              fetchpriority="high"
+            />
+            <span class="zoom-hint" aria-hidden="true">点击放大查看原图</span>
+          </figure>
+        </div>
+
+        <!-- Key Metrics Bar -->
+        <div class="metrics-strip reveal">
+          <div class="metric-item">
+            <strong>4 大媒体</strong>
+            <span>视频 · 音频 · 小说 · 漫画统一管理</span>
+          </div>
+          <div class="metric-item">
+            <strong>12 套主题</strong>
+            <span>日夜双模式与专属动态光影氛围</span>
+          </div>
+          <div class="metric-item">
+            <strong>3 引擎内置</strong>
+            <span>mpv + FFmpeg + ffprobe 零配置就绪</span>
+          </div>
+          <div class="metric-item">
+            <strong>100% 本地</strong>
+            <span>SQLite 离线索引 · 绝不上传私人文件</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Theme Switcher Gallery -->
+    <section class="section themes-section" id="themes">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-kicker">12 POETIC THEMES</span>
+          <h2>不止好用，每一屏都像艺术展厅</h2>
+          <p>
+            内置 <strong>12 套诗意视觉主题</strong>（均支持日间 / 夜间自适应切换与顶部专属互动氛围控件）。点击下方主题标签，实时预览 MediaNest 真机画面与光影气氛：
+          </p>
+        </div>
+
+        <div class="theme-tabs reveal" role="tablist" aria-label="MediaNest 主题预览切换">
+          <button type="button" class="theme-tab is-active" role="tab" aria-selected="true" data-theme-key="twilight">
+            <i class="swatch" style="background: linear-gradient(135deg, #6366f1, #f59e0b);"></i>
+            <span>云端黄昏</span>
+          </button>
+          <button type="button" class="theme-tab" role="tab" aria-selected="false" data-theme-key="sakura">
+            <i class="swatch" style="background: linear-gradient(135deg, #f472b6, #fbcfe8);"></i>
+            <span>樱吹雪 · 日间</span>
+          </button>
+          <button type="button" class="theme-tab" role="tab" aria-selected="false" data-theme-key="ink">
+            <i class="swatch" style="background: linear-gradient(135deg, #dc2626, #e7e0d2);"></i>
+            <span>东方水墨</span>
+          </button>
+          <button type="button" class="theme-tab" role="tab" aria-selected="false" data-theme-key="aurora">
+            <i class="swatch" style="background: linear-gradient(135deg, #2dd4bf, #6366f1);"></i>
+            <span>极光汐语</span>
+          </button>
+          <button type="button" class="theme-tab" role="tab" aria-selected="false" data-theme-key="rain">
+            <i class="swatch" style="background: linear-gradient(135deg, #38bdf8, #475569);"></i>
+            <span>青雨听檐</span>
+          </button>
+          <button type="button" class="theme-tab" role="tab" aria-selected="false" data-theme-key="cinema">
+            <i class="swatch" style="background: linear-gradient(135deg, #f59e0b, #78350f);"></i>
+            <span>胶片放映室</span>
+          </button>
+        </div>
+
+        <div class="theme-showcase reveal">
+          <figure class="app-frame theme-frame" id="themeFrame" data-lightbox-src="assets/shots/theme-twilight.webp" data-lightbox-caption="云端黄昏 · 盛夏云霞与紫金逢魔彗星">
+            <img id="themePreviewImg" src="assets/shots/theme-twilight.webp" alt="云端黄昏主题真实截图" width="1440" height="860" loading="lazy" />
+            <span class="zoom-hint" aria-hidden="true">点击全屏查看</span>
+          </figure>
+          <div class="theme-meta-bar">
+            <div>
+              <strong id="themeMetaTitle">云端黄昏 · 夜间模式</strong>
+              <p id="themeMetaDesc">盛夏云霞与紫金逢魔彗星，柔雾玻璃侧栏映衬大海报主视觉，适合夜间沉浸观影。</p>
+            </div>
+            <div class="theme-extra-note">
+              另含：霜雪初霁 · 秋枫晚照 · 夏夜流萤 · 有菜星光 · 圣诞夜语 · 极简默认（共 12 套）
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Experience Showcases -->
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-kicker">CORE EXPERIENCE</span>
+          <h2>为重度本地收藏者打磨的每一处细节</h2>
+          <p>无论硬盘里是几万部剧集、无损歌单、百万字长篇小说还是高清漫画合集，一切都能丝滑浏览、瞬间触达。</p>
+        </div>
+
+        <!-- Feature Row 1: Library & Ctrl+K Switchable -->
+        <article class="feature-split reveal">
+          <div class="feature-copy">
+            <span class="feature-tag">01 · 海量影库与极速检索</span>
+            <h3>自适应瀑布流，配合 <code>Ctrl + K</code> 毫秒直达</h3>
+            <p>
+              多栏瀑布流自动贴合每部视频原始宽高比，搭配虚拟滚动与零抖动布局，数千部媒体依然 60fps 顺滑浏览。随时按下 <code>Ctrl + K</code> 唤起全局命令面板，视频、小说、漫画、目录与自定义合集一搜直达。
+            </p>
+            <ul class="feature-list">
+              <li><strong>真实截帧预览</strong>：内置 FFmpeg 并发截帧，自动标注时长、分辨率与编码</li>
+              <li><strong>跨目录自定义合集</strong>：无需挪动原文件，把散落各盘的剧集与书籍编排成专属片单</li>
+              <li><strong>断点续播与收藏</strong>：自动记录每部视频播放进度，打开首页即可接着上次看</li>
+            </ul>
+            <div class="mini-switcher" role="tablist" aria-label="影库截图切换">
+              <button type="button" class="mini-tab is-active" data-switch-target="libraryShot" data-src="assets/shots/feature-waterfall.webp" data-caption="多栏自适应瀑布流 — 自动展示时长、分辨率与视频合并/压缩入口">多栏瀑布流</button>
+              <button type="button" class="mini-tab" data-switch-target="libraryShot" data-src="assets/shots/feature-command-palette.webp" data-caption="Ctrl + K 全局命令与瞬时搜索 — 全库跨媒体毫秒直达">Ctrl + K 全局秒搜</button>
+            </div>
+          </div>
+          <div class="feature-media">
+            <figure class="app-frame" id="libraryShotFrame" data-lightbox-src="assets/shots/feature-waterfall.webp" data-lightbox-caption="多栏自适应瀑布流 — 自动展示时长、分辨率与视频合并/压缩入口">
+              <img id="libraryShot" src="assets/shots/feature-waterfall.webp" alt="MediaNest 多栏瀑布流与全局秒搜真机截图" width="1440" height="860" loading="lazy" />
+              <span class="zoom-hint" aria-hidden="true">点击放大</span>
+            </figure>
+          </div>
+        </article>
+
+        <!-- Feature Row 2: Novel 3D Flip & Comic Reader -->
+        <article class="feature-split is-reversed reveal">
+          <div class="feature-copy">
+            <span class="feature-tag is-warm">02 · 纸感小说与高清漫画</span>
+            <h3>纸张双页 3D 仿真翻书，把电脑变成精装书</h3>
+            <p>
+              原生支持 <strong>TXT / EPUB</strong> 自动识别编码与提取真实书籍封面，智能解析中文章节目录。开启「纸张 + 横向双页」后呈现书脊阴影与 3D 翻页光影，还内置本地离线语音听书与简繁一键转换。
+            </p>
+            <ul class="feature-list">
+              <li><strong>精装双页排版</strong>：多款护眼纸色、自定义字号行距与段间距、书签与全文检索</li>
+              <li><strong>本地语音朗读（TTS）</strong>：跟随当前朗读段落自动高亮与翻页，支持定时休眠</li>
+              <li><strong>沉浸漫画阅读器</strong>：支持图片目录及 CBZ / ZIP 归档无损直读、双页跨页、缩放拖拽与章节检索</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <figure class="app-frame" data-lightbox-src="assets/shots/feature-novel-bookflip.webp" data-lightbox-caption="小说阅读器 — 暖纸双页仿真书脊与 3D 翻页效果（真实打开《庆余年》）">
+              <img src="assets/shots/feature-novel-bookflip.webp" alt="MediaNest 小说阅读器暖纸双页 3D 仿真翻书真机截图" width="1440" height="860" loading="lazy" />
+              <span class="zoom-hint" aria-hidden="true">点击放大</span>
+            </figure>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Workbench Section -->
+    <section class="section section-alt" id="workbench">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-kicker">MEDIA WORKBENCH</span>
+          <h2>不止于看，更是一整套本地影音处理工作台</h2>
+          <p>过去需要打开五六个独立软件才能干的活，现在在 MediaNest 内部一站式后台完成，跑完还能自动关机。</p>
+        </div>
+
+        <!-- Feature Row 3: File Analysis Treemap & Duplicate Scanner -->
+        <article class="feature-split reveal">
+          <div class="feature-copy">
+            <span class="feature-tag is-emerald">03 · 文件分析与智能查重</span>
+            <h3>空间树图洞察硬盘，精准揪出重复大文件</h3>
+            <p>
+              交互式空间树图直观展现每个目录、每种媒体占了多少 GB；切换到「重复视频」即可在后台无感扫描完全一致或疑似同内容画质不同的重复片源，支持双画面同框对比、自动推荐保留原件并一键标记清理。
+            </p>
+            <ul class="feature-list">
+              <li><strong>两阶段查重引擎</strong>：快速哈希秒判完全重复 + 画面指纹识别不同编码重复视频</li>
+              <li><strong>后台持久化运行</strong>：切去别的页面照常看片，顶部任务中心随时查看进度与取消</li>
+              <li><strong>安全回收站机制</strong>：先标记删除、复核无误后再彻底清理，不怕误删珍贵收藏</li>
+            </ul>
+            <div class="mini-switcher" role="tablist" aria-label="文件分析截图切换">
+              <button type="button" class="mini-tab is-active" data-switch-target="analysisShot" data-src="assets/shots/feature-duplicates.webp" data-caption="智能重复视频查重 — 精准命中完全重复文件并测算可释放空间">智能重复查重</button>
+              <button type="button" class="mini-tab" data-switch-target="analysisShot" data-src="assets/shots/feature-treemap.webp" data-caption="交互式空间树图 — 按目录与媒体类型可视化磁盘占用">空间树图分析</button>
+            </div>
+          </div>
+          <div class="feature-media">
+            <figure class="app-frame" id="analysisShotFrame" data-lightbox-src="assets/shots/feature-duplicates.webp" data-lightbox-caption="智能重复视频查重 — 精准命中完全重复文件并测算可释放空间">
+              <img id="analysisShot" src="assets/shots/feature-duplicates.webp" alt="MediaNest 文件分析空间树图与重复视频查重真机截图" width="1440" height="860" loading="lazy" />
+              <span class="zoom-hint" aria-hidden="true">点击放大</span>
+            </figure>
+          </div>
+        </article>
+
+        <!-- Bento Grid of Additional Workbench Capabilities -->
+        <div class="bento-grid reveal">
+          <div class="bento-card">
+            <div class="bento-icon">🎬</div>
+            <h4>无损与转码视频合并</h4>
+            <p>多段碎片视频按序拖拽拼接，自动检测编码一致性，优先极速无损直拼，异构参数自动智能重编码并做成品时长校验。</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">⚡</div>
+            <h4>高画质 HEVC / H.264 压缩</h4>
+            <p>支持 NVENC / QSV / AMF 硬件加速压缩瘦身，压缩完毕可打开双画面分屏对比画质，肉眼满意再决定替换原片。</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">⏭️</div>
+            <h4>片头片尾自动跳过与裁剪</h4>
+            <p>为追剧目录批量识别片头片尾区间，播放时自动跳过且不修改原文件；也支持批量无损裁剪输出纯净版。</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">🎵</div>
+            <h4>无损音乐与语音转字幕</h4>
+            <p>独立音乐播放器支持同步歌词与封面提取，内置本地音频转文字工作台，可批量导出 LRC / SRT 字幕文件。</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">⌨️</div>
+            <h4>全自定义快捷键体系</h4>
+            <p>支持全局快捷键与 mpv 播放内快捷键独立映射、实时冲突检测与一键解决，顺手还原你的操作肌肉记忆。</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">🌙</div>
+            <h4>后台任务完成后自动关机</h4>
+            <p>挂机批量压缩、合并或全库查重？在任务中心勾选「完成后自动关机」，全部结束前弹出 60 秒可取消倒计时，安心睡觉。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture & Built-in Toolchain -->
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-head reveal">
+          <span class="section-kicker">ZERO-CONFIG ARCHITECTURE</span>
+          <h2>核心引擎全内置，装好就能用</h2>
+          <p>不再需要折腾环境变量、手动下载播放器或寻找 FFmpeg 编码器。单个安装程序自带完整媒体工具链。</p>
+        </div>
+
+        <article class="feature-split is-reversed reveal">
+          <div class="feature-copy">
+            <span class="feature-tag is-amber">04 · 健康中心与数据守护</span>
+            <h3>内置 mpv + FFmpeg + ffprobe，每日热备份防丢库</h3>
+            <p>
+              安装包原生集成经过校验的 <strong>mpv 播放引擎</strong>、<strong>FFmpeg 处理引擎</strong>（含 libx264 / libx265 / NVENC / QSV / AMF）与 <strong>ffprobe 探测引擎</strong>。健康中心可随时查看运行状态、清理分类缓存或一键恢复 SQLite 历史快照。
+            </p>
+            <ul class="feature-list">
+              <li><strong>换机零配置</strong>：下载安装即完整可用，也保留环境变量优先覆盖给进阶玩家</li>
+              <li><strong>移动硬盘友好</strong>：离线磁盘自动识别与优雅隐藏，插回电脑即刻恢复全部收藏与断点</li>
+              <li><strong>数据库自动热备份</strong>：每日定时保存最近 5 份完整快照，收藏、分类与进度永不丢失</li>
+            </ul>
+          </div>
+          <div class="feature-media">
+            <figure class="app-frame" data-lightbox-src="assets/shots/feature-toolchain.webp" data-lightbox-caption="健康中心 — 实时展示应用内置的 mpv / FFmpeg / ffprobe 状态与数据库自动热备">
+              <img src="assets/shots/feature-toolchain.webp" alt="MediaNest 健康中心内置 mpv、FFmpeg、ffprobe 与数据库备份真机截图" width="1440" height="860" loading="lazy" />
+              <span class="zoom-hint" aria-hidden="true">点击放大</span>
+            </figure>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="section section-alt" id="faq">
+      <div class="container container-narrow">
+        <div class="section-head reveal">
+          <span class="section-kicker">FAQ</span>
+          <h2>常见问题</h2>
+        </div>
+
+        <div class="faq-list reveal">
+          <details class="faq-item" open>
+            <summary>导入文件夹会移动、重命名或修改我硬盘里的原始文件吗？</summary>
+            <p>不会。导入操作只是只读扫描并建立本地 SQLite 索引与缩略图缓存，所有原始视频、小说和漫画文件都会完整保留在原目录中；只有在你主动执行「整理文件」或「彻底删除回收站」时才会操作磁盘文件，且都有二次确认。</p>
+          </details>
+          <details class="faq-item">
+            <summary>安装 MediaNest 后还需要自己去装 mpv 或 FFmpeg 吗？</summary>
+            <p>不需要。从 v1.10.2 开始，安装包已完整内置 mpv 播放引擎、FFmpeg 与 ffprobe（支持 H.264 / HEVC 与硬件加速），安装完毕即可开箱即用。</p>
+          </details>
+          <details class="faq-item">
+            <summary>支持哪些视频、音频、小说和漫画格式？</summary>
+            <p>视频依托内置 mpv，几乎通吃 MP4 / MKV / MOV / AVI / WEBM / RMVB / FLV / TS 等所有常见与冷门编码；音频支持 MP3 / FLAC / WAV / M4A / OGG / OPUS 等；小说支持 TXT / EPUB；漫画支持本地图片目录及 CBZ / ZIP 归档。</p>
+          </details>
+          <details class="faq-item">
+            <summary>我的媒体文件名、封面或观看记录会上传到云端吗？</summary>
+            <p>绝对不会。MediaNest 是纯本地离线桌面软件，不需要注册账号，没有任何数据上报或云端同步，你的整个媒体库数据库与缩略图都只保存在你自己的电脑上。</p>
+          </details>
+          <details class="faq-item">
+            <summary>支持哪些操作系统？</summary>
+            <p>目前专注打磨 Windows 10 / Windows 11（64 位 x64）原生体验，针对高分屏、硬件解码与本地海量文件扫描做了深度优化。</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final Download CTA -->
+    <section class="section download-section" id="download">
+      <div class="container">
+        <div class="download-card reveal">
+          <div class="download-glow" aria-hidden="true"></div>
+          <img src="assets/icon.png" alt="MediaNest" class="download-icon" width="76" height="76" />
+          <h2>准备好整理你的本地媒体宇宙了吗？</h2>
+          <p class="download-desc">
+            单文件安装包 · 完整内置 mpv &amp; FFmpeg · Windows 10 / 11 (x64)
+          </p>
+          <div class="download-actions">
+            <a class="btn btn-primary btn-lg" href="https://github.com/suaohub/VideoPlayer/releases/latest" target="_blank" rel="noopener noreferrer" data-download-direct>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>立即免费下载</span>
+              <span class="btn-meta" data-download-meta>v1.10.2 · Windows x64</span>
+            </a>
+            <a class="btn btn-secondary btn-lg" href="https://github.com/suaohub/VideoPlayer/releases" target="_blank" rel="noopener noreferrer">
+              查看全部版本与更新日志
+            </a>
+          </div>
+          <p class="download-footnote" id="releaseNoteSummary">
+            最新发布：<span data-release-tag>v1.10.2</span> · 源码托管于 GitHub (<a href="https://github.com/suaohub/VideoPlayer" target="_blank" rel="noopener noreferrer">suaohub/VideoPlayer</a>)
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/icon.png" alt="" width="22" height="22" />
+        <span>MediaNest</span>
+        <span class="footer-sep">·</span>
+        <span>Local Media Library &amp; Workbench</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/suaohub/VideoPlayer" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+        <a href="https://github.com/suaohub/VideoPlayer/releases" target="_blank" rel="noopener noreferrer">发行版下载</a>
+        <a href="https://github.com/suaohub/VideoPlayer/issues" target="_blank" rel="noopener noreferrer">问题反馈</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Image Lightbox -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="界面截图放大预览" hidden>
+    <button type="button" class="lightbox-close" id="lightboxClose" aria-label="关闭预览 (Esc)">✕</button>
+    <div class="lightbox-content">
+      <img id="lightboxImg" src="" alt="" />
+      <p class="lightbox-caption" id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

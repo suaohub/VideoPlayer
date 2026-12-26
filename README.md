@@ -1,5 +1,7 @@
 # MediaNest
 
+> 🌐 **官方网站**：[https://suaohub.github.io/VideoPlayer/](https://suaohub.github.io/VideoPlayer/) · 📦 **Windows 安装包下载**：[GitHub Releases](https://github.com/suaohub/VideoPlayer/releases/latest)
+
 一个面向 Windows 的本地媒体库管理器与播放器，统一管理视频、音频、小说和漫画。
 
 MediaNest 把分散在硬盘、移动硬盘和多个目录里的媒体集中到一个本地库中，提供目录浏览、缩略图、搜索、收藏、分类整理、播放和阅读能力。数据保存在本机 SQLite 中，不需要账号，也不会把媒体文件上传到云端。
