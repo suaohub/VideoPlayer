@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties, type SyntheticEvent } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -18,6 +18,7 @@ import { RecentPlayback, Video } from '../types';
 import type { MediaType } from '../types';
 import { isAudioFile, isComicExt, isTextFile } from '../media';
 import { formatBytes } from '../formatBytes';
+import { detectLetterboxCrop, type LetterboxCrop } from '../utils/letterboxDetect';
 import './Overview.css';
 import { ThemeScene } from './ThemeScene';
 import type { ThemePalette } from '../themePalettes';
@@ -73,8 +74,9 @@ function getResolution(video: Video): string {
 }
 
 function getQualityLabel(video: Video): string {
-  if ((video.width ?? 0) >= 3840 || (video.height ?? 0) >= 2160) return '4K UHD';
-  if ((video.width ?? 0) >= 1920 || (video.height ?? 0) >= 1080) return '1080P';
+  const longEdge = Math.max(video.width ?? 0, video.height ?? 0);
+  if (longEdge >= 3840) return '4K UHD';
+  if (longEdge >= 1920) return '1080P';
   return '';
 }
 
@@ -125,6 +127,14 @@ function landscapeCoverRatio(video: Video): number | null {
   return Math.min(2.4, ratio);
 }
 
+/** 竖屏视频（如 9:16）或漫画封面：在 16:9 卡片中采用柔焦底衬 + 居中完整展示，避免上下裁切人像或标题。 */
+function isPortraitMedia(video: Video): boolean {
+  if (isComicExt(video.ext)) return true;
+  if (isAudioFile(video.path) || isTextFile(video.path)) return false;
+  const ratio = video.aspect_ratio ?? (video.width && video.height ? video.width / video.height : 0);
+  return Number.isFinite(ratio) && ratio > 0 && ratio < 0.92;
+}
+
 function toVideo(item: RecentPlayback): Video | null {
   if (item.id == null || !item.name) return null;
   return {
@@ -153,9 +163,11 @@ function toVideo(item: RecentPlayback): Video | null {
   };
 }
 
-function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean }) {
+function Thumbnail({ video, compact = false, preservePortrait = false }: { video: Video; compact?: boolean; preservePortrait?: boolean }) {
   const thumbnail = video.thumbnail_path;
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [naturalPortrait, setNaturalPortrait] = useState(false);
+  const [letterboxCrop, setLetterboxCrop] = useState<LetterboxCrop | null>(null);
 
   if (isTextFile(video.path)) {
     const cleanTitle = video.name.replace(/\.[^.]+$/, '');
@@ -198,7 +210,52 @@ function Thumbnail({ video, compact = false }: { video: Video; compact?: boolean
   }
 
   if (thumbnail) {
-    return <img className={`overview-thumb overview-thumb-visual${imageLoaded ? ' is-loaded' : ''}`} src={thumbnail} alt="" loading="lazy" onLoad={() => setImageLoaded(true)} onError={() => setImageLoaded(true)} />;
+    const portrait = preservePortrait && (isPortraitMedia(video) || naturalPortrait);
+    const handleImageLoad = (event: SyntheticEvent<HTMLImageElement>) => {
+      const img = event.currentTarget;
+      const isNaturalPortrait = preservePortrait && img.naturalWidth > 0 && img.naturalHeight > 0 && img.naturalWidth / img.naturalHeight < 0.92;
+      if (isNaturalPortrait) {
+        setNaturalPortrait(true);
+        setLetterboxCrop(null);
+      } else if (!isPortraitMedia(video)) {
+        setLetterboxCrop(detectLetterboxCrop(img));
+      }
+      setImageLoaded(true);
+    };
+    const cropStyle = letterboxCrop
+      ? ({
+          '--thumb-crop-scale': String(letterboxCrop.scale),
+          '--thumb-crop-shift-y': `${letterboxCrop.shiftYPercent}%`,
+        } as CSSProperties)
+      : undefined;
+    if (portrait) {
+      return (
+        <>
+          <img className="overview-thumb-ambient" src={thumbnail} alt="" aria-hidden="true" loading="lazy" />
+          <img
+            className={`overview-thumb overview-thumb-visual is-portrait-contain${imageLoaded ? ' is-loaded' : ''}`}
+            src={thumbnail}
+            crossOrigin="anonymous"
+            alt=""
+            loading="lazy"
+            onLoad={handleImageLoad}
+            onError={() => setImageLoaded(true)}
+          />
+        </>
+      );
+    }
+    return (
+      <img
+        className={`overview-thumb overview-thumb-visual${imageLoaded ? ' is-loaded' : ''}`}
+        style={cropStyle}
+        src={thumbnail}
+        crossOrigin="anonymous"
+        alt=""
+        loading="lazy"
+        onLoad={handleImageLoad}
+        onError={() => setImageLoaded(true)}
+      />
+    );
   }
 
   if (isComicExt(video.ext)) {
@@ -237,8 +294,8 @@ function MediaCard({
   const isReading = isText || isComic;
   return (
     <button className={`overview-media-card${className ? ` ${className}` : ''}`} onClick={() => onPlay(video, playlist)} title={`${isReading ? '阅读' : '播放'} ${video.name}`}>
-      <div className={`overview-media-art${isAudioFile(video.path) ? ' overview-media-art-audio' : ''}${isText ? ' overview-media-art-book' : ''}`}>
-        <Thumbnail video={video} compact />
+      <div className={`overview-media-art${isAudioFile(video.path) ? ' overview-media-art-audio' : ''}${isText ? ' overview-media-art-book' : ''}${isPortraitMedia(video) ? ' is-portrait-stage' : ''}`}>
+        <Thumbnail video={video} compact preservePortrait />
         {progress == null && getQualityLabel(video) && <span className="overview-media-quality">{getQualityLabel(video)}</span>}
         {progress == null && !isReading && video.duration != null && video.duration > 0 && <span className="overview-media-duration">{formatDuration(video.duration)}</span>}
         {progress != null && <span className="overview-media-kind">{mediaKind(video)}</span>}
@@ -298,6 +355,7 @@ export function Overview({
   onOpenBlindBox,
 }: OverviewProps) {
   const continueRowRef = useRef<HTMLDivElement>(null);
+  const [heroCropEntry, setHeroCropEntry] = useState<{ src: string; crop: LetterboxCrop | null } | null>(null);
   const scrollContinue = (direction: number) => {
     const row = continueRowRef.current;
     if (!row) return;
@@ -331,6 +389,7 @@ export function Overview({
   const featuredCinemaBleed = Boolean(
     featuredHasImageThumb
     && !featuredIsComic
+    && !isPortraitMedia(featuredVideo!)
     && ((featuredVideo?.width ?? 0) >= 640 || !featuredVideo?.width),
   );
   const featuredDetails = featuredVideo
@@ -416,12 +475,22 @@ export function Overview({
           onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)}
           title={`${heroActionLabel} ${featuredVideo.name}`}
         >
-          {featuredCinemaBleed && featuredVideo.thumbnail_path ? (
-            <>
-              <img className="overview-hero-backdrop" src={featuredVideo.thumbnail_path} alt="" />
-              <span className="overview-hero-vignette" aria-hidden="true" />
-            </>
-          ) : (
+          {featuredCinemaBleed && featuredVideo.thumbnail_path ? (() => {
+            const activeHeroCrop = heroCropEntry?.src === featuredVideo.thumbnail_path ? heroCropEntry.crop : null;
+            return (
+              <>
+                <img
+                  className="overview-hero-backdrop"
+                  src={featuredVideo.thumbnail_path}
+                  crossOrigin="anonymous"
+                  alt=""
+                  style={activeHeroCrop ? ({ '--hero-crop-scale': String(activeHeroCrop.scale), '--hero-crop-shift-y': `${activeHeroCrop.shiftYPercent}%` } as CSSProperties) : undefined}
+                  onLoad={(event) => setHeroCropEntry({ src: featuredVideo.thumbnail_path!, crop: detectLetterboxCrop(event.currentTarget) })}
+                />
+                <span className="overview-hero-vignette" aria-hidden="true" />
+              </>
+            );
+          })() : (
             <>
               <ThemeScene palette={themePalette} />
               <div

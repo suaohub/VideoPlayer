@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
@@ -25,10 +26,12 @@ try {
     },
   }] });
   await build({ absWorkingDir: root, entryPoints: ['electron/comics.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: join(directory, 'comics.cjs') });
+  const bundledFfmpeg = join(root, 'media-tools', 'ffmpeg', 'bin', 'ffmpeg.exe');
+  const ffmpegBinary = existsSync(bundledFfmpeg) ? bundledFfmpeg : 'ffmpeg';
   await build({ absWorkingDir: root, entryPoints: ['electron/musicArtwork.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: join(directory, 'artwork.cjs'), plugins: [{
     name: 'test-artwork-cache', setup(builder) {
       builder.onResolve({ filter: /^\.\/thumbnail$/ }, () => ({ path: 'thumbnail', namespace: 'test' }));
-      builder.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: `export const getThumbnailDir = () => ${JSON.stringify(join(directory, 'thumbnails'))}; export const resolveBinary = () => 'ffmpeg';` }));
+      builder.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ contents: `export const getThumbnailDir = () => ${JSON.stringify(join(directory, 'thumbnails'))}; export const resolveBinary = () => ${JSON.stringify(ffmpegBinary)};` }));
     },
   }] });
   const env = { ...process.env, NODE_PATH: join(root, 'node_modules') }; delete env.ELECTRON_RUN_AS_NODE;

@@ -7,7 +7,8 @@ import { api } from '../api';
 import type { Folder } from '../types';
 import type { SettingsModalProps } from './SettingsModal';
 import { formatBytes } from '../formatBytes';
-import { THEME_PALETTES } from '../themePalettes';
+import { getThemePaletteMeta, THEME_PALETTES, themeHasBackdropArt } from '../themePalettes';
+import { DEFAULT_THEME_BACKDROP_BLUR, DEFAULT_THEME_BACKDROP_OPACITY } from '../hooks/usePreferences';
 
 const ICON = { size: 15, strokeWidth: 1.8 } as const;
 
@@ -186,15 +187,19 @@ export function HiddenFoldersSettingsPanel({ hiddenFolders, onRestoreHiddenFolde
 
 export function AppearanceSettingsPanel({
   theme, onThemeChange, themePalette, onThemePaletteChange,
-  arinaPortraitPath, onSelectArinaPortrait, onClearArinaPortrait,
+  themeBackdropOpacity, onThemeBackdropOpacityChange, themeBackdropBlur, onThemeBackdropBlurChange,
   backgroundImagePath, backgroundOpacity, onSelectBackground, onClearBackground,
   onBackgroundOpacityChange, settingsBackdropBlur, onSettingsBackdropBlurChange, transparencyAreas, onTransparencyAreasChange,
   mediaNavMode, onMediaNavModeChange,
 }: Pick<SettingsModalProps,
   'theme' | 'onThemeChange' | 'backgroundImagePath' | 'backgroundOpacity' | 'onSelectBackground' | 'onClearBackground'
-  | 'themePalette' | 'onThemePaletteChange' | 'arinaPortraitPath' | 'onSelectArinaPortrait' | 'onClearArinaPortrait'
+  | 'themePalette' | 'onThemePaletteChange' | 'themeBackdropOpacity' | 'onThemeBackdropOpacityChange'
+  | 'themeBackdropBlur' | 'onThemeBackdropBlurChange'
   | 'onBackgroundOpacityChange' | 'settingsBackdropBlur' | 'onSettingsBackdropBlurChange' | 'transparencyAreas' | 'onTransparencyAreasChange'
   | 'mediaNavMode' | 'onMediaNavModeChange'>) {
+  const activePaletteMeta = getThemePaletteMeta(themePalette);
+  const showThemeBackdropTuning = themeHasBackdropArt(themePalette);
+  const isDefaultBackdropTuning = themeBackdropOpacity === DEFAULT_THEME_BACKDROP_OPACITY && themeBackdropBlur === DEFAULT_THEME_BACKDROP_BLUR;
   return <section className="settings-panel-appearance preferences-panel">
     <PanelHeading icon={<ImageIcon size={21} />} title="外观与个性化" description="定制主题、壁纸与透明效果，打造熟悉的浏览空间。" />
     <div className="preferences-appearance-section">
@@ -263,6 +268,7 @@ export function AppearanceSettingsPanel({
             onClick={() => onThemePaletteChange(palette.id)}
           >
             <span className="theme-palette-art" aria-hidden="true">
+              {'hasBackdropArt' in palette && palette.hasBackdropArt && <span className="theme-palette-kind-badge">壁纸</span>}
               <span className="theme-palette-mini"><i /><b /><b /><b /></span>
             </span>
             <span className="theme-palette-caption">
@@ -273,32 +279,60 @@ export function AppearanceSettingsPanel({
           </button>
         ))}
       </div>
-      {themePalette === 'arina' && (
-        <div className="theme-palette-custom-bar">
-          <div className="theme-palette-custom-copy">
-            <strong>有菜星光主题图片</strong>
-            <span title={arinaPortraitPath ?? undefined}>
-              {arinaPortraitPath
-                ? `已自定义：${arinaPortraitPath.split(/[\\/]/).pop()}`
-                : '默认使用内置开源人像，支持替换为任意本地图片（横/竖图均可）'}
-            </span>
-          </div>
-          <div className="preferences-button-group">
+      {showThemeBackdropTuning && !backgroundImagePath && (
+        <div className="preferences-wallpaper-card theme-backdrop-tuning-card">
+          <div className="preferences-action-row">
+            <div className="preferences-copy">
+              <h4>{activePaletteMeta.name} · 主题壁纸显示</h4>
+              <p>实时调节当前壁纸主题的画面透明度与清晰度，背景立即生效。</p>
+            </div>
             <button
               type="button"
               className="preferences-button"
-              onClick={onClearArinaPortrait}
-              disabled={!arinaPortraitPath}
+              disabled={isDefaultBackdropTuning}
+              onClick={() => {
+                onThemeBackdropOpacityChange(DEFAULT_THEME_BACKDROP_OPACITY);
+                onThemeBackdropBlurChange(DEFAULT_THEME_BACKDROP_BLUR);
+              }}
             >
               恢复默认
             </button>
-            <button
-              type="button"
-              className="preferences-button is-primary"
-              onClick={onSelectArinaPortrait}
-            >
-              <ImageIcon {...ICON} />更换图片
-            </button>
+          </div>
+          <div className="preferences-slider-block">
+            <div>
+              <label htmlFor="settings-theme-backdrop-opacity">壁纸透明度 <small>调节画面显色与可见强度</small></label>
+              <output htmlFor="settings-theme-backdrop-opacity">{themeBackdropOpacity}%</output>
+            </div>
+            <input
+              id="settings-theme-backdrop-opacity"
+              className="app-range"
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={themeBackdropOpacity}
+              style={{ '--range-progress': `${themeBackdropOpacity}%` } as CSSProperties}
+              onChange={(event) => onThemeBackdropOpacityChange(Number(event.target.value))}
+            />
+            <div className="preferences-slider-ticks"><span>0% · 隐藏壁纸</span><span>50% · 柔和</span><span>100% · 完整显色</span></div>
+          </div>
+          <div className="preferences-slider-block">
+            <div>
+              <label htmlFor="settings-theme-backdrop-blur">壁纸清晰度 <small>0px 为原画清晰，向右柔和虚化</small></label>
+              <output htmlFor="settings-theme-backdrop-blur">{themeBackdropBlur === 0 ? '原画' : `${themeBackdropBlur}px`}</output>
+            </div>
+            <input
+              id="settings-theme-backdrop-blur"
+              className="app-range"
+              type="range"
+              min={0}
+              max={16}
+              step={1}
+              value={themeBackdropBlur}
+              style={{ '--range-progress': `${(themeBackdropBlur / 16) * 100}%` } as CSSProperties}
+              onChange={(event) => onThemeBackdropBlurChange(Number(event.target.value))}
+            />
+            <div className="preferences-slider-ticks"><span>0px · 原画高清</span><span>8px · 柔焦</span><span>16px · 朦胧</span></div>
           </div>
         </div>
       )}

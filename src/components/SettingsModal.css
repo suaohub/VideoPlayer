@@ -275,7 +275,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding: 22px 28px 28px;
-  scrollbar-width: thin;
 }
 
 /* ============ Organize Panel (Unified with Preferences Cards) ============ */
@@ -589,7 +588,6 @@
   flex-direction: column;
   max-height: 260px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .organize-category-empty {

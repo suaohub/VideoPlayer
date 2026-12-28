@@ -665,7 +665,6 @@
   gap: 2px;
   max-height: 156px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .sidebar-collection-row {

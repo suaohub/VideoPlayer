@@ -157,7 +157,7 @@
       const overview = document.querySelector('.overview-page');
       const hero = overview.querySelector('.overview-hero-feature, .overview-hero-empty');
       const cards = [...document.querySelectorAll('.theme-palette-card')];
-      assert(cards.length === 12 && root.dataset.palette === 'classic', 'Missing palette options or default');
+      assert(cards.length === 6 && root.dataset.palette === 'classic', 'Missing palette options or default');
       const accents = new Set();
       for (const mode of ['day', 'night']) {
         await click(document.querySelector('.preferences-theme-card.is-' + mode));
@@ -175,7 +175,7 @@
           noOverflow('.theme-palette-grid');
         }
       }
-      assert(accents.size >= 12, 'Palettes should provide distinct day/night accents');
+      assert(accents.size >= 10, 'Palettes should provide distinct day/night accents');
       app.dataset.wallpaperActive = 'true';
       assert(!getComputedStyle(hero).backgroundImage.includes('.webp'), 'Theme art overlays custom wallpaper');
       assert(!getComputedStyle(app, '::before').backgroundImage.includes('.webp'), 'Theme backdrop overlays custom wallpaper');

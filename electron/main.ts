@@ -5,6 +5,7 @@ import { readFile as readFileAsync, stat as statAsync } from 'fs/promises';
 import { join, resolve } from 'path';
 import { Readable } from 'stream';
 import { WINDOW_MIN_WIDTH } from '../src/layout';
+import { getThemeBootBackground, readThemePalette } from '../src/themePalettes';
 import { getAudioCaptionTask, stopAudioCaptionTask } from './audioCaptionTasks';
 import { cancelDuplicateScanTask, isDuplicateScanRunning, setDuplicateScanStateListener } from './duplicateScanTask';
 import { closeDatabase, getDb, initDatabase } from './db';
@@ -67,6 +68,10 @@ const allowedComparePaths = new Set<string>();
 // 注册特权 scheme：支持 fetch/流式/Range，必须在 app ready 之前、模块顶层调用。
 protocol.registerSchemesAsPrivileged([
   {
+    scheme: 'thumb',
+    privileges: { secure: true, supportFetchAPI: true, corsEnabled: true },
+  },
+  {
     scheme: 'comic',
     privileges: { secure: true, stream: true, supportFetchAPI: true, corsEnabled: true },
   },
@@ -117,27 +122,11 @@ function sendOperationProgress(kind: 'delete' | 'organize', current: number, tot
   mainWindow?.webContents.send('operation-progress', { kind, current, total, detail });
 }
 
-const BOOT_WINDOW_BACKGROUNDS: Record<string, { night: string; day: string }> = {
-  classic: { night: '#080b12', day: '#f5f7fb' },
-  sakura: { night: '#130b14', day: '#fdf5f8' },
-  snow: { night: '#09111c', day: '#f2f8fe' },
-  maple: { night: '#150c0a', day: '#fdf6f0' },
-  rain: { night: '#091416', day: '#f1f8f8' },
-  firefly: { night: '#0a0f1c', day: '#faf7ed' },
-  aurora: { night: '#07101b', day: '#f1fbfa' },
-  arina: { night: '#140b16', day: '#fef7fa' },
-  christmas: { night: '#081511', day: '#fdf9f2' },
-  cinema: { night: '#120e0b', day: '#faf5ec' },
-  twilight: { night: '#101028', day: '#eff6ff' },
-  ink: { night: '#0c1617', day: '#f7f3ea' },
-};
-
 function createWindow(): void {
   const bootTheme = getSetting('theme') === 'day' ? 'day' : 'night';
-  const savedPalette = getSetting('themePalette');
-  const bootPalette = ['sakura', 'snow', 'maple', 'rain', 'firefly', 'aurora', 'arina', 'christmas', 'cinema', 'twilight', 'ink'].includes(savedPalette ?? '') ? savedPalette! : 'classic';
+  const bootPalette = readThemePalette(getSetting('themePalette'));
   const bootQuery = new URLSearchParams({ theme: bootTheme, palette: bootPalette });
-  const bootBackground = BOOT_WINDOW_BACKGROUNDS[bootPalette]?.[bootTheme] ?? (bootTheme === 'day' ? '#f5f7fb' : '#080b12');
+  const bootBackground = getThemeBootBackground(bootPalette, bootTheme);
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 720,
@@ -223,6 +212,7 @@ function registerCustomProtocols(): void {
         headers: {
           'Content-Type': 'image/jpeg',
           'Cache-Control': 'private, max-age=86400',
+          'Access-Control-Allow-Origin': '*',
         },
       });
     } catch {

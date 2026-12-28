@@ -74,6 +74,7 @@ export interface AppMainViewProps {
   viewMode: LibraryViewMode;
   cardSize: number;
   search: string;
+  onSearchChange: (value: string) => void;
   showFavorited: boolean;
   showFavoritedInList: boolean;
   fixedLayoutMode: boolean;
@@ -223,6 +224,7 @@ export function AppMainView({
   viewMode,
   cardSize,
   search,
+  onSearchChange,
   showFavorited,
   showFavoritedInList,
   fixedLayoutMode,
@@ -480,6 +482,8 @@ export function AppMainView({
                 filteredCount={visibleVideos.length}
                 videoCount={videoCount}
                 currentSizeLabel={formatBytes(currentViewSize)}
+                search={search}
+                onSearchChange={onSearchChange}
                 sortBy={sortBy}
                 onSortByChange={onSortByChange}
                 sortDir={sortDir}

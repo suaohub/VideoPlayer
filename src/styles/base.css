@@ -212,22 +212,6 @@ option,
   background: #e81123;
 }
 
-/* 滚动条美化 */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 5px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-secondary);
-}
-
 button {
   font-family: inherit;
   cursor: pointer;
@@ -476,25 +460,48 @@ textarea:focus-visible,
   background: var(--accent);
 }
 
-/* 更轻的滚动条，让内容而不是滚动条成为视觉重点。 */
+/* 全应用统一悬浮胶囊滚动条：常态极轻（4px 内缩胶囊）、悬停渐显加宽至 6px、拖拽响应主题强调色、零箭头零轨道底色。 */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 ::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 6px;
+}
+
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
   min-height: 36px;
-  border: 2px solid transparent;
+  min-width: 36px;
+  border: 3px solid transparent;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--text-secondary) 32%, transparent);
-  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  background-clip: content-box;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-primary) 28%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--text-secondary) 58%, transparent);
-  background-clip: padding-box;
+  border: 2px solid transparent;
+  background-color: color-mix(in srgb, var(--text-primary) 44%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  border: 2px solid transparent;
+  background-color: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
+  background-clip: content-box;
 }

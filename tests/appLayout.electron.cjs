@@ -99,7 +99,7 @@ app.whenReady().then(async () => {
     results.push('Each palette has working artwork and distinct day/night accents, and custom wallpaper takes priority');
     if (process.env.MEDIANEST_APP_SCREENSHOTS) {
       for (const mode of ['day', 'night']) {
-        for (const palette of ['sakura', 'snow', 'maple']) {
+        for (const palette of ['ink', 'christmas']) {
           await run(`window.appLayoutCheck.showThemeScene("${mode}", "${palette}")`);
           await capture(`scene-${palette}-${mode}`);
         }
@@ -184,14 +184,14 @@ app.whenReady().then(async () => {
     await run("[...document.querySelectorAll('.sidebar-nav-item')].find(button => button.querySelector('span')?.textContent === '文件分析').click()");
     await run('window.appLayoutCheck.waitForResize()');
     await capture('analysis-night-960');
-    await run('localStorage.setItem("setting:themePalette", "maple")');
+    await run('localStorage.setItem("setting:themePalette", "ink")');
     await win.loadFile(path.join(directory, 'index.html'));
     await run(fs.readFileSync(path.join(__dirname, 'appLayout.browser.js'), 'utf8'));
-    if (await run('document.documentElement.dataset.palette') !== 'maple') throw new Error('Saved palette did not restore on reload');
+    if (await run('document.documentElement.dataset.palette') !== 'ink') throw new Error('Saved palette did not restore on reload');
     results.push('Palette selection restores on reload');
     win.setSize(960, 800);
     await run('window.appLayoutCheck.waitForResize()');
-    for (const palette of ['sakura', 'snow', 'maple']) {
+    for (const palette of ['ink', 'christmas']) {
       await run(`window.appLayoutCheck.showThemeScene("night", "${palette}")`);
       await capture(`scene-${palette}-960`);
     }
@@ -203,7 +203,7 @@ app.whenReady().then(async () => {
       return card && card.querySelector('.video-card-copy') && getComputedStyle(card).borderTopRightRadius === '16px';
     })()`);
     if (!themedGrid) throw new Error('Theme treatment is missing from real grid cards');
-    await capture('grid-lunar-960');
+    await capture('grid-christmas-960');
     results.push('Illustrated themes fit the minimum window and style real library grid cards');
     fs.writeFileSync(path.join(directory, 'results.json'), JSON.stringify({ success: true, results }));
     app.exit(0);

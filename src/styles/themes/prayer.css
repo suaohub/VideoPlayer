@@ -1,0 +1,243 @@
+/* ========================================================================
+   Theme Pack: 晨曦祈愿 (prayer) — 曦光绢白 · 鎏金青绢与落英
+   ------------------------------------------------------------------------
+   Color palette directly extracted from the sunlit sanctuary portrait:
+     - Sunlit Silk Ivory & Warm Cedar Mist (`prayer-day.webp`)
+     - Cerulean Silk Sash Blue (`#355d99` Day) & Gilded Laurel Crown Gold
+       (`#efc67a` Night)
+     - Restrained Shrine Vermilion Tassel (`#c4474e` / `#ee787e`)
+     - Candlelit Sanctuary Dusk companion (`prayer-night.webp`)
+   ======================================================================== */
+
+/* ── 1. Shared Structural & Chrome Tokens ── */
+:root[data-palette='prayer'] {
+  --theme-font-display: 'Songti SC', 'STSong', 'Noto Serif SC', 'STKaiti', 'Microsoft YaHei', serif;
+  --theme-heading-weight: 700;
+  --theme-heading-tracking: 0.04em;
+
+  --theme-nav-radius: 10px;
+  --theme-card-radius: 14px;
+  --theme-panel-radius: 18px;
+  --theme-primary-cta-radius: 999px;
+
+  --theme-topbar-border: var(--line-subtle);
+  --theme-topbar-shadow: none;
+
+  --theme-nav-active-bg: var(--accent-soft);
+  --theme-nav-active-border: color-mix(in srgb, var(--accent) 34%, transparent);
+  --theme-nav-active-shadow: none;
+
+  --theme-card-border: var(--line-subtle);
+  --theme-card-hover-border: color-mix(in srgb, var(--theme-glow) 68%, var(--accent));
+  --theme-panel-border: var(--line-default);
+
+  --theme-primary-cta-bg: var(--accent);
+  --theme-primary-cta-color: var(--accent-contrast);
+  --theme-primary-cta-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 26%, transparent);
+
+  --theme-backdrop-position: 62% 18%;
+  --theme-backdrop-size: cover;
+  --theme-glow: #dfb064;
+  --theme-accent-2: #c4474e;
+  --theme-seal-accent: #c4474e;
+}
+
+/* ── 2. Day Mode (晨曦绢白 · Sunlit Ivory Silk & Cerulean Sash) ── */
+:root[data-theme='day'][data-palette='prayer'] {
+  --surface-0: #f7f2ea;
+  --surface-1: #fbf8f3;
+  --surface-2: #fffdfa;
+  --surface-3: #efe6d8;
+  --surface-elevated: #fffdfa;
+
+  --text-primary: #271d18;
+  --text-secondary: #624f42;
+  --text-tertiary: #786355;
+
+  --line-subtle: rgba(148, 102, 54, 0.11);
+  --line-default: rgba(148, 102, 54, 0.19);
+  --line-strong: rgba(148, 102, 54, 0.36);
+
+  --accent: #355d99;
+  --accent-hover: #284a7d;
+  --accent-ink: #2a4f87;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(53, 93, 153, 0.105);
+  --theme-seal-accent: #c4474e;
+
+  --theme-card-shadow: 0 2px 6px rgba(96, 68, 42, 0.06);
+  --theme-card-hover-shadow: 0 12px 26px rgba(176, 122, 62, 0.16);
+  --theme-panel-shadow: 0 8px 24px rgba(96, 68, 42, 0.08);
+  --theme-sidebar-glow: rgba(223, 176, 100, 0.12);
+  --theme-left-veil: 22%;
+  --theme-backdrop-wash: 0%;
+  --theme-hero-wash: 16%;
+  --theme-backdrop-art: url('../../assets/themes/prayer-day.webp');
+}
+
+/* ── 3. Night Mode (暮灯祈愿 · Candlelit Sanctuary Umber & Gilded Gold) ── */
+:root[data-theme='night'][data-palette='prayer'] {
+  --surface-0: #141013;
+  --surface-1: #1b1519;
+  --surface-2: #241c21;
+  --surface-3: #31262d;
+  --surface-elevated: #2b2127;
+
+  --text-primary: #f8f1e8;
+  --text-secondary: #c2b1a3;
+  --text-tertiary: #9c897b;
+
+  --line-subtle: rgba(239, 198, 122, 0.12);
+  --line-default: rgba(239, 198, 122, 0.20);
+  --line-strong: rgba(239, 198, 122, 0.38);
+
+  --accent: #efc67a;
+  --accent-hover: #f7d89c;
+  --accent-ink: #f3cf8c;
+  --accent-contrast: #1a1314;
+  --accent-soft: rgba(239, 198, 122, 0.15);
+  --theme-seal-accent: #ee787e;
+  --theme-glow: #efc67a;
+  --theme-accent-2: #8eb6f0;
+
+  --theme-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.36);
+  --theme-card-hover-shadow: 0 14px 30px rgba(0, 0, 0, 0.54);
+  --theme-panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+  --theme-sidebar-glow: rgba(239, 198, 122, 0.11);
+  --theme-left-veil: 22%;
+  --theme-backdrop-wash: 0%;
+  --theme-hero-wash: 16%;
+  --theme-backdrop-art: url('../../assets/themes/prayer-night.webp');
+}
+
+/* ── 4. Appearance Picker Card Preview Tokens ── */
+.theme-palette-card[data-palette-preview='prayer'] {
+  --preview-art: url('../../assets/themes/prayer-night.webp');
+  --preview-frame-bg: rgba(27, 21, 25, 0.78);
+  --preview-frame-border: rgba(239, 198, 122, 0.48);
+  --preview-accent: linear-gradient(180deg, #efc67a 0%, #efc67a 66%, #ee787e 66%, #ee787e 100%);
+  --preview-tile-bg: rgba(45, 35, 42, 0.78);
+  --preview-tile-border: rgba(239, 198, 122, 0.24);
+}
+
+:root[data-theme='day'] .theme-palette-card[data-palette-preview='prayer'] {
+  --preview-art: url('../../assets/themes/prayer-day.webp');
+  --preview-frame-bg: rgba(255, 253, 250, 0.84);
+  --preview-frame-border: rgba(148, 102, 54, 0.28);
+  --preview-accent: linear-gradient(180deg, #355d99 0%, #355d99 66%, #c4474e 66%, #c4474e 100%);
+  --preview-tile-bg: rgba(247, 242, 234, 0.86);
+  --preview-tile-border: rgba(148, 102, 54, 0.16);
+}
+
+.theme-palette-card[data-palette-preview='prayer'] .theme-palette-art {
+  background-position: 64% 18%;
+  background-size: cover;
+}
+
+/* ── 5. Bespoke Sunlit Sanctuary Details & Drifting Golden Motes ── */
+/* Delicate blossom petal mark before Overview section headings */
+:root[data-palette='prayer'] .overview-section-title::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 75% 15% 75% 15%;
+  background: linear-gradient(135deg, var(--theme-glow), var(--theme-seal-accent));
+  transform: rotate(-16deg);
+  flex-shrink: 0;
+}
+
+:root[data-palette='prayer'] .theme-fx-trigger svg {
+  color: var(--theme-seal-accent);
+}
+
+:root[data-palette='prayer'] .overview-hero-feature.is-cinema-bleed .overview-hero-kicker i {
+  background: #efc67a;
+  box-shadow: 0 0 8px rgba(239, 198, 122, 0.65);
+}
+
+/* Dynamic silk card translucency responds smoothly to theme backdrop opacity slider */
+:root[data-palette='prayer'] .app-shell[data-wallpaper-active='false'] .video-card,
+:root[data-palette='prayer'] .app-shell[data-wallpaper-active='false'] .overview-media-card,
+:root[data-palette='prayer'] .app-shell[data-wallpaper-active='false'] .overview-stat-card {
+  background: color-mix(in srgb, var(--surface-2) calc(96% - var(--theme-backdrop-opacity, 0.78) * 10%), transparent) !important;
+}
+
+/* Sunlit sanctuary warm overhead sunbeam glow */
+.ambient-prayer-sunbeam {
+  inset: 0;
+  background:
+    radial-gradient(620px 380px at 66% 12%, rgba(255, 224, 168, 0.20), transparent 68%),
+    radial-gradient(460px 300px at 88% 84%, rgba(110, 152, 214, 0.12), transparent 72%);
+}
+
+:root[data-theme='night'] .ambient-prayer-sunbeam {
+  background:
+    radial-gradient(600px 380px at 66% 14%, rgba(239, 198, 122, 0.15), transparent 68%),
+    radial-gradient(460px 300px at 88% 84%, rgba(142, 182, 240, 0.10), transparent 72%);
+}
+
+/* Foreground drifting golden motes & warm ivory blossom petals */
+.fg-prayer-mote {
+  width: 9px;
+  height: 7px;
+  border-radius: 78% 12% 78% 12%;
+  background: linear-gradient(135deg, #fffdf8 10%, #f6d598 70%, #e09c60 100%);
+  box-shadow: 0 0 10px rgba(239, 198, 122, 0.55);
+  opacity: 0;
+  animation: scene-prayer-mote-drift 14s linear infinite;
+}
+
+:root[data-theme='day'] .fg-prayer-mote {
+  background: linear-gradient(135deg, #fffaf0 0%, #dfb064 68%, #c4474e 100%);
+  box-shadow: 0 1px 6px rgba(176, 122, 62, 0.35);
+}
+
+.fg-prayer-mote.is-spark {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff3cf;
+  box-shadow: 0 0 10px 2px rgba(239, 198, 122, 0.78);
+  animation-name: scene-prayer-spark-rise;
+}
+
+.fg-prayer-mote-1 { left: 20%; top: -18px; animation-duration: 13.5s; animation-delay: -1.2s; }
+.fg-prayer-mote-2 { left: 44%; top: -18px; width: 8px; height: 6px; animation-duration: 15.8s; animation-delay: -5.4s; }
+.fg-prayer-mote-3 { left: 72%; top: -18px; width: 10px; height: 7.5px; animation-duration: 12.6s; animation-delay: -8.1s; }
+.fg-prayer-mote-4 { left: 86%; top: -18px; width: 7.5px; height: 6px; animation-duration: 16.4s; animation-delay: -3.6s; }
+.fg-prayer-mote-5 { right: 16%; bottom: 18%; animation-duration: 9.5s; animation-delay: -2.0s; }
+.fg-prayer-mote-6 { right: 32%; bottom: 32%; animation-duration: 11.2s; animation-delay: -6.2s; }
+
+@keyframes scene-prayer-mote-drift {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.78; }
+  55% { transform: translate3d(-42px, 52vh, 0) rotate(165deg); opacity: 0.68; }
+  88% { opacity: 0.52; }
+  100% { transform: translate3d(-76px, 103vh, 0) rotate(320deg); opacity: 0; }
+}
+
+@keyframes scene-prayer-spark-rise {
+  0% { transform: translate3d(0, 14px, 0) scale(0.75); opacity: 0; }
+  25% { opacity: 0.86; }
+  75% { opacity: 0.55; }
+  100% { transform: translate3d(22px, -68px, 0) scale(1.12); opacity: 0; }
+}
+
+.scene-prayer-halo {
+  inset: 0;
+  background:
+    radial-gradient(ellipse 56% 52% at 74% 24%, rgba(239, 198, 122, 0.22), transparent 68%),
+    radial-gradient(ellipse 46% 42% at 24% 82%, rgba(53, 93, 153, 0.14), transparent 72%);
+}
+
+.scene-prayer-seal {
+  color: #efc67a;
+  border-color: rgba(239, 198, 122, 0.62);
+  background: rgba(27, 21, 25, 0.42);
+}
+
+:root[data-theme='day'] .scene-prayer-seal {
+  color: #c4474e;
+  border-color: rgba(196, 71, 78, 0.48);
+  background: rgba(255, 253, 250, 0.72);
+}

@@ -24,8 +24,9 @@ import {
   Combine,
   Minimize2,
   Stamp,
+  X,
 } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { LibraryViewMode, MediaType, SortBy, SortDir } from '../types';
 import { ToolbarMenu } from './ToolbarMenu';
 
@@ -57,6 +58,8 @@ interface LibraryToolbarProps {
   filteredCount: number;
   videoCount: number;
   currentSizeLabel: string;
+  search?: string;
+  onSearchChange?: (value: string) => void;
   sortBy: SortBy;
   onSortByChange: (sort: SortBy) => void;
   sortDir: SortDir;
@@ -100,6 +103,8 @@ export function LibraryToolbar({
   filteredCount,
   videoCount,
   currentSizeLabel,
+  search = '',
+  onSearchChange,
   sortBy,
   onSortByChange,
   sortDir,
@@ -135,10 +140,31 @@ export function LibraryToolbar({
 }: LibraryToolbarProps) {
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [searchExpanded, setSearchExpanded] = useState(false);
   const [mediaSlider, setMediaSlider] = useState({ left: 0, width: 0 });
   const sortRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const mediaTabsRef = useRef<HTMLElement>(null);
+  const filterInputRef = useRef<HTMLInputElement>(null);
+  const filterOpen = searchExpanded || search.length > 0;
+
+  useEffect(() => {
+    if (!onSearchChange) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        const target = event.target as HTMLElement | null;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+        event.preventDefault();
+        setSearchExpanded(true);
+        requestAnimationFrame(() => {
+          filterInputRef.current?.focus();
+          filterInputRef.current?.select();
+        });
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onSearchChange]);
 
   useLayoutEffect(() => {
     if (!showMediaTabs) return;
@@ -181,6 +207,58 @@ export function LibraryToolbar({
         <span className="toolbar-count"><strong>{filteredCount.toLocaleString()}</strong><span> / {videoCount.toLocaleString()} 项</span><span className="toolbar-count-size">• {currentSizeLabel}</span></span>
       </div>
       <div className="library-toolbar-actions" role="group" aria-label="媒体显示与操作">
+        {onSearchChange && (
+          filterOpen ? (
+            <label className="library-inline-search is-open">
+              <Search size={13.5} strokeWidth={1.9} />
+              <input
+                ref={filterInputRef}
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                onBlur={() => { if (!search.trim()) setSearchExpanded(false); }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    if (search) {
+                      onSearchChange('');
+                    } else {
+                      setSearchExpanded(false);
+                      filterInputRef.current?.blur();
+                    }
+                  }
+                }}
+                placeholder="筛选当前列表…"
+                aria-label="筛选当前媒体列表"
+              />
+              <button
+                type="button"
+                className="library-inline-search-clear"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onSearchChange('');
+                  setSearchExpanded(false);
+                }}
+                title={search ? '清除筛选' : '收起筛选'}
+                aria-label={search ? '清除筛选' : '收起筛选'}
+              >
+                <X size={13} />
+              </button>
+            </label>
+          ) : (
+            <button
+              type="button"
+              className="toolbar-icon-button quiet library-inline-search-trigger"
+              onClick={() => {
+                setSearchExpanded(true);
+                requestAnimationFrame(() => filterInputRef.current?.focus());
+              }}
+              title="筛选当前列表 (Ctrl+F)"
+              aria-label="筛选当前列表"
+            >
+              <Search size={15} strokeWidth={1.85} />
+            </button>
+          )
+        )}
         <div className="library-toolbar-sort">
           <div className="sort-control" ref={sortRef}>
             <button className={`toolbar-quiet-button${sortOpen ? ' is-open' : ''}`} aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => { setMoreOpen(false); setSortOpen((open) => !open); }}>

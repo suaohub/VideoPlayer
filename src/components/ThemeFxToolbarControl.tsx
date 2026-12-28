@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import type { ThemePalette } from '../themePalettes';
+import { getThemePaletteMeta, type ThemePalette } from '../themePalettes';
 import { ChristmasSidebarCard, type ChristmasLightMode } from './ChristmasInteractive';
 import {
   isPoeticInteractivePalette,
@@ -9,51 +9,34 @@ import {
 } from './ThemeInteractive';
 import './ThemeFxToolbarControl.css';
 
-const PALETTE_SHORT_LABEL: Partial<Record<ThemePalette, string>> = {
-  christmas: '圣诞夜语',
-  sakura: '樱落',
-  snow: '初雪',
-  maple: '霜枫',
-  rain: '听雨',
-  firefly: '流萤',
-  aurora: '极光',
-  arina: '星愿',
-  cinema: '胶片',
-  twilight: '暮色',
-  ink: '水墨',
-};
-
 export interface ThemeFxToolbarControlProps {
   themePalette: ThemePalette;
   xmasLightMode: ChristmasLightMode;
   poeticFxMode: ThemeFxIntensity;
-  musicPlaying: boolean;
   onCycleXmasLightMode: () => void;
   onTriggerXmasBurst: (x?: number, y?: number, wish?: string) => void;
   onSummonXmasSleigh: () => void;
   onCyclePoeticFxMode: () => void;
   onTriggerPoeticBurst: (x?: number, y?: number, wish?: string) => void;
   onSummonPoeticFlyer: (notice?: string) => void;
-  onNotify: (message: string, tone?: 'info' | 'success' | 'warning' | 'danger') => void;
 }
 
 export function ThemeFxToolbarControl({
   themePalette,
   xmasLightMode,
   poeticFxMode,
-  musicPlaying,
   onCycleXmasLightMode,
   onTriggerXmasBurst,
   onSummonXmasSleigh,
   onCyclePoeticFxMode,
   onTriggerPoeticBurst,
   onSummonPoeticFlyer,
-  onNotify,
 }: ThemeFxToolbarControlProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const isChristmas = themePalette === 'christmas';
+  const paletteMeta = getThemePaletteMeta(themePalette);
+  const isChristmas = paletteMeta.interactive === 'christmas';
   const isPoetic = isPoeticInteractivePalette(themePalette);
   const enabled = isChristmas || isPoetic;
 
@@ -81,7 +64,7 @@ export function ThemeFxToolbarControl({
 
   if (!enabled) return null;
 
-  const label = PALETTE_SHORT_LABEL[themePalette] ?? '主题氛围';
+  const label = ('fxLabel' in paletteMeta && paletteMeta.fxLabel) ? paletteMeta.fxLabel : paletteMeta.name;
 
   return (
     <div className="theme-fx-toolbar" ref={rootRef} style={{ WebkitAppRegion: 'no-drag' }}>
@@ -97,7 +80,6 @@ export function ThemeFxToolbarControl({
         <span>{label}</span>
       </button>
 
-      {/* 保持挂载避免关闭气泡时中断青雨白噪音状态 */}
       <div
         className={`theme-fx-popover${open ? ' is-open' : ''}`}
         role="dialog"
@@ -116,11 +98,9 @@ export function ThemeFxToolbarControl({
           <ThemeInteractiveSidebarCard
             palette={themePalette}
             fxMode={poeticFxMode}
-            musicPlaying={musicPlaying}
             onCycleFxMode={onCyclePoeticFxMode}
             onTriggerBurst={onTriggerPoeticBurst}
             onSummonFlyer={onSummonPoeticFlyer}
-            onNotify={onNotify}
           />
         )}
       </div>

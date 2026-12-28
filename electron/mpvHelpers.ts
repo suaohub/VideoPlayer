@@ -3,6 +3,7 @@ import { execFile, type ChildProcess } from 'child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, appendFileSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import type * as net from 'net';
+import { getThemeOscAccent, readThemePalette } from '../src/themePalettes';
 import { getSetting } from './queries';
 import { resolveMpvBinary } from './mediaTools';
 import { getPlayerShortcuts } from './shortcuts';
@@ -80,19 +81,8 @@ export async function terminateProcessTree(child: ChildProcess): Promise<void> {
  * 这些参数随每次启动传入，因此不会修改用户机器上的 mpv.conf 或 osc.conf。
  */
 export function getMpvStyleArgs(): string[] {
-  const palette = getSetting('themePalette');
-  const accentByPalette: Record<string, string> = {
-    sakura: '#ff8fb8',
-    snow: '#7ec8ff',
-    maple: '#f28b5b',
-    rain: '#76c2be',
-    firefly: '#f6d265',
-    aurora: '#5cf2d6',
-    arina: '#ff9ec4',
-    christmas: '#f5c76b',
-    classic: '#5b9cff',
-  };
-  const accent = accentByPalette[palette ?? 'classic'] ?? '#5b9cff';
+  const palette = readThemePalette(getSetting('themePalette'));
+  const accent = getThemeOscAccent(palette);
   const background = '#0f131c';
   const foreground = '#f4f7fc';
   const muted = '#586274';

@@ -155,7 +155,7 @@
 .app-topbar.is-expanded .primary-toolbar-row {
   height: 46px !important;
   min-height: 46px !important;
-  padding: 0 0 0 14px !important;
+  padding: 0 !important;
 }
 
 /* 全屏会隐藏 Windows 原生标题栏与窗口控制按钮，左右保持均匀留白。 */
@@ -256,14 +256,11 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-border) 50%, transparent);
 }
 
-/* iOS 风格收尾：轻量层级、连续滚动和克制的触感反馈。 */
+/* 外层壳容器永不出现原生滚动条；内部真实滚动区统一使用全站轻量化悬浮胶囊滚动条。 */
 .app-topbar,
 .library-sidebar,
 .library-main,
-.content-heading,
-.video-grid,
-.folder-tree,
-.organize-preview-tree {
+.content-heading {
   scrollbar-width: none;
 }
 
@@ -304,10 +301,7 @@
 .app-topbar::-webkit-scrollbar,
 .library-sidebar::-webkit-scrollbar,
 .library-main::-webkit-scrollbar,
-.content-heading::-webkit-scrollbar,
-.video-grid::-webkit-scrollbar,
-.folder-tree::-webkit-scrollbar,
-.organize-preview-tree::-webkit-scrollbar {
+.content-heading::-webkit-scrollbar {
   width: 0;
   height: 0;
 }
@@ -833,7 +827,7 @@
 .app-topbar.is-expanded .primary-toolbar-row {
   height: 46px !important;
   min-height: 46px !important;
-  padding: 0 0 0 14px !important;
+  padding: 0 !important;
 }
 
 .app-topbar.is-fullscreen .primary-toolbar-row {

@@ -6,11 +6,11 @@ interface ThemeSceneProps {
 }
 
 /**
- * Poetic, atmospheric animated theme scenes.
+ * Atmospheric animated theme scenes for Ink Wash and Christmas themes.
  * - `hero`: sits behind the Overview hero card with theme-specific subtle emblem & motion.
  * - `ambient`: sits behind the app shell (.app-content) with soft atmospheric glow & silhouettes.
- * - `foreground`: lightweight drifting/flowing particle layer above content (pointer-events: none)
- *   so every poetic theme remains alive across video grids and custom wallpapers.
+ * - `foreground`: lightweight drifting particle layer above content (pointer-events: none)
+ *   so active themes remain alive across video grids and custom wallpapers.
  */
 export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
   if (palette === 'classic') {
@@ -20,101 +20,6 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
   if (variant === 'foreground') {
     return (
       <div className={`theme-scene-foreground theme-scene-fg-${palette}`} aria-hidden="true">
-        {palette === 'sakura' && (
-          <>
-            <span className="fg-petal fg-petal-1" />
-            <span className="fg-petal fg-petal-2" />
-            <span className="fg-petal fg-petal-3" />
-            <span className="fg-petal fg-petal-4" />
-            <span className="fg-petal fg-petal-5" />
-            <span className="fg-petal fg-petal-6" />
-            <span className="fg-petal fg-petal-7" />
-            <span className="fg-petal fg-petal-8" />
-          </>
-        )}
-        {palette === 'snow' && (
-          <>
-            <span className="fg-snow fg-snow-1" />
-            <span className="fg-snow fg-snow-2" />
-            <span className="fg-snow fg-snow-3" />
-            <span className="fg-snow fg-snow-4" />
-            <span className="fg-snow fg-snow-5" />
-            <span className="fg-snow fg-snow-6" />
-            <span className="fg-snow fg-snow-7" />
-            <span className="fg-snow fg-snow-8" />
-            <span className="fg-snow fg-snow-9" />
-            <span className="fg-snow fg-snow-10" />
-          </>
-        )}
-        {palette === 'maple' && (
-          <>
-            <span className="fg-leaf fg-leaf-1" />
-            <span className="fg-leaf fg-leaf-2" />
-            <span className="fg-leaf fg-leaf-3" />
-            <span className="fg-leaf fg-leaf-4" />
-            <span className="fg-leaf fg-leaf-5" />
-            <span className="fg-leaf fg-leaf-6" />
-            <span className="fg-leaf fg-leaf-7" />
-            <span className="fg-leaf fg-leaf-8" />
-          </>
-        )}
-        {palette === 'rain' && (
-          <>
-            <span className="fg-raindrop fg-raindrop-1" />
-            <span className="fg-raindrop fg-raindrop-2" />
-            <span className="fg-raindrop fg-raindrop-3" />
-            <span className="fg-raindrop fg-raindrop-4" />
-            <span className="fg-raindrop fg-raindrop-5" />
-            <span className="fg-raindrop fg-raindrop-6" />
-            <span className="fg-raindrop fg-raindrop-7" />
-            <span className="fg-raindrop fg-raindrop-8" />
-            <span className="fg-raindrop fg-raindrop-9" />
-            <span className="fg-raindrop fg-raindrop-10" />
-            <span className="fg-ripple fg-ripple-1" />
-            <span className="fg-ripple fg-ripple-2" />
-            <span className="fg-ripple fg-ripple-3" />
-          </>
-        )}
-        {palette === 'firefly' && (
-          <>
-            <span className="fg-firefly fg-firefly-1" />
-            <span className="fg-firefly fg-firefly-2" />
-            <span className="fg-firefly fg-firefly-3" />
-            <span className="fg-firefly fg-firefly-4" />
-            <span className="fg-firefly fg-firefly-5" />
-            <span className="fg-firefly fg-firefly-6" />
-            <span className="fg-firefly fg-firefly-7" />
-            <span className="fg-firefly fg-firefly-8" />
-            <span className="fg-firefly fg-firefly-9" />
-            <span className="fg-firefly fg-firefly-10" />
-          </>
-        )}
-        {palette === 'aurora' && (
-          <>
-            <span className="fg-aurora-ribbon fg-aurora-ribbon-1" />
-            <span className="fg-aurora-ribbon fg-aurora-ribbon-2" />
-            <span className="fg-stardust fg-stardust-1" />
-            <span className="fg-stardust fg-stardust-2" />
-            <span className="fg-stardust fg-stardust-3" />
-            <span className="fg-stardust fg-stardust-4" />
-            <span className="fg-stardust fg-stardust-5" />
-            <span className="fg-stardust fg-stardust-6" />
-          </>
-        )}
-        {palette === 'arina' && (
-          <>
-            <span className="fg-arina-beam fg-arina-beam-1" />
-            <span className="fg-arina-beam fg-arina-beam-2" />
-            <span className="fg-arina-spark fg-arina-spark-1" />
-            <span className="fg-arina-spark fg-arina-spark-2" />
-            <span className="fg-arina-spark fg-arina-spark-3" />
-            <span className="fg-arina-spark fg-arina-spark-4" />
-            <span className="fg-arina-spark fg-arina-spark-5" />
-            <span className="fg-arina-spark fg-arina-spark-6" />
-            <span className="fg-arina-spark fg-arina-spark-7" />
-            <span className="fg-arina-spark fg-arina-spark-8" />
-          </>
-        )}
         {palette === 'christmas' && (
           <>
             <span className="fg-xmas-crystal fg-xmas-crystal-1">❄</span>
@@ -135,27 +40,24 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
             <span className="fg-xmas-spark fg-xmas-spark-4" />
           </>
         )}
-        {palette === 'cinema' && (
+        {palette === 'starlight' && (
           <>
-            <span className="fg-cinema-rail is-left" />
-            <span className="fg-cinema-rail is-right" />
-            <span className="fg-cinema-dust fg-cinema-dust-1" />
-            <span className="fg-cinema-dust fg-cinema-dust-2" />
-            <span className="fg-cinema-dust fg-cinema-dust-3" />
-            <span className="fg-cinema-dust fg-cinema-dust-4" />
-            <span className="fg-cinema-dust fg-cinema-dust-5" />
-            <span className="fg-cinema-dust fg-cinema-dust-6" />
+            <span className="fg-starlight-glint fg-starlight-glint-1" />
+            <span className="fg-starlight-glint fg-starlight-glint-2" />
+            <span className="fg-starlight-glint fg-starlight-glint-3" />
+            <span className="fg-starlight-glint fg-starlight-glint-4" />
+            <span className="fg-starlight-glint fg-starlight-glint-5" />
+            <span className="fg-starlight-glint fg-starlight-glint-6" />
           </>
         )}
-        {palette === 'twilight' && (
+        {palette === 'prayer' && (
           <>
-            <span className="fg-twilight-spark fg-twilight-spark-1" />
-            <span className="fg-twilight-spark fg-twilight-spark-2" />
-            <span className="fg-twilight-spark fg-twilight-spark-3" />
-            <span className="fg-twilight-spark fg-twilight-spark-4" />
-            <span className="fg-twilight-spark fg-twilight-spark-5" />
-            <span className="fg-twilight-spark fg-twilight-spark-6" />
-            <span className="fg-twilight-spark fg-twilight-spark-7" />
+            <span className="fg-prayer-mote fg-prayer-mote-1" />
+            <span className="fg-prayer-mote fg-prayer-mote-2" />
+            <span className="fg-prayer-mote fg-prayer-mote-3" />
+            <span className="fg-prayer-mote fg-prayer-mote-4" />
+            <span className="fg-prayer-mote is-spark fg-prayer-mote-5" />
+            <span className="fg-prayer-mote is-spark fg-prayer-mote-6" />
           </>
         )}
         {palette === 'ink' && (
@@ -175,80 +77,17 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
   if (variant === 'ambient') {
     return (
       <div className={`theme-scene-ambient theme-scene-ambient-${palette}`} aria-hidden="true">
-        {palette === 'sakura' && (
+        {palette === 'swiss' && (
           <>
-            <span className="ambient-sakura-glow" />
-            <span className="ambient-sakura-lantern" />
-            <svg className="ambient-sakura-branch" viewBox="0 0 340 240" fill="none">
-              <path d="M335 16 C265 48, 200 72, 128 118 C92 140, 56 164, 24 186" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" opacity="0.52" />
-              <path d="M238 62 C216 96, 198 128, 174 156" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.44" />
-              <circle cx="242" cy="58" r="14" fill="currentColor" opacity="0.55" />
-              <circle cx="218" cy="44" r="10" fill="currentColor" opacity="0.45" />
-              <circle cx="176" cy="90" r="16" fill="currentColor" opacity="0.62" />
-              <circle cx="148" cy="78" r="11" fill="currentColor" opacity="0.48" />
-              <circle cx="122" cy="122" r="13" fill="currentColor" opacity="0.54" />
-              <circle cx="184" cy="144" r="12" fill="currentColor" opacity="0.5" />
-              <circle cx="72" cy="158" r="11" fill="currentColor" opacity="0.44" />
-            </svg>
-            <svg className="ambient-sakura-hills" viewBox="0 0 1200 140" preserveAspectRatio="none">
-              <path d="M0 140 L0 100 Q320 46 640 94 T1200 72 L1200 140 Z" fill="currentColor" opacity="0.22" />
-            </svg>
+            <span className="ambient-swiss-grid" />
+            <span className="ambient-swiss-ruler" />
           </>
         )}
-        {palette === 'snow' && (
-          <>
-            <span className="ambient-snow-glow" />
-            <span className="ambient-snow-moon" />
-            <svg className="ambient-snow-peaks" viewBox="0 0 1200 160" preserveAspectRatio="none">
-              <path d="M0 160 L0 116 L180 68 L360 114 L570 48 L790 108 L990 62 L1200 104 L1200 160 Z" fill="currentColor" opacity="0.22" />
-              <path d="M0 160 L0 132 Q310 92 640 126 T1200 108 L1200 160 Z" fill="currentColor" opacity="0.16" />
-            </svg>
-          </>
+        {palette === 'starlight' && (
+          <span className="ambient-starlight-halo" />
         )}
-        {palette === 'maple' && (
-          <>
-            <span className="ambient-maple-glow" />
-            <span className="ambient-maple-sun" />
-            <svg className="ambient-maple-hills" viewBox="0 0 1200 140" preserveAspectRatio="none">
-              <path d="M0 140 L0 98 Q290 50 610 92 T1200 66 L1200 140 Z" fill="currentColor" opacity="0.22" />
-            </svg>
-          </>
-        )}
-        {palette === 'rain' && (
-          <>
-            <span className="ambient-rain-mist" />
-            <span className="ambient-rain-haze" />
-            <svg className="ambient-rain-roof" viewBox="0 0 1200 120" preserveAspectRatio="none">
-              <path d="M0 120 L0 88 Q360 58 720 84 T1200 70 L1200 120 Z" fill="currentColor" opacity="0.18" />
-            </svg>
-          </>
-        )}
-        {palette === 'firefly' && (
-          <>
-            <span className="ambient-firefly-glow" />
-            <span className="ambient-firefly-moon" />
-            <span className="ambient-firefly-orb ambient-firefly-orb-1" />
-            <span className="ambient-firefly-orb ambient-firefly-orb-2" />
-          </>
-        )}
-        {palette === 'aurora' && (
-          <>
-            <span className="ambient-aurora-veil ambient-aurora-veil-1" />
-            <span className="ambient-aurora-veil ambient-aurora-veil-2" />
-            <span className="ambient-aurora-star ambient-aurora-star-1" />
-            <span className="ambient-aurora-star ambient-aurora-star-2" />
-            <span className="ambient-aurora-star ambient-aurora-star-3" />
-            <span className="ambient-aurora-star ambient-aurora-star-4" />
-            <span className="ambient-aurora-star ambient-aurora-star-5" />
-          </>
-        )}
-        {palette === 'arina' && (
-          <>
-            <span className="ambient-arina-spotlight" />
-            <span className="ambient-arina-bokeh ambient-arina-bokeh-1" />
-            <span className="ambient-arina-bokeh ambient-arina-bokeh-2" />
-            <span className="ambient-arina-bokeh ambient-arina-bokeh-3" />
-          </>
+        {palette === 'prayer' && (
+          <span className="ambient-prayer-sunbeam" />
         )}
         {palette === 'christmas' && (
           <>
@@ -270,42 +109,55 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
             </svg>
           </>
         )}
-        {palette === 'cinema' && (
-          <>
-            <span className="ambient-cinema-beam" />
-            <span className="ambient-cinema-glow" />
-            <svg className="ambient-cinema-reel" viewBox="0 0 180 180" fill="none">
-              <circle cx="90" cy="90" r="82" stroke="currentColor" strokeWidth="2.5" opacity="0.22" />
-              <circle cx="90" cy="90" r="22" stroke="currentColor" strokeWidth="2" opacity="0.26" />
-              <circle cx="90" cy="42" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
-              <circle cx="131.6" cy="66" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
-              <circle cx="131.6" cy="114" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
-              <circle cx="90" cy="138" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
-              <circle cx="48.4" cy="114" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
-              <circle cx="48.4" cy="66" r="18" stroke="currentColor" strokeWidth="1.8" opacity="0.2" />
-            </svg>
-          </>
-        )}
-        {palette === 'twilight' && (
-          <>
-            <span className="ambient-twilight-horizon" />
-            <span className="ambient-twilight-star ambient-twilight-star-1" />
-            <span className="ambient-twilight-star ambient-twilight-star-2" />
-            <span className="ambient-twilight-star ambient-twilight-star-3" />
-            <span className="ambient-twilight-star ambient-twilight-star-4" />
-            <svg className="ambient-twilight-clouds" viewBox="0 0 1200 200" preserveAspectRatio="none">
-              <path d="M0 200 L0 144 Q110 92 230 122 Q330 62 460 112 Q570 76 690 128 Q810 48 950 104 Q1075 70 1200 118 L1200 200 Z" fill="currentColor" opacity="0.16" />
-              <path d="M0 200 L0 162 Q180 126 360 156 T760 142 T1200 154 L1200 200 Z" fill="currentColor" opacity="0.24" />
-            </svg>
-          </>
-        )}
         {palette === 'ink' && (
           <>
             <span className="ambient-ink-sun" />
-            <svg className="ambient-ink-mountains" viewBox="0 0 1200 210" preserveAspectRatio="none">
-              <path d="M0 210 L0 132 Q180 42 360 114 Q520 26 700 108 Q890 34 1060 96 L1200 72 L1200 210 Z" fill="currentColor" opacity="0.1" />
-              <path d="M0 210 L0 156 Q210 86 430 146 Q640 72 860 138 Q1040 84 1200 128 L1200 210 Z" fill="currentColor" opacity="0.16" />
-              <path d="M0 210 L0 176 Q290 136 580 170 T1200 152 L1200 210 Z" fill="currentColor" opacity="0.24" />
+            <svg className="ambient-ink-bamboo" viewBox="0 0 260 280" fill="none">
+              <path d="M236 -8 C222 44, 212 104, 206 184" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity="0.46" />
+              <path d="M250 -4 C244 58, 240 124, 238 220" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" opacity="0.34" />
+              <path d="M216 54 C194 64, 174 78, 152 96" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity="0.42" />
+              <path d="M210 112 C188 124, 168 142, 150 162" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" opacity="0.36" />
+              {/* 疏竹墨叶 */}
+              <path d="M180 76 C160 66, 138 66, 120 74 C140 76, 160 80, 180 76 Z" fill="currentColor" opacity="0.52" />
+              <path d="M174 80 C156 84, 138 94, 124 108 C142 98, 158 90, 174 80 Z" fill="currentColor" opacity="0.46" />
+              <path d="M196 64 C180 48, 162 40, 144 38 C162 48, 178 56, 196 64 Z" fill="currentColor" opacity="0.4" />
+              <path d="M176 136 C154 128, 134 130, 114 138 C136 138, 156 142, 176 136 Z" fill="currentColor" opacity="0.44" />
+              <path d="M170 142 C154 150, 140 164, 130 180 C144 166, 158 154, 170 142 Z" fill="currentColor" opacity="0.38" />
+              <path d="M232 94 C216 84, 200 84, 186 90 C202 92, 216 96, 232 94 Z" fill="currentColor" opacity="0.34" />
+            </svg>
+            <svg className="ambient-ink-mountains" viewBox="0 0 1200 240" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="ink-mtn-far" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.13" />
+                  <stop offset="68%" stopColor="currentColor" stopOpacity="0.04" />
+                  <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="ink-mtn-mid" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.21" />
+                  <stop offset="72%" stopColor="currentColor" stopOpacity="0.06" />
+                  <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+                </linearGradient>
+                <linearGradient id="ink-mtn-near" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="currentColor" stopOpacity="0.30" />
+                  <stop offset="62%" stopColor="currentColor" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="currentColor" stopOpacity="0.04" />
+                </linearGradient>
+              </defs>
+              {/* 远山清墨（云岚留白） */}
+              <path d="M0 240 L0 138 C110 88, 210 62, 330 108 C450 154, 540 54, 690 96 C830 134, 960 44, 1095 88 L1200 72 L1200 240 Z" fill="url(#ink-mtn-far)" />
+              {/* 中景淡墨层峦 */}
+              <path d="M0 240 L0 166 C140 120, 270 102, 410 144 C560 186, 680 98, 845 138 C980 172, 1090 104, 1200 132 L1200 240 Z" fill="url(#ink-mtn-mid)" />
+              {/* 近岸浓墨缓坡 */}
+              <path d="M0 240 L0 198 C210 170, 390 196, 620 184 C840 172, 1020 156, 1200 174 L1200 240 Z" fill="url(#ink-mtn-near)" />
+              {/* 寒江扁舟独钓剪影 */}
+              <g className="ambient-ink-boat" transform="translate(888, 196)" fill="currentColor">
+                <path d="M0 8 Q20 15 44 8 Q36 12 22 12 Q8 12 0 8 Z" opacity="0.58" />
+                <path d="M16 8 L19 2 L24 8 Z" opacity="0.52" />
+                <path d="M17.5 1.5 Q20 -0.5 22.5 1.5 Z" opacity="0.58" />
+                <path d="M24 5 L38 -2" stroke="currentColor" strokeWidth="0.9" strokeLinecap="round" opacity="0.44" />
+                <path d="M-12 15 Q18 18 54 15" stroke="currentColor" strokeWidth="0.8" strokeLinecap="round" opacity="0.24" />
+                <path d="M2 19 Q22 21 42 19" stroke="currentColor" strokeWidth="0.7" strokeLinecap="round" opacity="0.16" />
+              </g>
             </svg>
           </>
         )}
@@ -315,75 +167,15 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
 
   return (
     <div className={`theme-scene theme-scene-${palette}`} aria-hidden="true">
-      {palette === 'sakura' && (
+      {palette === 'swiss' && (
         <>
-          <span className="scene-sakura-sun" />
-          <span className="scene-sakura-seal">桜</span>
-          <span className="scene-sakura-petal scene-sakura-petal-1" />
-          <span className="scene-sakura-petal scene-sakura-petal-2" />
-          <span className="scene-sakura-petal scene-sakura-petal-3" />
-          <span className="scene-sakura-petal scene-sakura-petal-4" />
-        </>
-      )}
-      {palette === 'snow' && (
-        <>
-          <span className="scene-snow-halo" />
-          <span className="scene-poem-seal scene-snow-seal">雪</span>
-          <span className="scene-snow-flake scene-snow-flake-1" />
-          <span className="scene-snow-flake scene-snow-flake-2" />
-          <span className="scene-snow-flake scene-snow-flake-3" />
-          <span className="scene-snow-flake scene-snow-flake-4" />
-        </>
-      )}
-      {palette === 'maple' && (
-        <>
-          <span className="scene-maple-sun" />
-          <span className="scene-poem-seal scene-maple-seal">楓</span>
-          <span className="scene-maple-leaf scene-maple-leaf-1" />
-          <span className="scene-maple-leaf scene-maple-leaf-2" />
-          <span className="scene-maple-leaf scene-maple-leaf-3" />
-          <span className="scene-maple-leaf scene-maple-leaf-4" />
-        </>
-      )}
-      {palette === 'rain' && (
-        <>
-          <span className="scene-rain-glow" />
-          <span className="scene-poem-seal scene-rain-seal">雨</span>
-          <span className="scene-rain-streak scene-rain-streak-1" />
-          <span className="scene-rain-streak scene-rain-streak-2" />
-          <span className="scene-rain-streak scene-rain-streak-3" />
-          <span className="scene-rain-streak scene-rain-streak-4" />
-          <span className="scene-rain-ripple" />
-        </>
-      )}
-      {palette === 'firefly' && (
-        <>
-          <span className="scene-firefly-moon" />
-          <span className="scene-poem-seal scene-firefly-seal">螢</span>
-          <span className="scene-hero-firefly scene-hero-firefly-1" />
-          <span className="scene-hero-firefly scene-hero-firefly-2" />
-          <span className="scene-hero-firefly scene-hero-firefly-3" />
-          <span className="scene-hero-firefly scene-hero-firefly-4" />
-        </>
-      )}
-      {palette === 'aurora' && (
-        <>
-          <span className="scene-aurora-wave scene-aurora-wave-1" />
-          <span className="scene-aurora-wave scene-aurora-wave-2" />
-          <span className="scene-poem-seal scene-aurora-seal">極</span>
-          <span className="scene-aurora-dust scene-aurora-dust-1" />
-          <span className="scene-aurora-dust scene-aurora-dust-2" />
-          <span className="scene-aurora-dust scene-aurora-dust-3" />
-        </>
-      )}
-      {palette === 'arina' && (
-        <>
-          <span className="scene-arina-halo" />
-          <span className="scene-arina-signature" />
-          <span className="scene-arina-star scene-arina-star-1" />
-          <span className="scene-arina-star scene-arina-star-2" />
-          <span className="scene-arina-star scene-arina-star-3" />
-          <span className="scene-arina-star scene-arina-star-4" />
+          <svg className="scene-swiss-reticle" viewBox="0 0 180 180" fill="none">
+            <circle cx="90" cy="90" r="78" stroke="currentColor" strokeWidth="1" strokeDasharray="2 6" />
+            <circle cx="90" cy="90" r="52" stroke="currentColor" strokeWidth="0.9" opacity="0.7" />
+            <path d="M90 6 V26 M90 154 V174 M6 90 H26 M154 90 H174" stroke="currentColor" strokeWidth="1.1" />
+            <path d="M84 90 H96 M90 84 V96" stroke="currentColor" strokeWidth="1.1" />
+          </svg>
+          <span className="scene-swiss-dot" />
         </>
       )}
       {palette === 'christmas' && (
@@ -434,22 +226,19 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
           <span className="scene-xmas-flake scene-xmas-flake-4" />
         </>
       )}
-      {palette === 'cinema' && (
+      {palette === 'starlight' && (
         <>
-          <span className="scene-cinema-beam" />
-          <span className="scene-poem-seal scene-cinema-seal">映</span>
-          <span className="scene-cinema-mote scene-cinema-mote-1" />
-          <span className="scene-cinema-mote scene-cinema-mote-2" />
-          <span className="scene-cinema-mote scene-cinema-mote-3" />
+          <span className="scene-starlight-wash" />
+          <span className="scene-poem-seal scene-starlight-seal">星</span>
+          <span className="scene-starlight-spark scene-starlight-spark-1" />
+          <span className="scene-starlight-spark scene-starlight-spark-2" />
+          <span className="scene-starlight-spark scene-starlight-spark-3" />
         </>
       )}
-      {palette === 'twilight' && (
+      {palette === 'prayer' && (
         <>
-          <span className="scene-twilight-halo" />
-          <span className="scene-poem-seal scene-twilight-seal">暮</span>
-          <span className="scene-twilight-glint scene-twilight-glint-1" />
-          <span className="scene-twilight-glint scene-twilight-glint-2" />
-          <span className="scene-twilight-glint scene-twilight-glint-3" />
+          <span className="scene-prayer-halo" />
+          <span className="scene-poem-seal scene-prayer-seal">祈</span>
         </>
       )}
       {palette === 'ink' && (
@@ -458,6 +247,7 @@ export function ThemeScene({ palette, variant = 'hero' }: ThemeSceneProps) {
           <span className="scene-poem-seal scene-ink-seal">墨</span>
           <span className="scene-ink-stroke scene-ink-stroke-1" />
           <span className="scene-ink-stroke scene-ink-stroke-2" />
+          <span className="scene-ink-stroke scene-ink-stroke-3" />
         </>
       )}
     </div>

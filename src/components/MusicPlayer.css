@@ -1110,7 +1110,6 @@
   min-height: 0;
   overflow-y: auto;
   padding: 8px;
-  scrollbar-color: var(--qq-line-strong) transparent;
 }
 
 .music-queue-track {

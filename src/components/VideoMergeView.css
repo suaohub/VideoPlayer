@@ -192,7 +192,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  scrollbar-width: thin;
   animation: mv-menu-in 130ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -490,7 +489,6 @@
   overflow: auto;
   padding: 12px 24px 20px;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .merge-board-empty {
@@ -640,7 +638,6 @@
   padding: 10px 12px;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
 }
 
 .merge-lane-clips {

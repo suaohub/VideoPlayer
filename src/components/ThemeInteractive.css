@@ -1,4 +1,4 @@
-/* ============ Poetic Themes Interactive Layer (7 Palettes) ============ */
+/* ============ Poetic Theme Interactive Layer (东方水墨) ============ */
 .theme-ix-overlay {
   position: fixed;
   inset: 0;
@@ -29,67 +29,12 @@
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 68% 34% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 72%),
-    radial-gradient(ellipse 46% 36% at 88% 82%, color-mix(in srgb, var(--accent) 11%, transparent) 0%, transparent 74%);
+    radial-gradient(ellipse 68% 34% at 50% 0%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 72%),
+    radial-gradient(ellipse 46% 36% at 88% 82%, color-mix(in srgb, var(--accent) 10%, transparent) 0%, transparent 74%);
   pointer-events: none;
 }
 
-/* ============ 樱吹雪：顶栏玻璃风铃轻饰 ============ */
-.theme-ix-eaves-chimes {
-  position: absolute;
-  top: 0;
-  right: 170px;
-  display: flex;
-  gap: 26px;
-  pointer-events: none;
-}
-
-.theme-ix-chime {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  transform-origin: top center;
-  animation: theme-ix-chime-sway 4.4s ease-in-out infinite;
-  opacity: 0.72;
-}
-
-.theme-ix-chime.is-c2 { animation-delay: -1.4s; opacity: 0.56; }
-.theme-ix-chime.is-c3 { animation-delay: -2.7s; opacity: 0.64; }
-
-.theme-ix-chime-dome {
-  width: 11px;
-  height: 9px;
-  border-radius: 9px 9px 3px 3px;
-  border: 1px solid color-mix(in srgb, var(--accent) 58%, white);
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-
-.theme-ix-chime-strip {
-  width: 4px;
-  height: 15px;
-  margin-top: 2px;
-  border-radius: 1px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 72%, white), transparent);
-}
-
-@keyframes theme-ix-chime-sway {
-  0%, 100% { transform: rotate(-6deg); }
-  50% { transform: rotate(7deg); }
-}
-
-/* 胶片放映室：顶栏极细 35mm 胶片齿孔饰边 */
-.theme-ix-eaves-film {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 5px;
-  opacity: 0.24;
-  background-image: repeating-linear-gradient(90deg, var(--accent) 0 7px, transparent 7px 19px);
-  pointer-events: none;
-}
-
-/* ============ 主题专属可点击彩蛋飞行物 ============ */
+/* ============ 可点击飞行彩蛋：水墨丹顶仙鹤 ============ */
 .theme-ix-flyer {
   position: absolute;
   padding: 6px;
@@ -105,150 +50,21 @@
   box-shadow: none !important;
 }
 
-/* 1. 樱吹雪：粉樱凤蝶 */
-.theme-ix-flyer.is-sakura {
-  top: 22vh;
-  left: -80px;
-  animation: theme-ix-butterfly-flight 10.4s cubic-bezier(0.32, 0.08, 0.25, 1) forwards;
-}
-
-.theme-ix-flyer-svg.is-butterfly {
-  width: 44px;
-  height: 34px;
-  filter: drop-shadow(0 2px 8px rgba(244, 114, 182, 0.45));
-}
-
-.theme-ix-flyer-svg.is-butterfly .ix-wing-l {
-  transform-box: fill-box;
-  transform-origin: right center;
-  animation: theme-ix-flap-l 0.42s ease-in-out infinite alternate;
-}
-
-.theme-ix-flyer-svg.is-butterfly .ix-wing-r {
-  transform-box: fill-box;
-  transform-origin: left center;
-  animation: theme-ix-flap-r 0.42s ease-in-out infinite alternate;
-}
-
-@keyframes theme-ix-flap-l {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0.45); }
-}
-
-@keyframes theme-ix-flap-r {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0.45); }
-}
-
-@keyframes theme-ix-butterfly-flight {
-  0% { transform: translate3d(0, 40px, 0) rotate(8deg); opacity: 0; }
-  10% { opacity: 0.96; }
-  35% { transform: translate3d(34vw, -38px, 0) rotate(-6deg); }
-  68% { transform: translate3d(70vw, 24px, 0) rotate(10deg); }
-  92% { opacity: 0.9; }
-  100% { transform: translate3d(calc(100vw + 120px), -44px, 0) rotate(-8deg); opacity: 0; }
-}
-
-/* 2. 霜雪初霁：雪之妖精（长尾山雀） */
-.theme-ix-flyer.is-snow {
-  top: 16vh;
-  left: -90px;
-  animation: theme-ix-snowbird-flight 10.2s ease-in-out forwards;
-}
-
-.theme-ix-flyer-svg.is-snowbird {
-  width: 56px;
-  height: 36px;
-  filter: drop-shadow(0 3px 8px rgba(76, 155, 224, 0.42));
-}
-
-.theme-ix-flyer-svg.is-snowbird .ix-bird-wing {
-  transform-box: fill-box;
-  transform-origin: 30% 60%;
-  animation: theme-ix-bird-flap 0.34s ease-in-out infinite alternate;
-}
-
-@keyframes theme-ix-bird-flap {
-  from { transform: rotate(-14deg); }
-  to { transform: rotate(16deg); }
-}
-
-@keyframes theme-ix-snowbird-flight {
-  0% { transform: translate3d(0, 26px, 0) scale(0.92); opacity: 0; }
-  10% { opacity: 0.98; }
-  50% { transform: translate3d(52vw, -22px, 0) scale(1); }
-  92% { opacity: 0.92; }
-  100% { transform: translate3d(calc(100vw + 140px), -54px, 0) scale(0.88); opacity: 0; }
-}
-
-/* 3. 秋枫晚照：暖金孔明灯缓缓升空 */
-.theme-ix-flyer.is-maple {
-  bottom: -90px;
-  left: 64vw;
-  animation: theme-ix-lantern-rise 10.6s ease-out forwards;
-}
-
-.theme-ix-flyer-svg.is-lantern {
-  width: 44px;
-  height: 58px;
-  filter: drop-shadow(0 0 14px rgba(251, 146, 60, 0.65));
-}
-
-@keyframes theme-ix-lantern-rise {
-  0% { transform: translate3d(0, 0, 0) rotate(-4deg) scale(0.82); opacity: 0; }
-  14% { opacity: 0.96; }
-  55% { transform: translate3d(-44px, -52vh, 0) rotate(5deg) scale(1); }
-  90% { opacity: 0.88; }
-  100% { transform: translate3d(-96px, calc(-100vh - 110px), 0) rotate(-4deg) scale(0.76); opacity: 0; }
-}
-
-/* 4. 极光 / 流萤 / 星光 / 云端黄昏：斜掠天际的可捕捉彗星与流星 */
-.theme-ix-flyer.is-aurora,
-.theme-ix-flyer.is-firefly,
-.theme-ix-flyer.is-arina,
-.theme-ix-flyer.is-twilight {
-  top: 8vh;
-  left: -180px;
-  animation: theme-ix-comet-streak 5.2s cubic-bezier(0.22, 0.68, 0.35, 1) forwards;
-}
-
-/* 5. 胶片放映室：35mm 胶片带缓缓走片 */
-.theme-ix-flyer.is-cinema {
-  top: 15vh;
-  left: -170px;
-  animation: theme-ix-filmstrip-flight 10.4s linear forwards;
-}
-
-.theme-ix-flyer-svg.is-filmstrip {
-  width: 112px;
-  height: 40px;
-  transform: rotate(-4deg);
-  filter: drop-shadow(0 4px 12px rgba(240, 179, 90, 0.45));
-}
-
-@keyframes theme-ix-filmstrip-flight {
-  0% { transform: translate3d(0, 10px, 0); opacity: 0; }
-  10% { opacity: 0.94; }
-  90% { opacity: 0.9; }
-  100% { transform: translate3d(calc(100vw + 220px), -22px, 0); opacity: 0; }
-}
-
-/* 6. 东方水墨：丹顶仙鹤振翅掠过远山 */
 .theme-ix-flyer.is-ink {
   top: 17vh;
   left: -120px;
-  color: #e5c16c;
+  color: #dcd8ce;
   animation: theme-ix-crane-flight 10.6s ease-in-out forwards;
 }
 
 :root[data-theme='day'] .theme-ix-flyer.is-ink {
-  color: #242d2a;
+  color: #1f2321;
 }
 
 .theme-ix-flyer-svg.is-crane {
   width: 78px;
   height: 44px;
-  filter: drop-shadow(0 2px 8px rgba(229, 193, 108, 0.36));
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.24));
 }
 
 .theme-ix-flyer-svg.is-crane .ix-crane-wing {
@@ -270,6 +86,13 @@
   100% { transform: translate3d(calc(100vw + 160px), -48px, 0) scale(0.86); opacity: 0; }
 }
 
+/* 星穹星图：香槟银金许愿流星 */
+.theme-ix-flyer.is-starlight {
+  top: 8vh;
+  left: -180px;
+  animation: theme-ix-comet-streak 5.2s cubic-bezier(0.22, 0.68, 0.35, 1) forwards;
+}
+
 .theme-ix-comet {
   position: relative;
   display: inline-flex;
@@ -279,47 +102,28 @@
 
 .theme-ix-comet-tail {
   display: block;
-  width: 146px;
-  height: 3px;
+  width: 152px;
+  height: 2.5px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent 0%, var(--accent) 62%, #ffffff 100%);
+  background: linear-gradient(90deg, transparent 0%, #8fb4f0 42%, #e6ce9a 82%, #ffffff 100%);
 }
 
-.theme-ix-comet.is-aurora .theme-ix-comet-tail {
-  background: linear-gradient(90deg, transparent 0%, #b894ff 38%, #36e2c8 78%, #ffffff 100%);
-}
-
-.theme-ix-comet.is-firefly .theme-ix-comet-tail {
-  background: linear-gradient(90deg, transparent 0%, #e3a72b 52%, #fff3b0 86%, #ffffff 100%);
-}
-
-.theme-ix-comet.is-arina .theme-ix-comet-tail {
-  background: linear-gradient(90deg, transparent 0%, #e56a98 46%, #ffe0b5 84%, #ffffff 100%);
-}
-
-.theme-ix-comet.is-twilight .theme-ix-comet-tail {
-  width: 158px;
-  background: linear-gradient(90deg, transparent 0%, #79c8ff 44%, #d6efff 82%, #ffffff 100%);
-}
-
-.theme-ix-comet-split {
-  position: absolute;
-  left: 34px;
-  top: 10px;
-  width: 112px;
-  height: 2.2px;
-  border-radius: 999px;
-  transform: rotate(7deg);
-  background: linear-gradient(90deg, transparent 0%, #ff9c7a 52%, #ffe0cf 92%, #ffffff 100%);
+:root[data-theme='day'] .theme-ix-comet-tail {
+  background: linear-gradient(90deg, transparent 0%, rgba(35, 69, 125, 0.55) 48%, #b3893d 86%, #23457d 100%);
 }
 
 .theme-ix-comet-head {
   margin-left: -4px;
   font-style: normal;
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1;
-  color: #ffffff;
-  text-shadow: 0 0 12px var(--accent), 0 0 22px #ffffff;
+  color: #fff8e2;
+  text-shadow: 0 0 10px #d8bc82, 0 0 18px #8fb4f0;
+}
+
+:root[data-theme='day'] .theme-ix-comet-head {
+  color: #23457d;
+  text-shadow: 0 0 8px rgba(179, 137, 61, 0.55);
 }
 
 @keyframes theme-ix-comet-streak {
@@ -329,39 +133,29 @@
   100% { transform: translate3d(calc(100vw + 260px), 24vh, 0) scale(1); opacity: 0; }
 }
 
-/* ============ 夏夜流萤：追随光标萤火虫群 ============ */
-.theme-ix-firefly-swarm {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
+/* 晨曦祈愿：暖金光羽轻柔飘过 */
+.theme-ix-flyer.is-prayer {
+  top: 20vh;
+  left: -110px;
+  animation: theme-ix-feather-glide 10.6s ease-in-out forwards;
 }
 
-.theme-ix-chaser-bug {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  border-radius: 50%;
-  background: #fff4b8;
-  box-shadow: 0 0 12px 2px rgba(245, 198, 66, 0.85), 0 0 4px #ffffff;
-  will-change: transform, opacity;
+.theme-ix-flyer-svg.is-feather {
+  width: 68px;
+  height: 36px;
+  filter: drop-shadow(0 2px 10px rgba(239, 198, 122, 0.58));
 }
 
-.theme-ix-chaser-bug.is-b2,
-.theme-ix-chaser-bug.is-b5 {
-  width: 4.5px;
-  height: 4.5px;
-  background: #fde047;
+@keyframes theme-ix-feather-glide {
+  0% { transform: translate3d(0, 26px, 0) rotate(-10deg) scale(0.88); opacity: 0; }
+  12% { opacity: 0.96; }
+  45% { transform: translate3d(44vw, -22px, 0) rotate(6deg) scale(1); }
+  78% { transform: translate3d(78vw, 18px, 0) rotate(-8deg) scale(0.95); }
+  92% { opacity: 0.88; }
+  100% { transform: translate3d(calc(100vw + 140px), -14px, 0) rotate(4deg) scale(0.86); opacity: 0; }
 }
 
-:root[data-theme='day'] .theme-ix-chaser-bug {
-  background: #d9941f;
-  box-shadow: 0 0 8px rgba(217, 148, 31, 0.65);
-}
-
-/* ============ 青雨听檐：点击水波涟漪 ============ */
+/* ============ 淡墨涟漪层 ============ */
 .theme-ix-ripple-layer {
   position: fixed;
   inset: 0;
@@ -382,7 +176,8 @@
   width: 68px;
   height: 68px;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 72%, #a7f3d0);
+  border: 1.5px solid rgba(220, 216, 206, 0.42);
+  background: radial-gradient(circle, rgba(220, 216, 206, 0.14) 0%, rgba(142, 149, 145, 0.06) 45%, transparent 72%);
   transform: scale(0.12);
   opacity: 0;
   animation: theme-ix-ripple-expand 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -393,14 +188,9 @@
   animation-delay: 140ms;
 }
 
-.theme-ix-water-ripple.is-ink .theme-ix-ripple-ring {
-  border-color: color-mix(in srgb, var(--accent) 68%, transparent);
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 18%, transparent) 0%, transparent 70%);
-}
-
 :root[data-theme='day'] .theme-ix-water-ripple.is-ink .theme-ix-ripple-ring {
-  border-color: rgba(34, 42, 39, 0.34);
-  background: radial-gradient(circle, rgba(34, 42, 39, 0.14) 0%, rgba(184, 50, 39, 0.05) 45%, transparent 72%);
+  border-color: rgba(28, 32, 30, 0.32);
+  background: radial-gradient(circle, rgba(28, 32, 30, 0.15) 0%, rgba(28, 32, 30, 0.04) 48%, transparent 72%);
 }
 
 @keyframes theme-ix-ripple-expand {
@@ -408,7 +198,7 @@
   100% { opacity: 0; transform: scale(1.65); }
 }
 
-/* ============ 通用爆发粒子层 ============ */
+/* ============ 爆发墨点粒子层 ============ */
 .theme-ix-burst-layer {
   position: fixed;
   inset: 0;
@@ -425,24 +215,13 @@
   animation: theme-ix-burst-pop 1.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.theme-ix-burst-particle.is-firefly {
-  font-size: 13px;
-  animation-name: theme-ix-burst-float;
-}
-
 @keyframes theme-ix-burst-pop {
   0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(0.35); }
   20% { opacity: 1; }
   100% { opacity: 0; transform: translate3d(var(--dx), calc(var(--dy) + 92px), 0) rotate(var(--rot)) scale(var(--scale)); }
 }
 
-@keyframes theme-ix-burst-float {
-  0% { opacity: 0.95; transform: translate3d(0, 0, 0) scale(0.4); }
-  30% { opacity: 1; }
-  100% { opacity: 0; transform: translate3d(var(--dx), calc(var(--dy) - 36px), 0) scale(var(--scale)); }
-}
-
-/* ============ 侧边栏诗意互动小卡片 ============ */
+/* ============ 互动挂件小卡片 ============ */
 .theme-ix-sidebar-card {
   margin: 8px 10px 6px;
   padding: 10px 10px 9px;
@@ -555,12 +334,6 @@
   transform: translateY(-1px);
 }
 
-.theme-ix-pill.is-on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-contrast);
-}
-
 .theme-ix-pill:active {
   transform: translateY(0);
 }
@@ -572,14 +345,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .theme-ix-chime,
   .theme-ix-flyer,
   .theme-ix-ripple-ring,
   .theme-ix-burst-particle,
   .theme-ix-toy-btn.is-active {
     animation: none !important;
-  }
-  .theme-ix-firefly-swarm {
-    display: none !important;
   }
 }

@@ -897,10 +897,10 @@
   color: #1f170e;
 }
 .text-reader.theme-paper .reader-mode-scroll .reader-clip::-webkit-scrollbar-thumb {
-  background: rgba(116, 88, 52, 0.28);
+  background-color: rgba(116, 88, 52, 0.24);
 }
 .text-reader.theme-paper .reader-mode-scroll .reader-clip::-webkit-scrollbar-thumb:hover {
-  background: rgba(116, 88, 52, 0.48);
+  background-color: rgba(116, 88, 52, 0.44);
 }
 /* 纸张/日间/夜间进度滑块独立配平，避免夜间应用壳层变量透到亮色纸张底栏 */
 .text-reader.theme-paper .reader-progress-slider.app-range {

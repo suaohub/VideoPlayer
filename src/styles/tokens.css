@@ -1,16 +1,20 @@
 /* ========================================================================
-   MediaNest Design Tokens — Single Source of Truth
+   MediaNest Design Tokens — Single Source of Truth (Layer 0 & Layer 1)
    ------------------------------------------------------------------------
-   All base layout, typography, radius, elevation, motion, and classic
-   day/night surface & semantic color tokens live here.
-   Named palettes (sunset / forest / lunar) override surface & accent
-   tokens in src/themePalettes.css via :root[data-palette]:not([data-palette='classic']).
+   Layer 0 (:root): Structural primitives (typography, radii, elevation,
+   motion, button sizing) & Theme Chrome Contract defaults.
+   Layer 1 ([data-theme='day' | 'night']): Baseline semantic tokens for the
+   default Studio Slate Blue theme (`classic`).
+   Layer 2 (src/styles/themes/theme-engine.css): Maps custom theme tokens to
+   application chrome, panels, and the appearance gallery.
+   Layer 3 (src/styles/themes/<id>.css): Self-contained theme packs that
+   override ONLY semantic tokens + optional scene artwork.
    ======================================================================== */
 
 :root {
   color-scheme: dark;
 
-  /* Typography hierarchy */
+  /* ── 1. Typography ── */
   --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI",
     "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-size-page-title: 22px;
@@ -22,7 +26,7 @@
   --weight-body-emphasis: 600;
   --weight-body: 400;
 
-  /* Radii */
+  /* ── 2. Radii ── */
   --radius-xs: 8px;
   --radius-sm: 10px;
   --radius-md: 14px;
@@ -30,55 +34,96 @@
   --radius-xl: 24px;
   --glass-radius: 14px;
 
-  /* Elevation shadows */
+  /* ── 3. Elevation Shadows ── */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.18);
   --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.2);
   --shadow-md: 0 14px 34px rgba(0, 0, 0, 0.28);
   --shadow-lg: 0 24px 70px rgba(0, 0, 0, 0.38);
 
-  /* Glass & motion */
+  /* ── 4. Glass & Motion ── */
   --glass-blur: 24px;
   --motion-fast: 140ms;
   --motion-normal: 220ms;
   --motion-slow: 280ms;
 
-  /* Button system */
+  /* ── 5. Controls ── */
   --button-height: 34px;
   --button-radius: 10px;
   --button-gap: 7px;
 
-  /* Default semantic status colors (dark fallback) */
+  /* ── 6. Semantic Status Fallback (dark) ── */
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
   --info: #60a5fa;
+
+  /* ── 7. Theme Chrome Contract Defaults (overridden by src/styles/themes/<id>.css) ── */
+  --theme-font-display: var(--font-ui);
+  --theme-heading-weight: var(--weight-page-title);
+  --theme-heading-tracking: -0.015em;
+
+  --theme-nav-radius: 7px;
+  --theme-card-radius: 10px;
+  --theme-panel-radius: var(--radius-lg);
+
+  --theme-topbar-border: var(--line-subtle);
+  --theme-topbar-shadow: none;
+
+  --theme-nav-active-bg: color-mix(in srgb, var(--text-primary) 7.5%, transparent);
+  --theme-nav-active-border: transparent;
+  --theme-nav-active-shadow: none;
+
+  --theme-card-border: var(--line-subtle);
+  --theme-card-shadow: var(--shadow-card);
+  --theme-card-hover-border: var(--line-strong);
+  --theme-card-hover-shadow: 0 7px 20px color-mix(in srgb, var(--text-primary) 11%, transparent);
+
+  --theme-panel-border: var(--line-default);
+  --theme-panel-shadow: var(--shadow-card);
+
+  --theme-primary-cta-bg: var(--accent);
+  --theme-primary-cta-color: var(--accent-contrast);
+  --theme-primary-cta-radius: 7px;
+  --theme-primary-cta-shadow: none;
+
+  --theme-backdrop-art: none;
+  --theme-backdrop-wash: 72%;
+  --theme-hero-wash: 34%;
+  --theme-sidebar-glow: transparent;
+  --theme-glow: var(--accent);
+  --theme-accent-2: var(--accent-ink);
+  --theme-seal-accent: var(--accent);
 }
 
-/* Studio Light — Alabaster / Editorial Slate Blue */
+/* ============ Studio Light — Alabaster / Editorial Slate Blue ============ */
 [data-theme='day'] {
   color-scheme: light;
 
-  --bg-primary: #fafafa;
-  --bg-secondary: #f2f3f5;
-  --bg-toolbar: #f7f8fa;
-  --bg-card: #ffffff;
-  --bg-hover: rgba(15, 23, 42, .055);
-
+  /* Surfaces */
   --surface-0: #fafafa;
   --surface-1: #f2f3f5;
   --surface-2: #ffffff;
   --surface-3: #eceef2;
   --surface-elevated: #ffffff;
 
+  --bg-primary: var(--surface-0);
+  --bg-secondary: var(--surface-1);
+  --bg-toolbar: #f7f8fa;
+  --bg-card: var(--surface-2);
+  --bg-hover: rgba(15, 23, 42, .055);
+
+  /* Ink / Text */
   --text-primary: #111318;
   --text-secondary: #5b6270;
   --text-tertiary: #6e7787;
 
-  --border: rgba(15, 23, 42, .10);
+  /* Hairlines & Borders */
   --line-subtle: rgba(15, 23, 42, .065);
   --line-default: rgba(15, 23, 42, .10);
   --line-strong: rgba(15, 23, 42, .16);
+  --border: var(--line-default);
 
+  /* Brand Accent Quartet (WCAG AA guaranteed) */
   --accent: #355ec4;
   --accent-hover: #294da8;
   --accent-ink: #2c52b3;
@@ -87,48 +132,53 @@
   --focus-ring: #355ec4;
   --focus-shadow: 0 0 0 3px rgba(53, 94, 196, .18);
 
-  /* Accessible semantic status colors on light surfaces (WCAG AA >= 4.5:1) */
+  /* Semantic Status (WCAG AA >= 4.5:1 on light surfaces) */
   --success: #0a7d56;
   --warning: #a96300;
   --danger: #c62e39;
   --info: #355ec4;
 
+  /* Translucent Glass */
   --glass-bg-light: rgba(255, 255, 255, .74);
   --glass-bg-medium: rgba(255, 255, 255, .88);
   --glass-bg: rgba(255, 255, 255, .94);
   --glass-bg-strong: rgba(255, 255, 255, .98);
-  --glass-border: rgba(15, 23, 42, .10);
+  --glass-border: var(--line-default);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .92);
 
   --shadow: 0 10px 28px rgba(15, 23, 42, .08);
   --shadow-card: 0 1px 3px rgba(15, 23, 42, .05), 0 1px 1px rgba(15, 23, 42, .03);
 }
 
-/* Studio Dark — Obsidian / Restrained Slate Blue */
+/* ============ Studio Dark — Obsidian / Restrained Slate Blue ============ */
 [data-theme='night'] {
   color-scheme: dark;
 
-  --bg-primary: #0b0c0f;
-  --bg-secondary: #101115;
-  --bg-toolbar: #0e1014;
-  --bg-card: #14161c;
-  --bg-hover: rgba(255, 255, 255, .07);
-
+  /* Surfaces */
   --surface-0: #0b0c0f;
   --surface-1: #101115;
   --surface-2: #14161c;
   --surface-3: #191c23;
   --surface-elevated: #1e222b;
 
+  --bg-primary: var(--surface-0);
+  --bg-secondary: var(--surface-1);
+  --bg-toolbar: #0e1014;
+  --bg-card: var(--surface-2);
+  --bg-hover: rgba(255, 255, 255, .07);
+
+  /* Ink / Text */
   --text-primary: rgba(255, 255, 255, .93);
   --text-secondary: rgba(255, 255, 255, .62);
   --text-tertiary: rgba(255, 255, 255, .48);
 
-  --border: rgba(255, 255, 255, .10);
+  /* Hairlines & Borders */
   --line-subtle: rgba(255, 255, 255, .065);
   --line-default: rgba(255, 255, 255, .10);
   --line-strong: rgba(255, 255, 255, .16);
+  --border: var(--line-default);
 
+  /* Brand Accent Quartet (WCAG AA guaranteed) */
   --accent: #4770cf;
   --accent-hover: #567ede;
   --accent-ink: #7ea6ff;
@@ -137,17 +187,18 @@
   --focus-ring: #6e94e8;
   --focus-shadow: 0 0 0 3px rgba(71, 112, 207, .22);
 
-  /* Accessible semantic status colors on dark surfaces */
+  /* Semantic Status (WCAG AA on dark surfaces) */
   --success: #34d399;
   --warning: #fbbf24;
   --danger: #f87171;
   --info: #6e94e8;
 
+  /* Translucent Glass */
   --glass-bg-light: rgba(16, 17, 21, .64);
   --glass-bg-medium: rgba(16, 17, 21, .82);
   --glass-bg: rgba(20, 22, 28, .90);
   --glass-bg-strong: rgba(20, 22, 28, .96);
-  --glass-border: rgba(255, 255, 255, .10);
+  --glass-border: var(--line-default);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, .045);
 
   --shadow: 0 16px 40px rgba(0, 0, 0, .46);

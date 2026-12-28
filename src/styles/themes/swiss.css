@@ -1,0 +1,221 @@
+/* ========================================================================
+   Theme Pack: 瑞士白瓷 (swiss) — 包豪斯白瓷 · 极简工业红点
+   ------------------------------------------------------------------------
+   Inspired by Dieter Rams / Braun industrial design, Leica camera precision,
+   and Swiss International Typographic Style.
+   Light-first architectural gallery porcelain with a single International
+   Vermilion indicator dot (`--theme-seal-accent`), paired with a matte
+   black anodized aluminum dark mode.
+   ======================================================================== */
+
+/* ── 1. Shared Structural & Chrome Tokens ── */
+:root[data-palette='swiss'] {
+  --theme-font-display: var(--font-ui);
+  --theme-heading-weight: 700;
+  --theme-heading-tracking: -0.028em;
+
+  --theme-nav-radius: 6px;
+  --theme-card-radius: 8px;
+  --theme-panel-radius: 10px;
+  --theme-primary-cta-radius: 6px;
+
+  --theme-topbar-border: var(--line-default);
+  --theme-topbar-shadow: none;
+
+  --theme-nav-active-bg: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  --theme-nav-active-border: var(--line-default);
+  --theme-nav-active-shadow: none;
+
+  --theme-card-border: var(--line-default);
+  --theme-card-hover-border: var(--line-strong);
+  --theme-panel-border: var(--line-default);
+
+  --theme-primary-cta-bg: var(--accent);
+  --theme-primary-cta-color: var(--accent-contrast);
+  --theme-primary-cta-shadow: none;
+
+  --theme-sidebar-glow: transparent;
+  --theme-glow: #d13b27;
+  --theme-accent-2: #767672;
+  --theme-seal-accent: #d13b27;
+}
+
+/* ── 2. Day Mode (美术馆白瓷 · Plaster White & International Vermilion) ── */
+:root[data-theme='day'][data-palette='swiss'] {
+  --surface-0: #eeedea;
+  --surface-1: #f6f6f4;
+  --surface-2: #ffffff;
+  --surface-3: #e5e5e1;
+  --surface-elevated: #ffffff;
+
+  --text-primary: #141414;
+  --text-secondary: #545451;
+  --text-tertiary: #686864;
+
+  --line-subtle: rgba(20, 20, 20, 0.08);
+  --line-default: rgba(20, 20, 20, 0.13);
+  --line-strong: rgba(20, 20, 20, 0.28);
+
+  --accent: #181818;
+  --accent-hover: #30302e;
+  --accent-ink: #141414;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(20, 20, 20, 0.075);
+
+  --theme-card-shadow: 0 1px 2px rgba(20, 20, 20, 0.05);
+  --theme-card-hover-shadow: 0 8px 20px rgba(20, 20, 20, 0.10);
+  --theme-panel-shadow: 0 2px 10px rgba(20, 20, 20, 0.05);
+  --theme-backdrop-wash: 76%;
+  --theme-hero-wash: 28%;
+  --theme-backdrop-art:
+    radial-gradient(ellipse 68% 48% at 86% 8%, rgba(255, 255, 255, 0.85), transparent 56%),
+    linear-gradient(90deg, rgba(20, 20, 20, 0.022) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(20, 20, 20, 0.022) 1px, transparent 1px),
+    linear-gradient(155deg, #f8f8f6 0%, #f0efec 56%, #e7e6e2 100%);
+}
+
+/* ── 3. Night Mode (哑光黑铝 · Matte Anodized Aluminum & Red LED) ── */
+:root[data-theme='night'][data-palette='swiss'] {
+  --surface-0: #0e0e0f;
+  --surface-1: #141416;
+  --surface-2: #1b1b1e;
+  --surface-3: #252529;
+  --surface-elevated: #212125;
+
+  --text-primary: #f3f3f1;
+  --text-secondary: #9d9d99;
+  --text-tertiary: #7c7c78;
+
+  --line-subtle: rgba(243, 243, 241, 0.08);
+  --line-default: rgba(243, 243, 241, 0.14);
+  --line-strong: rgba(243, 243, 241, 0.28);
+
+  --accent: #f0f0ed;
+  --accent-hover: #ffffff;
+  --accent-ink: #f3f3f1;
+  --accent-contrast: #121214;
+  --accent-soft: rgba(243, 243, 241, 0.11);
+  --theme-seal-accent: #e84c38;
+
+  --theme-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --theme-card-hover-shadow: 0 12px 26px rgba(0, 0, 0, 0.48);
+  --theme-panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --theme-backdrop-wash: 62%;
+  --theme-hero-wash: 34%;
+  --theme-backdrop-art:
+    radial-gradient(ellipse 64% 46% at 84% 12%, rgba(255, 255, 255, 0.05), transparent 54%),
+    linear-gradient(155deg, #0e0e0f 0%, #151517 55%, #1e1e22 100%);
+}
+
+/* ── 4. Appearance Picker Card Preview Tokens ── */
+.theme-palette-card[data-palette-preview='swiss'] {
+  --preview-art:
+    radial-gradient(circle at 86% 20%, rgba(232, 76, 56, 0.22), transparent 36%),
+    linear-gradient(150deg, #101012 0%, #18181b 55%, #232327 100%);
+  --preview-frame-bg: rgba(20, 20, 23, 0.88);
+  --preview-frame-border: rgba(243, 243, 241, 0.24);
+  --preview-accent: linear-gradient(180deg, #e84c38 0%, #e84c38 34%, #f0f0ed 34%, #f0f0ed 100%);
+  --preview-tile-bg: #242428;
+  --preview-tile-border: rgba(243, 243, 241, 0.12);
+}
+
+:root[data-theme='day'] .theme-palette-card[data-palette-preview='swiss'] {
+  --preview-art:
+    radial-gradient(circle at 86% 20%, rgba(209, 59, 39, 0.15), transparent 36%),
+    linear-gradient(148deg, #ffffff 0%, #f4f4f1 55%, #e6e5e0 100%);
+  --preview-frame-bg: rgba(255, 255, 255, 0.94);
+  --preview-frame-border: rgba(20, 20, 20, 0.16);
+  --preview-accent: linear-gradient(180deg, #d13b27 0%, #d13b27 34%, #181818 34%, #181818 100%);
+  --preview-tile-bg: #f1f0ec;
+  --preview-tile-border: rgba(20, 20, 20, 0.10);
+}
+
+/* ── 5. Signature Braun / Leica Precision Micro-Details ── */
+/* Iconic International Vermilion circular indicator dot on section headings */
+:root[data-palette='swiss'] .overview-section-title::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--theme-seal-accent);
+  margin-right: 3px;
+  flex-shrink: 0;
+}
+
+/* Surgical vermilion icon highlight on active sidebar navigation item */
+:root[data-palette='swiss'] .sidebar-nav-item.is-active svg {
+  color: var(--theme-seal-accent) !important;
+}
+
+/* Leica red indicator LED & crisp ceramic-white CTA over dark cinema-bleed hero */
+:root[data-palette='swiss'] .overview-hero-feature.is-cinema-bleed .overview-hero-kicker i {
+  background: #e84c38;
+  box-shadow: 0 0 8px rgba(232, 76, 56, 0.55);
+}
+
+:root[data-theme='day'][data-palette='swiss'] .overview-hero-feature.is-cinema-bleed .overview-hero-play {
+  background: #ffffff;
+  color: #141414;
+}
+
+:root[data-theme='day'][data-palette='swiss'] .overview-hero-feature.is-cinema-bleed .overview-hero-play:hover {
+  background: #f0efec;
+}
+
+/* Subtle architectural grid overlay & precision optical registration marks */
+.ambient-swiss-grid {
+  inset: 0;
+  background-image:
+    linear-gradient(90deg, rgba(20, 20, 20, 0.032) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(20, 20, 20, 0.032) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 72% at 86% 14%, rgba(0, 0, 0, 0.85), transparent 76%);
+  mask-image: radial-gradient(ellipse 80% 72% at 86% 14%, rgba(0, 0, 0, 0.85), transparent 76%);
+}
+
+:root[data-theme='night'] .ambient-swiss-grid {
+  background-image:
+    linear-gradient(90deg, rgba(243, 243, 241, 0.035) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(243, 243, 241, 0.035) 1px, transparent 1px);
+}
+
+.ambient-swiss-ruler {
+  position: absolute;
+  top: 0;
+  right: 28px;
+  width: 220px;
+  height: 18px;
+  opacity: 0.22;
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--text-primary) 0 1px,
+    transparent 1px 12px
+  );
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 28%, black 72%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 28%, black 72%, transparent);
+}
+
+.scene-swiss-reticle {
+  position: absolute;
+  right: 4%;
+  top: 50%;
+  width: 176px;
+  height: 176px;
+  transform: translateY(-50%);
+  color: var(--text-primary);
+  opacity: 0.18;
+}
+
+:root[data-theme='night'] .scene-swiss-reticle {
+  opacity: 0.22;
+}
+
+.scene-swiss-dot {
+  right: 22px;
+  bottom: 20px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--theme-seal-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-seal-accent) 18%, transparent);
+}

@@ -227,7 +227,6 @@
   max-height: 196px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .preferences-source-row {

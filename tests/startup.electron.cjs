@@ -47,9 +47,8 @@ app.whenReady().then(async () => {
     for (const settings of [
       { theme: 'night', width: 1280 },
       { theme: 'day', width: 960 },
-      { theme: 'night', width: 1280, palette: 'sakura' },
-      { theme: 'day', width: 960, palette: 'snow' },
-      { theme: 'night', width: 960, palette: 'maple' },
+      { theme: 'day', width: 960, palette: 'ink' },
+      { theme: 'night', width: 1280, palette: 'christmas' },
       { theme: 'night', width: 960, slow: true },
       { theme: 'night', width: 960, fullscreen: true },
       { theme: 'day', width: 960, reduced: true },

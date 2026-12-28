@@ -160,7 +160,6 @@ function Toolbar({
   onViewModeChange,
   onOpenFeed,
   search,
-  onSearchChange,
   onOpenCommandPalette,
   videoCount,
   onOverviewSection = () => {},
@@ -190,7 +189,6 @@ function Toolbar({
   const [moreOpen, setMoreOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!sortOpen && !moreOpen) return;
@@ -204,21 +202,14 @@ function Toolbar({
   }, [sortOpen, moreOpen]);
 
   useEffect(() => {
-    const focusSearch = (event: KeyboardEvent) => {
+    const openPalette = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (onOpenCommandPalette) {
-          onOpenCommandPalette();
-        } else {
-          searchInputRef.current?.focus();
-        }
-      }
-      if (event.key === 'Escape' && document.activeElement === searchInputRef.current) {
-        searchInputRef.current?.blur();
+        onOpenCommandPalette?.();
       }
     };
-    document.addEventListener('keydown', focusSearch);
-    return () => document.removeEventListener('keydown', focusSearch);
+    document.addEventListener('keydown', openPalette);
+    return () => document.removeEventListener('keydown', openPalette);
   }, [onOpenCommandPalette]);
 
   const sortOptions = SORT_OPTIONS.filter((item) => mediaType === 'video' || item.value !== 'duration').map((item) => (
@@ -255,28 +246,19 @@ function Toolbar({
           </div>
         </div>
 
-        <label className="search-field" style={{ WebkitAppRegion: 'no-drag' }}>
-          <Search size={14} strokeWidth={1.8} />
-          <input
-            ref={searchInputRef}
-            value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="搜索媒体、标签或路径"
-            aria-label="搜索媒体名称或路径"
-          />
-          {search && <button type="button" className="search-clear" onClick={() => onSearchChange('')} aria-label="清除搜索"><X size={13} /></button>}
-          {!search && (
-            <kbd
-              onClick={onOpenCommandPalette ? (event) => { event.preventDefault(); onOpenCommandPalette(); } : undefined}
-              title={onOpenCommandPalette ? '打开全局命令与秒搜面板 (Ctrl+K)' : undefined}
-              style={onOpenCommandPalette ? { cursor: 'pointer' } : undefined}
-            >
-              Ctrl K
-            </kbd>
-          )}
-        </label>
-
         <div className="primary-toolbar-actions" style={{ WebkitAppRegion: 'no-drag' }}>
+          <button
+            type="button"
+            className={`search-field command-search-trigger${search ? ' has-active-filter' : ''}`}
+            onClick={() => onOpenCommandPalette?.()}
+            title="全局搜索与命令面板 (Ctrl+K)"
+            aria-label="打开全局命令与秒搜面板"
+          >
+            <Search size={13.5} strokeWidth={1.9} />
+            <span className="command-search-placeholder">
+              {search ? search : '搜索'}
+            </span>
+          </button>
           {themeFxSlot}
           {taskCenterSlot}
           {captionTaskStatus && <div className="caption-task-titlebar-slot">{captionTaskStatus}</div>}

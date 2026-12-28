@@ -86,7 +86,7 @@ interface UseLibraryActionsOptions {
     cancelLabel?: string;
     explicitChoice?: boolean;
   }) => Promise<boolean>;
-  choose: (title: string, options: AppChoiceOption[], message?: string, variant?: 'import') => Promise<string | null>;
+  choose: (title: string, options: AppChoiceOption[], message?: string, variant?: 'import', footer?: string) => Promise<string | null>;
   notify: (message: string, tone?: FeedbackTone) => void;
 }
 
@@ -188,10 +188,27 @@ export function useLibraryActions({
   ]);
 
   const handleImport = async () => {
-    const importKind = await choose('导入媒体', [
-      { value: 'files', label: '导入视频文件', description: '选择一个或多个视频、音频文件', icon: <FileVideo size={17} /> },
-      { value: 'folders', label: '导入文件夹', description: '扫描文件夹及其子目录中的媒体', icon: <FolderOpen size={17} /> },
-    ], '选择你要加入媒体库的内容。', 'import');
+    const importKind = await choose(
+      '导入媒体',
+      [
+        {
+          value: 'folders',
+          label: '导入文件夹',
+          description: '扫描目录及子目录，保留层级结构并支持自动同步',
+          badge: '推荐',
+          icon: <FolderOpen size={20} strokeWidth={1.85} />,
+        },
+        {
+          value: 'files',
+          label: '导入媒体文件',
+          description: '手动选取单个或多个本地文件，立即加入媒体库',
+          icon: <FileVideo size={20} strokeWidth={1.85} />,
+        },
+      ],
+      '选择导入方式，将本地影音与阅读收藏加入媒体库',
+      'import',
+      '支持 视频 · 音频 · TXT / EPUB 小说 · CBZ 漫画',
+    );
     if (!importKind) return;
     const selection = importKind === 'files'
       ? await api.selectVideoFiles()

@@ -69,9 +69,12 @@ function App() {
     setFixedLayoutMode,
     wallpaperPath,
     wallpaperUrl,
-    arinaPortraitPath,
     wallpaperOpacity,
     setWallpaperOpacity,
+    themeBackdropOpacity,
+    setThemeBackdropOpacity,
+    themeBackdropBlur,
+    setThemeBackdropBlur,
     settingsBackdropBlur,
     setSettingsBackdropBlur,
     transparencyAreas,
@@ -83,13 +86,11 @@ function App() {
     handleSelectBackground,
     handleClearBackground,
     handleCaptureWallpaper,
-    handleSelectArinaPortrait,
-    handleClearArinaPortrait,
     handleSelectOrganizeOutputFolder,
     handleClearOrganizeOutputFolder,
   } = usePreferences({ notify });
 
-  // 主题互动彩蛋（圣诞与 7 套诗意主题）
+  // 主题互动彩蛋（圣诞夜语与东方水墨）
   const themeFx = useThemeInteractiveState({ themePalette, notify });
 
   const handleThemePaletteChange = useCallback((nextPalette: ThemePalette) => {
@@ -515,14 +516,12 @@ function App() {
               themePalette={themePalette}
               xmasLightMode={themeFx.xmasLightMode}
               poeticFxMode={themeFx.poeticFxMode}
-              musicPlaying={Boolean(playingAudio)}
               onCycleXmasLightMode={themeFx.cycleXmasLightMode}
               onTriggerXmasBurst={(x, y, wish) => themeFx.triggerXmasBurst(x, y, wish)}
               onSummonXmasSleigh={() => { themeFx.setXmasSleighRunId((id) => id + 1); notify('🦌 鲁道夫正拉着圣诞老人雪橇飞来，快点击捕捉彩蛋！', 'info'); }}
               onCyclePoeticFxMode={themeFx.cyclePoeticFxMode}
               onTriggerPoeticBurst={(x, y, wish) => themeFx.triggerPoeticBurst(x, y, wish)}
               onSummonPoeticFlyer={(notice) => { themeFx.setPoeticSummonRunId((id) => id + 1); if (notice) notify(notice, 'info'); }}
-              onNotify={notify}
             />
           }
           taskCenterSlot={
@@ -722,6 +721,7 @@ function App() {
             viewMode={viewMode}
             cardSize={cardSize}
             search={search}
+            onSearchChange={setSearch}
             showFavorited={showFavorited}
             showFavoritedInList={showFavoritedInList}
             fixedLayoutMode={fixedLayoutMode}
@@ -986,9 +986,10 @@ function App() {
           backgroundImagePath: wallpaperPath,
           themePalette,
           onThemePaletteChange: handleThemePaletteChange,
-          arinaPortraitPath,
-          onSelectArinaPortrait: handleSelectArinaPortrait,
-          onClearArinaPortrait: handleClearArinaPortrait,
+          themeBackdropOpacity,
+          onThemeBackdropOpacityChange: setThemeBackdropOpacity,
+          themeBackdropBlur,
+          onThemeBackdropBlurChange: setThemeBackdropBlur,
           backgroundOpacity: wallpaperOpacity,
           onSelectBackground: handleSelectBackground,
           onClearBackground: handleClearBackground,

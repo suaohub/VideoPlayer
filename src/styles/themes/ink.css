@@ -1,0 +1,260 @@
+/* ========================================================================
+   Theme Pack: 东方水墨 (ink) — 宋韵素墨 · 墨分五色留白
+   ------------------------------------------------------------------------
+   Reference Template for MediaNest Theme Packs:
+     1. Shared Structural / Chrome Tokens (:root[data-palette='<id>'])
+     2. Day Mode Semantic Tokens          (:root[data-theme='day'][data-palette='<id>'])
+     3. Night Mode Semantic Tokens        (:root[data-theme='night'][data-palette='<id>'])
+     4. Appearance Picker Preview Tokens  (.theme-palette-card[data-palette-preview='<id>'])
+     5. Optional Bespoke Scene Elements & Keyframes
+   ======================================================================== */
+
+/* ── 1. Shared Structural & Chrome Tokens ── */
+:root[data-palette='ink'] {
+  --theme-font-display: 'Songti SC', 'STSong', 'Noto Serif SC', 'SimSun', 'STKaiti', serif;
+  --theme-heading-weight: 700;
+  --theme-heading-tracking: 0.06em;
+
+  --theme-nav-radius: 8px;
+  --theme-card-radius: 10px;
+  --theme-panel-radius: 14px;
+  --theme-primary-cta-radius: 8px;
+
+  --theme-topbar-border: var(--line-subtle);
+  --theme-topbar-shadow: none;
+
+  --theme-nav-active-bg: color-mix(in srgb, var(--text-primary) 7.5%, transparent);
+  --theme-nav-active-border: var(--line-default);
+  --theme-nav-active-shadow: none;
+
+  --theme-card-border: var(--line-subtle);
+  --theme-card-hover-border: var(--line-strong);
+  --theme-panel-border: var(--line-default);
+
+  --theme-primary-cta-bg: var(--accent);
+  --theme-primary-cta-color: var(--accent-contrast);
+  --theme-primary-cta-shadow: none;
+
+  --theme-glow: #dcd8ce;
+  --theme-accent-2: #7c8480;
+  --theme-seal-accent: #9b2c25;
+}
+
+/* ── 2. Day Mode (素宣松烟 · Xuan Paper & Pine Soot) ── */
+:root[data-theme='day'][data-palette='ink'] {
+  --surface-0: #efede7;
+  --surface-1: #f5f3ee;
+  --surface-2: #faf9f6;
+  --surface-3: #e7e4dc;
+  --surface-elevated: #faf9f6;
+
+  --text-primary: #181a19;
+  --text-secondary: #525855;
+  --text-tertiary: #6e7471;
+
+  --line-subtle: rgba(24, 26, 25, 0.08);
+  --line-default: rgba(24, 26, 25, 0.14);
+  --line-strong: rgba(24, 26, 25, 0.24);
+
+  --accent: #242826;
+  --accent-hover: #3a403d;
+  --accent-ink: #181a19;
+  --accent-contrast: #faf9f6;
+  --accent-soft: rgba(36, 40, 38, 0.09);
+
+  --theme-card-hover-shadow: 0 10px 24px rgba(18, 20, 19, 0.12);
+  --theme-panel-shadow: 0 8px 24px rgba(18, 20, 19, 0.08);
+  --theme-sidebar-glow: rgba(36, 40, 38, 0.03);
+  --theme-backdrop-wash: 70%;
+  --theme-hero-wash: 30%;
+  --theme-backdrop-art:
+    radial-gradient(ellipse 64% 46% at 84% 14%, rgba(36, 40, 38, 0.08), transparent 50%),
+    radial-gradient(ellipse 72% 52% at 18% 88%, rgba(72, 79, 76, 0.11), transparent 56%),
+    repeating-linear-gradient(0deg, rgba(24, 26, 25, 0.012) 0px, rgba(24, 26, 25, 0.012) 1px, transparent 1px, transparent 4px),
+    linear-gradient(148deg, #faf9f5 0%, #f3f0e8 54%, #e9e5dc 100%);
+}
+
+/* ── 3. Night Mode (玄墨夜山 · Obsidian Ink & Moon Mist) ── */
+:root[data-theme='night'][data-palette='ink'] {
+  --surface-0: #0b0c0c;
+  --surface-1: #111312;
+  --surface-2: #171a19;
+  --surface-3: #222624;
+  --surface-elevated: #1c201e;
+
+  --text-primary: #eceae4;
+  --text-secondary: #a5aba7;
+  --text-tertiary: #808682;
+
+  --line-subtle: rgba(236, 234, 228, 0.085);
+  --line-default: rgba(236, 234, 228, 0.14);
+  --line-strong: rgba(236, 234, 228, 0.26);
+
+  --accent: #dcd8ce;
+  --accent-hover: #ece9e1;
+  --accent-ink: #e8e5dc;
+  --accent-contrast: #101211;
+  --accent-soft: rgba(220, 216, 206, 0.13);
+  --theme-seal-accent: #d95348;
+
+  --theme-card-hover-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  --theme-panel-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --theme-sidebar-glow: rgba(220, 216, 206, 0.05);
+  --theme-backdrop-wash: 54%;
+  --theme-hero-wash: 32%;
+  --theme-backdrop-art:
+    radial-gradient(ellipse 68% 48% at 78% 18%, rgba(220, 216, 206, 0.24), transparent 52%),
+    radial-gradient(ellipse 76% 52% at 22% 86%, rgba(112, 120, 116, 0.26), transparent 58%),
+    linear-gradient(150deg, #0b0c0c 0%, #151817 52%, #222625 100%);
+}
+
+/* ── 4. Appearance Picker Card Preview Tokens ── */
+.theme-palette-card[data-palette-preview='ink'] {
+  --preview-art:
+    radial-gradient(ellipse 68% 48% at 78% 18%, rgba(220, 216, 206, 0.24), transparent 52%),
+    radial-gradient(ellipse 76% 52% at 22% 86%, rgba(112, 120, 116, 0.26), transparent 58%),
+    linear-gradient(150deg, #0b0c0c 0%, #151817 52%, #222625 100%);
+  --preview-frame-bg: rgba(20, 23, 22, 0.82);
+  --preview-frame-border: rgba(142, 149, 145, 0.55);
+  --preview-accent: linear-gradient(180deg, #dcd8ce 0%, #dcd8ce 74%, #9b2c25 74%, #9b2c25 100%);
+  --preview-tile-bg: #232726;
+  --preview-tile-border: rgba(220, 216, 206, 0.20);
+}
+
+:root[data-theme='day'] .theme-palette-card[data-palette-preview='ink'] {
+  --preview-art:
+    radial-gradient(ellipse 64% 46% at 84% 14%, rgba(36, 40, 38, 0.08), transparent 50%),
+    radial-gradient(ellipse 72% 52% at 18% 88%, rgba(72, 79, 76, 0.12), transparent 56%),
+    linear-gradient(148deg, #faf9f5 0%, #f3f0e8 54%, #e9e5dc 100%);
+  --preview-frame-bg: rgba(245, 243, 238, 0.88);
+  --preview-frame-border: rgba(36, 40, 38, 0.26);
+  --preview-accent: linear-gradient(180deg, #242826 0%, #242826 74%, #9b2c25 74%, #9b2c25 100%);
+  --preview-tile-bg: #e7e4dc;
+  --preview-tile-border: rgba(36, 40, 38, 0.14);
+}
+
+/* ── 5. Bespoke Ink Wash Accents & Living Shanshui Scene ── */
+/* Restrained cinnabar seal mark: strictly scoped to section title bar & fx icon */
+:root[data-palette='ink'] .overview-section-title::before {
+  content: '';
+  width: 4px;
+  height: 12px;
+  border-radius: 1.5px;
+  background: var(--theme-seal-accent);
+  margin-right: 2px;
+}
+
+:root[data-palette='ink'] .theme-fx-trigger svg {
+  color: var(--theme-seal-accent);
+}
+
+.ambient-ink-sun {
+  position: absolute;
+  right: 12%;
+  top: 9%;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(236, 234, 228, 0.24) 0%, rgba(220, 216, 206, 0.07) 48%, transparent 72%);
+  box-shadow: 0 0 42px rgba(236, 234, 228, 0.08);
+}
+
+:root[data-theme='day'] .ambient-ink-sun {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.72) 0%, rgba(36, 40, 38, 0.05) 54%, transparent 74%);
+  box-shadow: none;
+}
+
+.ambient-ink-bamboo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 240px;
+  height: 260px;
+  color: #dcd8ce;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+:root[data-theme='day'] .ambient-ink-bamboo {
+  color: #1f2321;
+  opacity: 0.13;
+}
+
+.ambient-ink-mountains {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 235px;
+  color: #c8c5bc;
+  opacity: 0.85;
+}
+
+:root[data-theme='day'] .ambient-ink-mountains {
+  color: #262b29;
+  opacity: 0.88;
+}
+
+.fg-ink-leaf {
+  width: 11px;
+  height: 2.8px;
+  border-radius: 90% 10% 90% 10%;
+  background: linear-gradient(90deg, rgba(220, 216, 206, 0.42), rgba(142, 149, 145, 0.18));
+  animation: scene-ink-leaf-fall 17s linear infinite;
+}
+
+:root[data-theme='day'] .fg-ink-leaf {
+  background: linear-gradient(90deg, rgba(36, 40, 38, 0.30), rgba(82, 88, 85, 0.12));
+}
+
+.fg-ink-leaf-1 { left: 16%; top: -16px; animation-delay: -2s; }
+.fg-ink-leaf-2 { left: 34%; top: -16px; animation-delay: -6.5s; width: 9px; }
+.fg-ink-leaf-3 { left: 56%; top: -16px; animation-delay: -1.2s; }
+.fg-ink-leaf-4 { left: 72%; top: -16px; animation-delay: -9.8s; width: 10px; }
+.fg-ink-leaf-5 { left: 86%; top: -16px; animation-delay: -4.4s; width: 8px; }
+.fg-ink-leaf-6 { left: 46%; top: -16px; animation-delay: -12.1s; }
+
+@keyframes scene-ink-leaf-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.56; }
+  85% { opacity: 0.44; }
+  100% { transform: translate3d(-68px, 104vh, 0) rotate(260deg); opacity: 0; }
+}
+
+.scene-ink-wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 58% 52% at 82% 24%, rgba(220, 216, 206, 0.14), transparent 68%),
+    radial-gradient(ellipse 42% 38% at 62% 78%, rgba(142, 149, 145, 0.09), transparent 72%);
+}
+
+:root[data-theme='day'] .scene-ink-wash {
+  background:
+    radial-gradient(ellipse 58% 52% at 82% 24%, rgba(36, 40, 38, 0.08), transparent 68%),
+    radial-gradient(ellipse 42% 38% at 62% 78%, rgba(82, 88, 85, 0.06), transparent 72%);
+}
+
+.scene-ink-seal {
+  color: #f5f3ee;
+  background: rgba(155, 44, 37, 0.90);
+  border: 1px solid rgba(155, 44, 37, 0.95);
+  box-shadow: inset 0 0 0 1.5px rgba(245, 243, 238, 0.35);
+  border-radius: 3px;
+}
+
+.scene-ink-stroke {
+  position: absolute;
+  height: 1.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(220, 216, 206, 0.32), transparent);
+}
+
+:root[data-theme='day'] .scene-ink-stroke {
+  background: linear-gradient(90deg, transparent, rgba(36, 40, 38, 0.24), transparent);
+}
+
+.scene-ink-stroke-1 { right: 16%; top: 32%; width: 118px; }
+.scene-ink-stroke-2 { right: 10%; top: 44%; width: 78px; }
+.scene-ink-stroke-3 { right: 20%; top: 54%; width: 52px; opacity: 0.65; }

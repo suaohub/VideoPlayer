@@ -12,7 +12,7 @@ interface UseThemeInteractiveOptions {
   notify: (message: string, tone?: 'info' | 'success' | 'warning' | 'danger') => void;
 }
 
-// 管理圣诞夜语和 7 套诗意主题的交互动效状态（彩灯/氛围档位、飞行彩蛋、粒子爆发）。
+// 管理圣诞夜语和东方水墨主题的交互动效状态（彩灯/氛围档位、飞行彩蛋、粒子爆发）。
 export function useThemeInteractiveState({ themePalette, notify }: UseThemeInteractiveOptions) {
   const [xmasLightMode, setXmasLightMode] = useState<ChristmasLightMode>('twinkle');
   const [xmasSleighRunId, setXmasSleighRunId] = useState(0);

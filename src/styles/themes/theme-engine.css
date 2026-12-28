@@ -1,0 +1,432 @@
+/* ========================================================================
+   MediaNest Theme Engine (Layer 2)
+   ------------------------------------------------------------------------
+   Consumes ONLY the semantic CSS tokens defined in `tokens.css` and
+   overridden per-theme in `src/styles/themes/<id>.css`.
+
+   Specificity discipline:
+     - `tokens.css` base defaults:  [data-theme='...']              (0,1,0)
+     - `theme-engine.css` aliases:  :where(html)[data-palette]...   (0,2,0)
+     - `themes/<id>.css` tokens:    :root[data-palette='<id>']      (0,2,0, later)
+                                    :root[data-theme='...'][data-palette='<id>'] (0,3,0)
+   Every theme pack therefore overrides base defaults cleanly with ZERO
+   `:not([data-palette='classic'])` specificity hacks!
+   ======================================================================== */
+
+/* ── 1. Auto-Derived Aliases for Non-Classic Themes ── */
+:where(html)[data-palette]:not([data-palette='classic']) {
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, var(--accent-contrast));
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --focus-ring: var(--accent);
+  --focus-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+
+  --border: var(--line-default);
+  --bg-primary: var(--surface-0);
+  --bg-secondary: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  --bg-toolbar: color-mix(in srgb, var(--surface-1) 86%, transparent);
+  --bg-card: var(--surface-2);
+  --bg-hover: var(--surface-3);
+
+  --glass-bg-light: color-mix(in srgb, var(--surface-2) 64%, transparent);
+  --glass-bg-medium: color-mix(in srgb, var(--surface-2) 78%, transparent);
+  --glass-bg: color-mix(in srgb, var(--surface-2) 88%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  --glass-border: var(--line-subtle);
+}
+
+/* ── 2. App Shell, Sidebar, Overview & Settings Token Wiring ── */
+:where(html)[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='false']::before {
+  background-color: transparent;
+  background-image:
+    linear-gradient(90deg, var(--surface-0) 0%, color-mix(in srgb, var(--surface-0) var(--theme-left-veil, 68%), transparent) 34%, transparent 68%),
+    linear-gradient(180deg, var(--surface-0) 3%, color-mix(in srgb, var(--surface-0) var(--theme-backdrop-wash), transparent) 68%),
+    var(--theme-backdrop-art);
+  background-repeat: no-repeat;
+  background-position: left top, left top, var(--theme-backdrop-position, center center);
+  background-size: cover, cover, var(--theme-backdrop-size, cover);
+  opacity: var(--theme-backdrop-opacity, 1);
+  filter: var(--theme-backdrop-filter, none);
+  transform: var(--theme-backdrop-transform, none);
+  transition: opacity 140ms ease;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='false'][data-transparency-sidebar='on'] .library-sidebar {
+  background:
+    radial-gradient(circle at 80% 10%, var(--theme-sidebar-glow), transparent 56%),
+    var(--surface-1) !important;
+  border-right-color: var(--line-default) !important;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .overview-page {
+  --accent: inherit;
+  --accent-hover: inherit;
+  --accent-contrast: inherit;
+  --overview-surface: var(--surface-2);
+  --overview-line: var(--line-subtle);
+  --overview-muted: var(--text-secondary);
+  --overview-hero: var(--surface-1);
+  --overview-hero-tint: var(--accent-soft);
+  color: var(--text-primary);
+  background: transparent;
+}
+
+:where(html)[data-palette]:not([data-palette='classic'])
+.app-shell[data-wallpaper-active='false'][data-transparency-overview='on'] :is(.overview-hero-feature, .overview-hero-empty) {
+  background:
+    linear-gradient(90deg, var(--surface-1) 12%, color-mix(in srgb, var(--surface-1) 92%, transparent) 36%, color-mix(in srgb, var(--surface-1) var(--theme-hero-wash), transparent)),
+    var(--theme-backdrop-art) right center / cover no-repeat,
+    var(--surface-1);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .overview-hero-feature:not(.is-cinema-bleed) .overview-hero-quality {
+  background: var(--surface-2);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .app-shell[data-wallpaper-active='true'][data-transparency-overview='on'] .overview-page {
+  --overview-surface: color-mix(in srgb, var(--bg-card) 52%, transparent);
+  --overview-hero: color-mix(in srgb, var(--bg-card) 48%, transparent);
+  --overview-hero-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+  --overview-line: var(--line-default);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .settings-window {
+  --settings-bg: var(--surface-1);
+  --settings-card: var(--surface-2);
+  --settings-muted: var(--surface-0);
+  --settings-line: var(--line-subtle);
+  --settings-ink: var(--text-primary);
+  --settings-secondary: var(--text-secondary);
+  --settings-blue: var(--accent);
+  --settings-blue-text: var(--accent-ink, var(--accent));
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .settings-window :is(.preferences-heading-icon, .preferences-button.is-primary, .preferences-theme-check, .settings-category-create .settings-btn) {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .settings-window .preferences-button.is-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* ── 3. Theme Chrome Contract Bindings (driven by --theme-* tokens) ── */
+:where(html)[data-palette]:not([data-palette='classic']) :is(.overview-wall-heading h1, .content-heading h1, .trim-header-title h1) {
+  font-family: var(--theme-font-display);
+  font-weight: var(--theme-heading-weight);
+  letter-spacing: var(--theme-heading-tracking);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .app-topbar {
+  border-bottom: 1px solid var(--theme-topbar-border) !important;
+  box-shadow: var(--theme-topbar-shadow) !important;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .sidebar-nav-item {
+  border-radius: var(--theme-nav-radius) !important;
+  border: 1px solid transparent !important;
+  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .sidebar-nav-item.is-active {
+  background: var(--theme-nav-active-bg) !important;
+  border: 1px solid var(--theme-nav-active-border) !important;
+  box-shadow: var(--theme-nav-active-shadow) !important;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) :is(.organize-toolbar-button, .trim-btn.is-primary) {
+  border-radius: var(--theme-primary-cta-radius) !important;
+  background: var(--theme-primary-cta-bg) !important;
+  color: var(--theme-primary-cta-color) !important;
+  border-color: transparent !important;
+  box-shadow: var(--theme-primary-cta-shadow);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) :is(.organize-toolbar-button, .trim-btn.is-primary) svg {
+  color: currentColor !important;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .video-card {
+  border-radius: var(--theme-card-radius) !important;
+  border: 1px solid var(--theme-card-border) !important;
+  box-shadow: var(--theme-card-shadow);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .video-card:hover {
+  border-color: var(--theme-card-hover-border) !important;
+  box-shadow: var(--theme-card-hover-shadow) !important;
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) .overview-media-card {
+  border-radius: var(--theme-card-radius);
+  border: 1px solid var(--theme-card-border);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) :is(.overview-hero-feature, .overview-hero-empty, .trim-header, .trim-marker-card, .trim-group-list, .trim-members-card, .compare-modal) {
+  border-radius: var(--theme-panel-radius);
+  border: 1px solid var(--theme-panel-border);
+  box-shadow: var(--theme-panel-shadow);
+}
+
+:where(html)[data-palette]:not([data-palette='classic']) :is(.overview-hero-play, .overview-card-play, .overview-media-quality) {
+  color: var(--accent-contrast);
+}
+
+/* ── 4. Appearance Theme Picker Gallery (Adaptive Symmetrical Grid: 3→1x3, 4→2x2, 5+→3-col) ── */
+.theme-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.theme-palette-grid:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.theme-palette-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--settings-line);
+  border-radius: 12px;
+  background: var(--settings-card);
+  color: var(--settings-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.theme-palette-card:hover,
+.theme-palette-card[aria-pressed='true'] {
+  border-color: var(--settings-blue);
+}
+
+.theme-palette-card:hover {
+  transform: translateY(-1px);
+}
+
+.theme-palette-card[aria-pressed='true'] {
+  box-shadow: 0 0 0 1px var(--settings-blue), 0 6px 16px color-mix(in srgb, var(--settings-blue) 22%, transparent);
+}
+
+.theme-palette-card:focus-visible {
+  outline: 2px solid var(--settings-blue);
+  outline-offset: 3px;
+}
+
+.theme-palette-art {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: start;
+  height: clamp(76px, 15cqw, 98px);
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--preview-art, var(--theme-backdrop-art)) 66% center / cover no-repeat;
+}
+
+.theme-palette-kind-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  color: #ffffff;
+  background: rgba(14, 16, 22, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.theme-backdrop-tuning-card {
+  margin-top: 10px;
+}
+
+.theme-palette-mini {
+  display: grid;
+  grid-template-columns: 9px repeat(3, 1fr);
+  gap: 4px;
+  width: 88%;
+  height: 30px;
+  padding: 4px;
+  background: var(--preview-frame-bg, rgba(16, 18, 28, 0.72));
+  border: 1px solid var(--preview-frame-border, rgba(255, 255, 255, 0.35));
+  border-radius: 8px;
+}
+
+.theme-palette-mini i {
+  background: var(--preview-accent, var(--accent));
+  border-radius: 999px;
+}
+
+.theme-palette-mini b {
+  background: var(--preview-tile-bg, rgba(255, 255, 255, 0.18));
+  border: 1px solid var(--preview-tile-border, transparent);
+  border-radius: 5px;
+}
+
+.theme-palette-caption {
+  display: grid;
+  gap: 3px;
+  padding: 8px 6px 6px;
+}
+
+.theme-palette-caption strong {
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.theme-palette-caption small {
+  color: var(--settings-secondary);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.theme-palette-note {
+  margin: 9px 0 0;
+  color: var(--settings-secondary);
+  font-size: 11px;
+}
+
+.theme-palette-check {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.32);
+}
+
+/* Classic (深空石板) Picker Card Preview Tokens */
+.theme-palette-card[data-palette-preview='classic'] {
+  --preview-art:
+    radial-gradient(circle at 82% 20%, rgba(71, 112, 207, 0.42), transparent 52%),
+    radial-gradient(circle at 20% 85%, rgba(126, 166, 255, 0.22), transparent 54%),
+    linear-gradient(142deg, #0b0c0f 0%, #141722 52%, #1d2438 100%);
+  --preview-frame-bg: rgba(16, 18, 24, 0.82);
+  --preview-frame-border: rgba(126, 166, 255, 0.42);
+  --preview-accent: #4770cf;
+  --preview-tile-bg: #1e2330;
+  --preview-tile-border: rgba(255, 255, 255, 0.10);
+}
+
+:root[data-theme='day'] .theme-palette-card[data-palette-preview='classic'] {
+  --preview-art:
+    radial-gradient(circle at 82% 20%, rgba(53, 94, 196, 0.22), transparent 52%),
+    radial-gradient(circle at 20% 85%, rgba(148, 163, 184, 0.24), transparent 56%),
+    linear-gradient(142deg, #ffffff 0%, #f1f4fa 52%, #dfe7f6 100%);
+  --preview-frame-bg: rgba(255, 255, 255, 0.88);
+  --preview-frame-border: rgba(53, 94, 196, 0.30);
+  --preview-accent: #355ec4;
+  --preview-tile-bg: #eef2f9;
+  --preview-tile-border: rgba(15, 23, 42, 0.08);
+}
+
+@container preferences-panel (max-width: 470px) {
+  .theme-palette-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ── 5. Shared Atmospheric Scene Layer Infrastructure ── */
+.theme-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+}
+.theme-scene span,
+.theme-scene i,
+.theme-scene b {
+  position: absolute;
+  display: block;
+}
+.overview-hero-empty {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.overview-hero-empty > :not(.theme-scene) {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-scene-ambient {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+  opacity: 1;
+  transition: opacity .35s ease;
+}
+.theme-scene-ambient span,
+.theme-scene-ambient svg {
+  position: absolute;
+  display: block;
+}
+.app-shell[data-wallpaper-active='true'] .theme-scene-ambient {
+  opacity: .62;
+}
+
+.theme-scene-foreground {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--accent);
+  transition: opacity .3s ease;
+}
+.theme-scene-foreground span {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.scene-poem-seal {
+  right: 9%;
+  bottom: 12%;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  border: 1.8px solid var(--accent);
+  color: var(--accent);
+  font-family: 'STKaiti', 'KaiTi', serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+  opacity: .56;
+  transform: rotate(-7deg);
+}
+
+/* Dense workbench views dim foreground particles to keep data tables crisp */
+.app-shell:has(.analysis-page, .compress-view, .merge-view, .health-hero) .theme-scene-foreground {
+  opacity: .28;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-palette-card {
+    transition: none;
+  }
+  .theme-scene *,
+  .theme-scene-ambient *,
+  .theme-scene-foreground * {
+    animation: none !important;
+  }
+}

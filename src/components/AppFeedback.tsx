@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, CheckCircle2, FolderPlus, Info, X, XCircle } from 'lucide-react';
 
 export type FeedbackTone = 'info' | 'success' | 'warning' | 'danger';
 
@@ -24,6 +24,7 @@ export interface AppChoiceOption<T extends string = string> {
   value: T;
   label: string;
   description?: string;
+  badge?: string;
   icon?: ReactNode;
 }
 
@@ -31,13 +32,14 @@ export interface AppChoiceState {
   title: string;
   message?: string;
   variant?: 'import';
+  footer?: string;
   options: AppChoiceOption[];
   resolve: (value: string | null) => void;
 }
 
 interface FeedbackContextValue {
   confirm: (options: Omit<AppDialogState, 'resolve'>) => Promise<boolean>;
-  choose: (title: string, options: AppChoiceOption[], message?: string, variant?: 'import') => Promise<string | null>;
+  choose: (title: string, options: AppChoiceOption[], message?: string, variant?: 'import', footer?: string) => Promise<string | null>;
   notify: (message: string, tone?: FeedbackTone) => void;
 }
 
@@ -130,12 +132,13 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
     })
   ), []);
 
-  const choose = useCallback((title: string, options: AppChoiceOption[], message?: string, variant?: 'import') => (
+  const choose = useCallback((title: string, options: AppChoiceOption[], message?: string, variant?: 'import', footer?: string) => (
     new Promise<string | null>((resolve) => {
       setChoice({
         title,
         message,
         variant,
+        footer,
         options,
         resolve: (value) => {
           setChoice(null);
@@ -169,18 +172,43 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
         <div className="app-dialog-backdrop" role="presentation" onMouseDown={(event) => {
           if (event.target === event.currentTarget) choice.resolve(null);
         }}>
-          <section className={`app-dialog app-choice-dialog${choice.variant ? ` app-choice-dialog-${choice.variant}` : ''}`} role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="app-dialog-icon"><Info size={21} strokeWidth={1.9} /></div>
-            <div className="app-dialog-content">
-              <div className="app-dialog-title-row">
-                <h2>{choice.title}</h2>
-                <button type="button" className="app-dialog-close" aria-label="关闭" onClick={() => choice.resolve(null)}><X size={16} /></button>
+          <section
+            className={`app-dialog app-choice-dialog${choice.variant ? ` app-choice-dialog-${choice.variant}` : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="app-choice-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <header className="app-choice-header">
+              <div className="app-choice-header-icon" aria-hidden="true">
+                {choice.variant === 'import' ? <FolderPlus size={19} strokeWidth={1.9} /> : <Info size={19} strokeWidth={1.9} />}
               </div>
-              {choice.message && <p className="app-dialog-message">{choice.message}</p>}
+              <div className="app-choice-header-copy">
+                <h2 id="app-choice-title">{choice.title}</h2>
+                {choice.message && <p className="app-choice-subtitle">{choice.message}</p>}
+              </div>
+              <button type="button" className="app-dialog-close" aria-label="关闭" onClick={() => choice.resolve(null)}>
+                <X size={16} />
+              </button>
+            </header>
+            <div className="app-choice-body">
               <div className="app-choice-options">
                 {choice.options.map((option) => (
-                  <button key={option.value} type="button" className="app-choice-option" onClick={() => choice.resolve(option.value)}>
-                    <span className="app-choice-option-icon">{option.icon ?? <Info size={17} />}</span>
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`app-choice-option${option.badge ? ' is-featured' : ''}`}
+                    onClick={() => choice.resolve(option.value)}
+                  >
+                    <span className="app-choice-option-top">
+                      <span className="app-choice-option-icon" aria-hidden="true">
+                        {option.icon ?? <Info size={19} strokeWidth={1.85} />}
+                      </span>
+                      <span className="app-choice-option-meta">
+                        {option.badge && <span className="app-choice-option-badge">{option.badge}</span>}
+                        <ArrowUpRight className="app-choice-option-arrow" size={15} strokeWidth={2} aria-hidden="true" />
+                      </span>
+                    </span>
                     <span className="app-choice-option-copy">
                       <strong>{option.label}</strong>
                       {option.description && <small>{option.description}</small>}
@@ -189,6 +217,10 @@ export function AppFeedbackProvider({ children }: { children: ReactNode }) {
                 ))}
               </div>
             </div>
+            <footer className="app-choice-footer">
+              <span className="app-choice-footer-note">{choice.footer ?? '点击任意方式继续'}</span>
+              <span className="app-choice-footer-kbd"><kbd>Esc</kbd> 关闭</span>
+            </footer>
           </section>
         </div>
       )}

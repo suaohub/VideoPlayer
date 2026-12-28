@@ -198,10 +198,10 @@
   margin: 8px 10px 6px;
   padding: 10px 10px 9px;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--palette-glow) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-glow) 38%, transparent);
   background:
-    radial-gradient(circle at 86% 14%, color-mix(in srgb, var(--palette-glow) 20%, transparent), transparent 58%),
-    radial-gradient(circle at 12% 92%, color-mix(in srgb, var(--palette-alt) 18%, transparent), transparent 60%),
+    radial-gradient(circle at 86% 14%, color-mix(in srgb, var(--theme-glow) 20%, transparent), transparent 58%),
+    radial-gradient(circle at 12% 92%, color-mix(in srgb, var(--theme-accent-2) 18%, transparent), transparent 60%),
     color-mix(in srgb, var(--surface-2) 86%, transparent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.14),
@@ -227,7 +227,7 @@
   height: 38px;
   padding: 3px;
   border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--palette-glow) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-glow) 34%, transparent);
   background: color-mix(in srgb, var(--surface-0) 64%, transparent);
   color: #2f9e6c;
   cursor: pointer;
@@ -238,7 +238,7 @@
 .xmas-mini-tree-btn:hover {
   transform: scale(1.06);
   border-color: var(--accent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--palette-glow) 40%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--theme-glow) 40%, transparent);
 }
 
 .xmas-mini-tree-btn.is-shaking {
@@ -278,7 +278,7 @@
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: var(--palette-alt);
+  color: var(--theme-accent-2);
   white-space: nowrap;
 }
 
