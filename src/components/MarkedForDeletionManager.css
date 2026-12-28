@@ -170,14 +170,15 @@
 }
 
 .marked-deletion-btn.is-delete-solid {
-  border-color: var(--danger);
-  background: var(--danger);
+  border-color: #c93640;
+  background: #c93640;
   color: #ffffff;
   font-weight: 600;
 }
 
 .marked-deletion-btn.is-delete-solid:hover:not(:disabled) {
-  filter: brightness(1.06);
+  border-color: #d9434d;
+  background: #d9434d;
 }
 
 .marked-deletion-content {

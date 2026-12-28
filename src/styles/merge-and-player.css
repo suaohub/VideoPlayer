@@ -86,7 +86,7 @@
 .video-merge-progress { height: 3px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .video-merge-progress-fill { height: 100%; background: var(--accent); transition: width .2s ease; }
 .video-merge-panel-foot > div { display: flex; gap: 8px; }
-.video-merge-secondary, .video-merge-primary { min-height: 34px; padding: 0 14px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 12px; transition: transform .16s ease, background .16s ease; }.video-merge-secondary { border: 1px solid var(--line-default); color: var(--text-secondary); background: transparent; }.video-merge-secondary:hover:not(:disabled) { background: var(--surface-2); }.video-merge-primary { border: 1px solid var(--accent); color: white; background: var(--accent); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent); }.video-merge-primary:hover:not(:disabled) { transform: translateY(-1px); }
+.video-merge-secondary, .video-merge-primary { min-height: 34px; padding: 0 14px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 12px; transition: transform .16s ease, background .16s ease; }.video-merge-secondary { border: 1px solid var(--line-default); color: var(--text-secondary); background: transparent; }.video-merge-secondary:hover:not(:disabled) { background: var(--surface-2); }.video-merge-primary { border: 1px solid var(--accent); color: var(--accent-contrast); background: var(--accent); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent); }.video-merge-primary:hover:not(:disabled) { transform: translateY(-1px); }
 .video-merge-start-icon { transform: rotate(45deg); }
 .video-merge-primary:disabled, .video-merge-secondary:disabled { opacity: .55; cursor: default; }
 @media (max-width: 760px) {
@@ -265,7 +265,7 @@
 .player-speed { margin-left: 2px; gap: 3px; padding: 3px; border: 1px solid rgba(255,255,255,.1); border-radius: 9px; background: rgba(255,255,255,.045); }
 .player-speed-btn { min-width: 37px; padding: 5px 7px; color: rgba(255,255,255,.58); border-radius: 6px; font-size: 10px; }
 .player-speed-btn:hover { color: #fff; background: rgba(255,255,255,.1); }
-.player-speed-btn.active { color: #12151b; background: var(--accent); box-shadow: 0 3px 9px color-mix(in srgb,var(--accent) 25%,transparent); }
+.player-speed-btn.active { color: var(--accent-contrast); background: var(--accent); box-shadow: 0 3px 9px color-mix(in srgb,var(--accent) 25%,transparent); }
 @media (max-width: 760px) {
   .internal-player-topbar { padding: 0 14px; }
   .player-controls { height: 72px; gap: 8px; padding: 0 12px; }

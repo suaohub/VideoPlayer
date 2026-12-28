@@ -396,11 +396,14 @@ export interface DuplicateVideoItem {
 
 export interface DuplicateGroup {
   id: string;
+  /** 基于组内文件路径集合生成的稳定指纹，用于持久化“非重复/忽略”状态 */
+  groupKey: string;
   matchType: 'exact' | 'similar';
   confidence: number;
   reason: string;
   reclaimableBytes: number;
   items: DuplicateVideoItem[];
+  ignored?: boolean;
 }
 
 export interface DuplicateScanProgress {
@@ -415,6 +418,7 @@ export interface DuplicateScanResult {
   totalGroups: number;
   exactGroups: number;
   similarGroups: number;
+  ignoredGroups?: number;
   totalReclaimableBytes: number;
   scannedAt: number;
   groups: DuplicateGroup[];
@@ -511,6 +515,7 @@ export interface ElectronAPI {
   cancelDuplicateScan: () => Promise<void>;
   getDuplicateScanState: () => Promise<DuplicateScanTaskState>;
   syncDuplicateScanMarked: (videoIds: number[]) => Promise<void>;
+  setDuplicateGroupIgnored: (groupKey: string, paths: string[], ignored: boolean) => Promise<void>;
   onDuplicateScanProgress: (cb: (progress: DuplicateScanProgress) => void) => (() => void) | void;
   onDuplicateScanStateChanged: (cb: (state: DuplicateScanTaskState) => void) => (() => void) | void;
   scanIntroOutroGroups: (options: TrimScanOptions) => Promise<TrimScanResult>;

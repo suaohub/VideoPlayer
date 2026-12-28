@@ -187,16 +187,19 @@ export function AppSidebar({
           </button>
         </div>
         <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'overview' ? ' is-active' : ''}`} onClick={onOpenOverview}>
-          <Home size={17} /><span>概览</span>
+          <Home size={15} strokeWidth={1.8} /><span>概览</span>
         </button>
         <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && !showFavorited && activeCollectionId == null ? ' is-active' : ''}`} onClick={onOpenLibrary}>
-          <LayoutGrid size={17} /><span>媒体库</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewVideoCount : videoCount).toLocaleString()}</span>
+          <LayoutGrid size={15} strokeWidth={1.8} /><span>媒体库</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewVideoCount : videoCount).toLocaleString()}</span>
         </button>
         <button className={`sidebar-nav-item${!compressWorkbenchOpen && activePage === 'library' && showFavorited ? ' is-active' : ''}`} onClick={onOpenFavorites}>
-          <Heart size={17} fill={showFavorited ? 'currentColor' : 'none'} /><span>收藏</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewFavoriteCount : favoritedCount).toLocaleString()}</span>
+          <Heart size={15} strokeWidth={1.8} fill={showFavorited ? 'currentColor' : 'none'} /><span>收藏</span><span className="sidebar-nav-count">{(activePage === 'overview' ? overviewFavoriteCount : favoritedCount).toLocaleString()}</span>
         </button>
+        <div className="sidebar-nav-heading is-sub-group">
+          <span className="sidebar-eyebrow">工具箱</span>
+        </div>
         <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'analysis' ? ' is-active' : '')} onClick={onOpenAnalysis}>
-          <HardDrive size={17} /><span>文件分析</span>
+          <HardDrive size={15} strokeWidth={1.8} /><span>文件分析</span>
           {duplicateScanTask && (duplicateScanTask.status === 'running' || duplicateScanTask.status === 'canceling') && (
             <span className="sidebar-nav-status" title={duplicateScanTask.detail ?? '正在后台查重'}>
               <Loader2 size={11} className="spin" />
@@ -207,7 +210,7 @@ export function AppSidebar({
           )}
         </button>
         <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'trim' ? ' is-active' : '')} onClick={onOpenTrim}>
-          <SkipForward size={17} /><span>片头片尾跳过</span>
+          <SkipForward size={15} strokeWidth={1.8} /><span>片头片尾跳过</span>
           {trimBackgroundStatus && (
             <span className="sidebar-nav-status" title={trimBackgroundStatus.message}>
               <Loader2 size={11} className="spin" />
@@ -218,7 +221,7 @@ export function AppSidebar({
           )}
         </button>
         <button className={'sidebar-nav-item' + (!compressWorkbenchOpen && activePage === 'captions' ? ' is-active' : '')} onClick={onOpenCaptions}>
-          <AudioLines size={17} /><span>音频转文字</span>
+          <AudioLines size={15} strokeWidth={1.8} /><span>音频转文字</span>
           {audioCaptionTask && isAudioCaptionTaskActive(audioCaptionTask) && (() => {
             const counts = audioCaptionTaskCounts(audioCaptionTask);
             return (
@@ -234,7 +237,7 @@ export function AppSidebar({
             className={'sidebar-nav-item' + (compressWorkbenchOpen ? ' is-active' : '')}
             onClick={onOpenCompressWorkbench}
           >
-            <Minimize2 size={17} /><span>高画质压缩</span>
+            <Minimize2 size={15} strokeWidth={1.8} /><span>高画质压缩</span>
             {compressBackgroundStatus?.running && (
               <span
                 className="sidebar-nav-status"

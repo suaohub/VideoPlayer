@@ -162,6 +162,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   cancelDuplicateScan: () => ipcRenderer.invoke('cancel-duplicate-scan'),
   getDuplicateScanState: () => ipcRenderer.invoke('get-duplicate-scan-state'),
   syncDuplicateScanMarked: (videoIds: number[]) => ipcRenderer.invoke('sync-duplicate-scan-marked', videoIds),
+  setDuplicateGroupIgnored: (groupKey: string, paths: string[], ignored: boolean) =>
+    ipcRenderer.invoke('set-duplicate-group-ignored', groupKey, paths, Boolean(ignored)),
   onDuplicateScanProgress: (callback: (progress: DuplicateScanProgress) => void) => {
     const listener = (_: Electron.IpcRendererEvent, progress: DuplicateScanProgress) => callback(progress);
     ipcRenderer.on('duplicate-scan-progress', listener);

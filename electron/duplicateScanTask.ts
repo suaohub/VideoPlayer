@@ -1,5 +1,5 @@
-import type { DuplicateScanProgress, DuplicateScanResult, DuplicateScanTaskState } from '../src/types';
-import { scanDuplicateVideos } from './duplicates';
+import type { DuplicateGroup, DuplicateScanProgress, DuplicateScanResult, DuplicateScanTaskState } from '../src/types';
+import { scanDuplicateVideos, setDuplicateGroupIgnoredInDb } from './duplicates';
 import { logError } from './logger';
 import { registerBackgroundTaskCanceler, upsertBackgroundTask } from './taskManager';
 
@@ -61,23 +61,54 @@ export function cancelDuplicateScanTask(): void {
   activeController?.abort();
 }
 
+function summarizeDuplicateGroups(groups: DuplicateGroup[]) {
+  let totalGroups = 0;
+  let exactGroups = 0;
+  let similarGroups = 0;
+  let ignoredGroups = 0;
+  let totalReclaimableBytes = 0;
+  for (const group of groups) {
+    if (group.ignored) {
+      ignoredGroups += 1;
+      continue;
+    }
+    totalGroups += 1;
+    if (group.matchType === 'exact') exactGroups += 1;
+    else similarGroups += 1;
+    totalReclaimableBytes += group.reclaimableBytes;
+  }
+  return { totalGroups, exactGroups, similarGroups, ignoredGroups, totalReclaimableBytes };
+}
+
 export function syncDuplicateScanMarkedIds(toggledVideoIds: number[]): void {
   if (!state.result || toggledVideoIds.length === 0) return;
   const toggled = new Set(toggledVideoIds);
-  let totalReclaimableBytes = 0;
   const groups = state.result.groups.map((group) => {
     const items = group.items.map((item) => (
       toggled.has(item.id) ? { ...item, markedForDeletion: !item.markedForDeletion } : item
     ));
-    const reclaimableBytes = items.reduce((sum, item) => (
-      !item.recommendedKeep && !item.markedForDeletion ? sum + item.size : sum
-    ), 0);
-    totalReclaimableBytes += reclaimableBytes;
+    const unmarkedCount = items.filter((item) => !item.markedForDeletion).length;
+    const reclaimableBytes = unmarkedCount <= 1
+      ? 0
+      : items.reduce((sum, item) => (!item.recommendedKeep && !item.markedForDeletion ? sum + item.size : sum), 0);
     return { ...group, items, reclaimableBytes };
   });
   state = {
     ...state,
-    result: { ...state.result, groups, totalReclaimableBytes },
+    result: { ...state.result, groups, ...summarizeDuplicateGroups(groups) },
+  };
+  scheduleEmit(true);
+}
+
+export function setDuplicateGroupIgnoredTask(groupKey: string, paths: string[], ignored: boolean): void {
+  setDuplicateGroupIgnoredInDb(groupKey, paths, ignored);
+  if (!state.result) return;
+  const groups = state.result.groups.map((group) => (
+    group.groupKey === groupKey ? { ...group, ignored } : group
+  ));
+  state = {
+    ...state,
+    result: { ...state.result, groups, ...summarizeDuplicateGroups(groups) },
   };
   scheduleEmit(true);
 }

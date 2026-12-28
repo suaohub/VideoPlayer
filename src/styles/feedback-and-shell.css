@@ -381,9 +381,9 @@
 
 .app-toast {
   position: fixed;
-  right: 22px;
-  top: 138px;
-  bottom: auto;
+  right: 26px;
+  top: auto;
+  bottom: 26px;
   z-index: 12500;
   display: flex;
   align-items: center;
@@ -520,7 +520,7 @@
 
 @keyframes app-feedback-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes app-feedback-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
-@keyframes app-feedback-toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes app-feedback-toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes app-feedback-menu-in { from { opacity: 0; transform: translateY(-3px) scale(.98); } to { opacity: 1; transform: none; } }
 
 /* ========================================================================

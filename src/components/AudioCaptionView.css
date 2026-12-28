@@ -283,7 +283,7 @@
 }
 
 .caption-wb-option-card.is-active strong {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 .caption-wb-segmented {
@@ -379,7 +379,7 @@
 }
 
 .caption-wb-policy-item.is-active strong {
-  color: var(--accent);
+  color: var(--accent-ink, var(--accent));
 }
 
 /* Right Main Column */
@@ -537,8 +537,8 @@
 
 .caption-wb-filter-tab.is-active {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
-  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
-  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  color: var(--text-primary);
   font-weight: 600;
 }
 

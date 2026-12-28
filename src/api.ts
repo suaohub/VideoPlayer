@@ -193,6 +193,9 @@ export const api = {
   async syncDuplicateScanMarked(videoIds: number[]): Promise<void> {
     if (!USE_MOCK) await window.electronAPI?.syncDuplicateScanMarked?.(videoIds);
   },
+  async setDuplicateGroupIgnored(groupKey: string, paths: string[], ignored: boolean): Promise<void> {
+    if (!USE_MOCK) await window.electronAPI?.setDuplicateGroupIgnored?.(groupKey, paths, ignored);
+  },
   onDuplicateScanProgress(cb: (progress: import('./types').DuplicateScanProgress) => void): (() => void) | void {
     return !USE_MOCK ? window.electronAPI?.onDuplicateScanProgress?.(cb) : undefined;
   },

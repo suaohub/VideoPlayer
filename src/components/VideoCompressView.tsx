@@ -569,7 +569,8 @@ export function VideoCompressView({
                   onClick={() => setSettings((prev) => ({ ...prev, preset: value }))}
                 >
                   <strong>{title}</strong>
-                  <span>{desc}</span>
+                  <span className="compress-preset-cq">{desc.split(' · ')[0]}</span>
+                  <span className="compress-preset-tag">{desc.split(' · ')[1] ?? ''}</span>
                 </button>
               ))}
             </div>

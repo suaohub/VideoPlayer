@@ -53,7 +53,7 @@
     radial-gradient(circle at 76% 26%, rgba(248, 216, 107, 0.62), transparent 36%),
     radial-gradient(circle at 26% 74%, rgba(255, 232, 148, 0.34), transparent 44%),
     linear-gradient(142deg, #10192e 0%, #172742 52%, #1d354a 100%);
-  --palette-pigment: #a87314;
+  --palette-pigment: #96640d;
   --palette-wash: #f7ecc8;
   --palette-glow: #f7d560;
   --palette-alt: #fff0a8;
@@ -77,7 +77,7 @@
     radial-gradient(circle at 82% 20%, rgba(255, 224, 181, 0.72), transparent 42%),
     radial-gradient(circle at 28% 76%, rgba(255, 158, 196, 0.54), transparent 50%),
     linear-gradient(138deg, #271326 0%, #522346 48%, #c96894 100%);
-  --palette-pigment: #c64b7b;
+  --palette-pigment: #b83d6e;
   --palette-wash: #fce4ee;
   --palette-glow: #ff9ec4;
   --palette-alt: #ffe0b5;
@@ -232,6 +232,7 @@
 
 :root[data-theme='day'][data-palette]:not([data-palette='classic']) {
   --accent: var(--palette-pigment);
+  --accent-ink: color-mix(in srgb, var(--palette-pigment) 84%, #000);
   --accent-contrast: #fff;
   --text-primary: var(--palette-day-ink);
   --text-secondary: color-mix(in srgb, var(--palette-day-ink) 76%, var(--palette-paper));
@@ -248,6 +249,7 @@
 
 :root[data-theme='night'][data-palette]:not([data-palette='classic']) {
   --accent: var(--palette-glow);
+  --accent-ink: var(--palette-glow);
   --accent-contrast: var(--palette-dark);
   --text-primary: var(--palette-night-ink);
   --text-secondary: color-mix(in srgb, var(--palette-night-ink) 80%, var(--palette-dark));
@@ -376,7 +378,7 @@
     var(--surface-1);
 }
 
-:root[data-palette]:not([data-palette='classic']) .overview-hero-quality {
+:root[data-palette]:not([data-palette='classic']) .overview-hero-feature:not(.is-cinema-bleed) .overview-hero-quality {
   background: var(--surface-2);
 }
 
@@ -395,6 +397,7 @@
   --settings-ink: var(--text-primary);
   --settings-secondary: var(--text-secondary);
   --settings-blue: var(--accent);
+  --settings-blue-text: var(--accent-ink, var(--accent));
 }
 
 :root[data-palette]:not([data-palette='classic']) .settings-window :is(.preferences-heading-icon, .preferences-button.is-primary, .preferences-theme-check, .settings-category-create .settings-btn) {
@@ -622,10 +625,16 @@
   border-radius: 999px !important;
 }
 
-:root[data-palette]:not([data-palette='classic']) :is(.import-button, .organize-toolbar-button, .trim-btn.is-primary) {
+:root[data-palette]:not([data-palette='classic']) :is(.organize-toolbar-button, .trim-btn.is-primary) {
   border-radius: 999px !important;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 76%, var(--palette-alt))) !important;
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+  background: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+:root[data-palette]:not([data-palette='classic']) :is(.organize-toolbar-button, .trim-btn.is-primary) svg {
+  color: currentColor !important;
 }
 
 :root[data-palette]:not([data-palette='classic']) .video-card {
@@ -1319,10 +1328,14 @@
   background: linear-gradient(90deg, rgba(232, 93, 99, 0.26), rgba(245, 199, 107, 0.2)) !important;
   border-color: rgba(245, 199, 107, 0.55) !important;
 }
-:root[data-palette='christmas'] :is(.import-button, .organize-toolbar-button, .trim-btn.is-primary) {
-  background: linear-gradient(135deg, #d8434a 0%, #e68a4c 52%, #f5c76b 100%) !important;
+:root[data-palette='christmas'] :is(.organize-toolbar-button, .trim-btn.is-primary) {
+  background: linear-gradient(135deg, #c2353d 0%, #9f252c 100%) !important;
   color: #fffdf7 !important;
-  box-shadow: 0 6px 20px rgba(216, 67, 74, 0.36);
+  border-color: transparent !important;
+  box-shadow: 0 4px 16px rgba(194, 53, 61, 0.34);
+}
+:root[data-palette='christmas'] :is(.organize-toolbar-button, .trim-btn.is-primary) svg {
+  color: currentColor !important;
 }
 :root[data-palette='christmas'] :is(.compress-progress-fill, .caption-wb-progress-fill, .music-caption-progress-track span) {
   background: repeating-linear-gradient(
@@ -1819,3 +1832,7 @@
     animation: none !important;
   }
 }
+
+/* 信息密集的工具页（文件分析/压缩/合并/健康中心）降低前景粒子（雨丝/流星/花瓣）强度，避免穿过文字和表格影响阅读 */
+.theme-scene-foreground { transition: opacity .3s ease; }
+.app-shell:has(.analysis-page, .compress-view, .merge-view, .health-hero) .theme-scene-foreground { opacity: .28; }

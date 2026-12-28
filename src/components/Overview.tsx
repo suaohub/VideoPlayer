@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -113,6 +113,14 @@ function mediaKind(item: Pick<RecentPlayback, 'ext'>): string {
   if (ext === '.txt') return '小说';
   if (['.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.wma'].includes(ext)) return '音频';
   return '视频';
+}
+
+/** 横屏视频的封面比例（宽/高）；章节型/竖屏/未知比例返回 null，沿用 3:4 竖版海报。 */
+function landscapeCoverRatio(video: Video): number | null {
+  if (mediaKind({ ext: video.ext }) !== '视频') return null;
+  const ratio = video.aspect_ratio ?? (video.width && video.height ? video.width / video.height : 0);
+  if (!Number.isFinite(ratio) || ratio < 1.15) return null;
+  return Math.min(2.4, ratio);
 }
 
 function toVideo(item: RecentPlayback): Video | null {
@@ -309,6 +317,19 @@ export function Overview({
   const featuredIsComic = featuredVideo ? isComicExt(featuredVideo.ext) : false;
   const featuredIsAudio = featuredVideo ? isAudioFile(featuredVideo.path) : false;
   const featuredIsReading = featuredIsNovel || featuredIsComic;
+  const featuredHasImageThumb = Boolean(
+    featuredVideo
+    && !featuredIsNovel
+    && !featuredIsAudio
+    && featuredVideo.thumbnail_path
+    && !featuredVideo.thumbnail_path.startsWith('gradient:'),
+  );
+  // HD / 4K 横屏视频采用全出血影院主视觉；低分辨率老片与书籍音频保持右侧精致框图避免放大发糊
+  const featuredCinemaBleed = Boolean(
+    featuredHasImageThumb
+    && !featuredIsComic
+    && ((featuredVideo?.width ?? 0) >= 640 || !featuredVideo?.width),
+  );
   const featuredDetails = featuredVideo
     ? featuredIsNovel
       ? [
@@ -366,35 +387,64 @@ export function Overview({
   return (
     <div className="overview-page">
       <div className="overview-wall-heading overview-enter-title">
-        <div className="overview-wall-title"><span className="overview-eyebrow"><i />MEDIA INDEX / 01</span><h1>{hero ? '接着看下去' : '你的私人放映厅'}</h1><p>{hero ? '从上次停下的地方继续。' : '把本地收藏整理成一面随时可进入的银幕。'}</p></div>
-        <div className="overview-heading-actions"><span className="overview-heading-count">LIBRARY / {totalVideos.toLocaleString()}</span><button className="overview-secondary-action" onClick={onOpenLibrary}>浏览媒体库<ArrowRight size={15} /></button></div>
+        <div className="overview-wall-title">
+          <h1>{hero ? '接着看下去' : '概览'}</h1>
+          <p>{hero ? '从上次停下的地方继续。' : '本地影音与阅读收藏一览。'}</p>
+        </div>
+        <div className="overview-heading-actions">
+          <span className="overview-heading-count">{totalVideos.toLocaleString()} 部作品</span>
+          <button className="overview-secondary-action" onClick={onOpenLibrary}>浏览媒体库<ArrowRight size={14} /></button>
+        </div>
       </div>
       <div className="overview-featured-layout">
       {featuredVideo ? (
-        <button className="overview-hero-feature overview-enter-feature" onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)} title={`${heroActionLabel} ${featuredVideo.name}`}>
-          <ThemeScene palette={themePalette} />
-          <div className="overview-hero-poster"><Thumbnail video={featuredVideo} /></div>
-          <span className="overview-hero-kicker"><b>01</b><span />{hero ? '接着上次继续' : '本月精选'}</span>
+        <button
+          className={`overview-hero-feature overview-enter-feature${featuredCinemaBleed ? ' is-cinema-bleed' : ''}`}
+          onClick={() => onPlay(featuredVideo, hero ? validContinue.map(({ video }) => video) : recentAdded)}
+          title={`${heroActionLabel} ${featuredVideo.name}`}
+        >
+          {featuredCinemaBleed && featuredVideo.thumbnail_path ? (
+            <>
+              <img className="overview-hero-backdrop" src={featuredVideo.thumbnail_path} alt="" />
+              <span className="overview-hero-vignette" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <ThemeScene palette={themePalette} />
+              <div
+                className={`overview-hero-poster${landscapeCoverRatio(featuredVideo) ? ' is-landscape' : ''}`}
+                style={landscapeCoverRatio(featuredVideo) ? ({ '--poster-ratio': String(landscapeCoverRatio(featuredVideo)) } as CSSProperties) : undefined}
+              ><Thumbnail video={featuredVideo} /></div>
+            </>
+          )}
+          <span className="overview-hero-kicker"><i aria-hidden="true" />{heroLabel}</span>
           {featuredQuality && <span className="overview-hero-quality">{featuredQuality}</span>}
           <div className="overview-hero-feature-copy">
-            <span className="overview-hero-feature-label">{heroLabel}</span>
             <strong>{featuredVideo.name}</strong>
-            <span>{heroSubtitle}</span>
-            {heroProgress != null && <div className="overview-hero-progress"><span className="overview-hero-progress-label">{heroProgressLabel}</span><b>{heroProgress}%</b><span className="overview-hero-progress-track"><i style={{ width: `${heroProgress}%` }} /></span></div>}
             {featuredDetails.length > 0 && <div className="overview-hero-meta">{featuredDetails.map((detail) => <span key={detail}>{detail}</span>)}</div>}
+            {heroProgress != null ? (
+              <div className="overview-hero-progress">
+                <span className="overview-hero-progress-track"><i style={{ width: `${heroProgress}%` }} /></span>
+                <span className="overview-hero-progress-label">{heroProgressLabel} · {heroProgress}%</span>
+              </div>
+            ) : (
+              <span className="overview-hero-subtitle">{heroSubtitle}</span>
+            )}
+            <div className="overview-hero-cta-row">
+              <span className="overview-hero-play">{featuredIsReading ? <BookOpen size={14} strokeWidth={2.2} /> : <Play size={14} fill="currentColor" />}<span>{hero ? (featuredIsReading ? '继续阅读' : featuredIsAudio ? '继续收听' : '继续播放') : heroActionLabel}</span></span>
+            </div>
           </div>
-          <span className="overview-hero-play">{featuredIsReading ? <BookOpen size={15} strokeWidth={2.2} /> : <Play size={20} fill="currentColor" />}<span>{heroActionLabel}</span></span>
         </button>
       ) : (
         <div className="overview-hero-empty overview-enter-feature">
           <ThemeScene palette={themePalette} />
-          <span className="overview-hero-empty-art"><Film size={48} strokeWidth={1.2} /></span>
-          <div><span className="overview-eyebrow">YOUR MEDIA SPACE</span><h2>让你的收藏登上银幕</h2><p>导入本地媒体，打造专属于你的海报墙。</p><button className="overview-primary-action" onClick={onImport}><FolderOpen size={16} />导入媒体</button></div>
+          <span className="overview-hero-empty-art"><Film size={44} strokeWidth={1.3} /></span>
+          <div><span className="overview-eyebrow">本地媒体库</span><h2>导入你的影音与阅读收藏</h2><p>支持本地视频、无损音乐、小说与漫画，内置 mpv 与 FFmpeg 开箱即用。</p><button className="overview-primary-action" onClick={onImport}><FolderOpen size={15} />导入媒体</button></div>
         </div>
       )}
 
       <aside className="overview-collection-rail overview-enter-rail" aria-label="片单推荐">
-        <div className="overview-rail-heading"><span>CURATED LIST / 02</span><strong>为你选的片单</strong><i /></div>
+        <div className="overview-rail-heading"><strong>待看推荐</strong><span>{companionVideos.length > 0 ? `${companionVideos.length} 部` : ''}</span></div>
         {companionVideos.length > 0 ? companionVideos.map((video, index) => {
           const isPickReading = isTextFile(video.path) || isComicExt(video.ext);
           return (
@@ -450,7 +500,7 @@ export function Overview({
       </div>
 
       <section id="overview-recent" className="overview-section">
-        <SectionHeading icon={<Sparkles size={14} />} title="最近添加" subtitle="Recently Added" action="查看全部" onAction={onOpenLibrary} />
+        <SectionHeading icon={<Sparkles size={14} />} title="最近添加" action="查看全部" onAction={onOpenLibrary} />
         {recentAdded.length > 0 ? (
           <div className="overview-poster-grid">{recentAdded.slice(0, 8).map((video) => <MediaCard key={video.id} video={video} className="overview-poster-grid-card" onPlay={onPlay} playlist={recentAdded} />)}</div>
         ) : (

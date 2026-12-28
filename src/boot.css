@@ -1,16 +1,16 @@
 /* ============ MediaNest Cinema Projection Awakening Boot Splash ============ */
 #boot-splash {
-  --splash-bg: #080b12;
-  --splash-curtain: rgba(4, 6, 11, 0.72);
-  --splash-ink: #f6f8fd;
-  --splash-muted: rgba(246, 248, 253, 0.68);
-  --splash-subtle: rgba(246, 248, 253, 0.38);
-  --splash-line: rgba(255, 255, 255, 0.09);
-  --splash-line-strong: rgba(255, 255, 255, 0.18);
-  --splash-accent: #5b8cff;
-  --splash-accent-2: #6ee2ff;
-  --splash-track: rgba(255, 255, 255, 0.09);
-  --splash-mark-bg: #0e121d;
+  --splash-bg: #0b0c0f;
+  --splash-curtain: rgba(8, 10, 14, 0.74);
+  --splash-ink: #f3f4f6;
+  --splash-muted: rgba(243, 244, 246, 0.64);
+  --splash-subtle: rgba(243, 244, 246, 0.36);
+  --splash-line: rgba(255, 255, 255, 0.08);
+  --splash-line-strong: rgba(255, 255, 255, 0.16);
+  --splash-accent: #4f78d6;
+  --splash-accent-2: #7ea3f2;
+  --splash-track: rgba(255, 255, 255, 0.08);
+  --splash-mark-bg: #14161c;
 
   position: fixed;
   inset: 0;
@@ -26,16 +26,16 @@
 }
 
 html[data-theme='day'] #boot-splash {
-  --splash-bg: #f5f7fb;
-  --splash-curtain: rgba(255, 255, 255, 0.72);
-  --splash-ink: #0f172a;
-  --splash-muted: rgba(15, 23, 42, 0.64);
-  --splash-subtle: rgba(15, 23, 42, 0.4);
-  --splash-line: rgba(15, 23, 42, 0.09);
-  --splash-line-strong: rgba(15, 23, 42, 0.18);
-  --splash-accent: #2563eb;
-  --splash-accent-2: #38bdf8;
-  --splash-track: rgba(15, 23, 42, 0.09);
+  --splash-bg: #fafafa;
+  --splash-curtain: rgba(255, 255, 255, 0.76);
+  --splash-ink: #111318;
+  --splash-muted: rgba(17, 19, 24, 0.60);
+  --splash-subtle: rgba(17, 19, 24, 0.38);
+  --splash-line: rgba(15, 23, 42, 0.08);
+  --splash-line-strong: rgba(15, 23, 42, 0.16);
+  --splash-accent: #355ec4;
+  --splash-accent-2: #5b82e0;
+  --splash-track: rgba(15, 23, 42, 0.08);
   --splash-mark-bg: #ffffff;
 }
 

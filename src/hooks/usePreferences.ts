@@ -39,7 +39,7 @@ export function usePreferences({ notify, onChristmasActivated }: UsePreferencesO
   const [viewMode, setViewMode] = useState<LibraryViewMode>('grid');
   const [folderSortBy, setFolderSortBy] = useState<FolderSortBy>('name');
   const [folderSortDir, setFolderSortDir] = useState<SortDir>('asc');
-  const [mediaNavMode, setMediaNavMode] = useState<MediaNavMode>('sidebar');
+  const [mediaNavMode, setMediaNavMode] = useState<MediaNavMode>('toolbar');
   const [categoryTooltipEnabled, setCategoryTooltipEnabled] = useState(true);
   const [hoverPreviewEnabled, setHoverPreviewEnabled] = useState(true);
   const [fixedLayoutMode, setFixedLayoutMode] = useState(false);
@@ -276,7 +276,7 @@ export function usePreferences({ notify, onChristmasActivated }: UsePreferencesO
       setArinaPortraitUrl(savedArinaPortraitUrl);
     }
     if (savedOrganizeOutputPath) setOrganizeOutputPath(savedOrganizeOutputPath);
-    const resolvedMediaNavMode: MediaNavMode = savedMediaNavMode === 'toolbar' ? 'toolbar' : 'sidebar';
+    const resolvedMediaNavMode: MediaNavMode = savedMediaNavMode === 'sidebar' ? 'sidebar' : 'toolbar';
     if (savedMediaNavMode === 'sidebar' || savedMediaNavMode === 'toolbar') {
       setMediaNavMode(savedMediaNavMode);
     }

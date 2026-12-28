@@ -33,16 +33,21 @@ import { layoutTreemap } from '../treemap';
 import { exactBytes } from '../formatBytes';
 import { VideoCompareModal, type CompareItem } from './VideoCompareModal';
 import {
+  applyDuplicateGroupIgnored,
+  compareDuplicateGroups,
   dominantKind,
   DUP_COMPARE_LABELS,
   fileBreakdown,
   formatDupCodec,
   formatPercent,
+  isDuplicateGroupResolved,
   KIND_COLORS,
   KindIcon,
   normalizeAnalysisPath,
   recomputeDuplicateResult,
   type AnalysisViewMode,
+  type DuplicateFilterMode,
+  type DuplicateSortMode,
   type Entry,
 } from './fileAnalysisUtils';
 import { FileAnalysisDetailBar, FileAnalysisTopList } from './FileAnalysisDetail';
@@ -93,9 +98,15 @@ export function FileAnalysis({
   const [dupLoading, setDupLoading] = useState(false);
   const [dupProgress, setDupProgress] = useState<DuplicateScanProgress | null>(null);
   const [dupError, setDupError] = useState('');
-  const [dupFilter, setDupFilter] = useState<'all' | 'exact' | 'similar'>('all');
+  const [dupFilter, setDupFilter] = useState<DuplicateFilterMode>('all');
+  const [dupSort, setDupSort] = useState<DuplicateSortMode>('similarity');
+  const [showResolvedDupGroups, setShowResolvedDupGroups] = useState(false);
   const [dupBatchBusyGroupId, setDupBatchBusyGroupId] = useState<string | null>(null);
-  const [compareState, setCompareState] = useState<{ items: CompareItem[]; initialIndex: number } | null>(null);
+  const [compareState, setCompareState] = useState<{
+    group: DuplicateGroup;
+    items: CompareItem[];
+    initialIndex: number;
+  } | null>(null);
   const [dupHydrated, setDupHydrated] = useState(false);
   const dupAutoStartedRef = useRef(false);
 
@@ -299,15 +310,55 @@ export function FileAnalysis({
       .slice(0, 50);
   }, [available, analysis, scope, kind, search]);
 
+  const dupCounts = useMemo(() => {
+    if (!dupResult) {
+      return { all: 0, exact: 0, similar: 0, ignored: 0, resolved: 0, pending: 0 };
+    }
+    let all = 0;
+    let exact = 0;
+    let similar = 0;
+    let ignored = 0;
+    let resolved = 0;
+    let pending = 0;
+    for (const group of dupResult.groups) {
+      if (group.ignored) {
+        ignored += 1;
+        continue;
+      }
+      const isResolved = isDuplicateGroupResolved(group);
+      if (isResolved) resolved += 1;
+      else pending += 1;
+      if (!showResolvedDupGroups && isResolved) continue;
+      all += 1;
+      if (group.matchType === 'exact') exact += 1;
+      else similar += 1;
+    }
+    return { all, exact, similar, ignored, resolved, pending };
+  }, [dupResult, showResolvedDupGroups]);
+
+  useEffect(() => {
+    if (dupFilter === 'ignored' && dupCounts.ignored === 0) {
+      setDupFilter('all');
+    }
+  }, [dupFilter, dupCounts.ignored]);
+
   const filteredDupGroups = useMemo(() => {
     if (!dupResult) return [];
     const query = search.trim().toLowerCase();
-    return dupResult.groups.filter((group) => {
-      if (dupFilter !== 'all' && group.matchType !== dupFilter) return false;
-      if (!query) return true;
-      return group.items.some((item) => (item.name + ' ' + item.path).toLowerCase().includes(query));
-    });
-  }, [dupResult, dupFilter, search]);
+    return dupResult.groups
+      .filter((group) => {
+        if (dupFilter === 'ignored') {
+          if (!group.ignored) return false;
+        } else {
+          if (group.ignored) return false;
+          if (!showResolvedDupGroups && isDuplicateGroupResolved(group)) return false;
+          if (dupFilter !== 'all' && group.matchType !== dupFilter) return false;
+        }
+        if (!query) return true;
+        return group.items.some((item) => (item.name + ' ' + item.path).toLowerCase().includes(query));
+      })
+      .sort((a, b) => compareDuplicateGroups(a, b, dupSort));
+  }, [dupResult, dupFilter, dupSort, showResolvedDupGroups, search]);
 
   const matching = entries.filter((entry) => (
     !search.trim() || (entry.name + ' ' + entry.path).toLowerCase().includes(search.trim().toLowerCase())
@@ -360,7 +411,7 @@ export function FileAnalysis({
   };
 
   const handleMarkGroupDuplicates = async (group: DuplicateGroup) => {
-    if (!onToggleMarkForDeletion || dupBatchBusyGroupId === group.id) return;
+    if (!onToggleMarkForDeletion || dupBatchBusyGroupId === group.id || isDuplicateGroupResolved(group)) return;
     const targets = group.items.filter((item) => !item.recommendedKeep && !item.markedForDeletion);
     if (targets.length === 0) return;
     setDupBatchBusyGroupId(group.id);
@@ -380,6 +431,12 @@ export function FileAnalysis({
     }
   };
 
+  const handleSetGroupIgnored = async (group: DuplicateGroup, ignored: boolean) => {
+    const paths = group.items.map((item) => item.path);
+    setDupResult((prev) => (prev ? applyDuplicateGroupIgnored(prev, group.groupKey, ignored) : prev));
+    await api.setDuplicateGroupIgnored(group.groupKey, paths, ignored);
+  };
+
   const handlePlayDupItem = (item: DuplicateVideoItem) => {
     if (onPlayFile) {
       onPlayFile({
@@ -396,15 +453,19 @@ export function FileAnalysis({
     }
   };
 
-  const handleOpenDupCompare = async (group: DuplicateGroup, targetItem: DuplicateVideoItem) => {
+  const handleOpenDupCompare = async (group: DuplicateGroup, targetItem?: DuplicateVideoItem) => {
     const keepItem = group.items.find((item) => item.recommendedKeep) ?? group.items[0];
-    if (!keepItem || keepItem.id === targetItem.id) return;
+    if (!keepItem) return;
     const others = group.items.filter((item) => item.id !== keepItem.id);
+    if (others.length === 0) return;
     const paths = Array.from(new Set([keepItem.path, ...others.map((o) => o.path)]));
     await api.allowComparePaths(paths);
     const compareItems: CompareItem[] = others.map((copy) => ({
       videoId: copy.id,
+      outputVideoId: keepItem.id,
       name: copy.name,
+      leftName: copy.name,
+      rightName: keepItem.name,
       originalPath: copy.path,
       outputPath: keepItem.path,
       originalSize: copy.size,
@@ -412,17 +473,39 @@ export function FileAnalysis({
       originalBitrateMbps: copy.bitrateMbps ?? undefined,
       outputBitrateMbps: keepItem.bitrateMbps ?? undefined,
       originalCodec: formatDupCodec(copy.videoCodec) || undefined,
-      outputCodecLabel: formatDupCodec(keepItem.videoCodec) || '视频',
+      outputCodecLabel: formatDupCodec(keepItem.videoCodec) || undefined,
       originalWidth: copy.width ?? undefined,
       originalHeight: copy.height ?? undefined,
       outputWidth: keepItem.width ?? undefined,
       outputHeight: keepItem.height ?? undefined,
       encoder: group.matchType === 'exact' ? '完全重复' : `相似度 ${Math.round(group.confidence)}%`,
       originalRecycled: copy.markedForDeletion,
+      outputRecycled: keepItem.markedForDeletion,
       reviewedKeep: false,
     }));
-    const initialIndex = Math.max(0, compareItems.findIndex((c) => c.videoId === targetItem.id));
-    setCompareState({ items: compareItems, initialIndex });
+    const initialIndex = targetItem && targetItem.id !== keepItem.id
+      ? Math.max(0, compareItems.findIndex((c) => c.videoId === targetItem.id))
+      : 0;
+    setCompareState({ group, items: compareItems, initialIndex });
+  };
+
+  const handleToggleCompareSideMark = async (side: 'left' | 'right', item: CompareItem): Promise<boolean> => {
+    if (!onToggleMarkForDeletion) return false;
+    const targetId = side === 'left' ? item.videoId : item.outputVideoId;
+    if (targetId == null) return false;
+    await onToggleMarkForDeletion(targetId);
+    setDupResult((prev) => (prev ? recomputeDuplicateResult(prev, new Set([targetId])) : prev));
+    void api.syncDuplicateScanMarked([targetId]);
+    setCompareState((prev) => (prev ? {
+      ...prev,
+      items: prev.items.map((entry) => ({
+        ...entry,
+        originalRecycled: entry.videoId === targetId ? !entry.originalRecycled : entry.originalRecycled,
+        outputRecycled: entry.outputVideoId === targetId ? !entry.outputRecycled : entry.outputRecycled,
+      })),
+    } : null));
+    setRefresh((v) => v + 1);
+    return true;
   };
 
   return (
@@ -526,8 +609,8 @@ export function FileAnalysis({
           >
             <Copy size={13} />
             <span>重复视频</span>
-            {dupResult && dupResult.totalGroups > 0 && (
-              <em className="analysis-tab-badge">{dupResult.totalGroups}</em>
+            {dupResult && dupCounts.pending > 0 && (
+              <em className="analysis-tab-badge">{dupCounts.pending}</em>
             )}
           </button>
         </div>
@@ -719,19 +802,25 @@ export function FileAnalysis({
         <FileAnalysisDuplicates
           dupResult={dupResult}
           filteredDupGroups={filteredDupGroups}
+          dupCounts={dupCounts}
           dupLoading={dupLoading}
           dupProgress={dupProgress}
           dupError={dupError}
           dupFilter={dupFilter}
+          dupSort={dupSort}
+          showResolved={showResolvedDupGroups}
           dupBatchBusyGroupId={dupBatchBusyGroupId}
           markingId={markingId}
           search={search}
           canMarkForDeletion={Boolean(onToggleMarkForDeletion)}
           onChangeFilter={setDupFilter}
+          onChangeSort={setDupSort}
+          onToggleShowResolved={() => setShowResolvedDupGroups((prev) => !prev)}
           onCancelScan={() => void api.cancelDuplicateScan()}
           onRetryScan={() => void runDuplicateScan(true)}
           onClearSearch={() => setSearch('')}
           onMarkGroupDuplicates={(group) => void handleMarkGroupDuplicates(group)}
+          onToggleIgnoreGroup={(group, ignored) => void handleSetGroupIgnored(group, ignored)}
           onOpenCompare={(group, item) => void handleOpenDupCompare(group, item)}
           onPlayItem={handlePlayDupItem}
           onToggleDupMark={(item) => void handleToggleDupMark(item)}
@@ -782,17 +871,13 @@ export function FileAnalysis({
               items: prev.items.map((item) => (item.videoId === videoId ? { ...item, reviewedKeep: true } : item)),
             } : null));
           }}
-          onMoveOriginalToTrash={async (item) => {
-            if (!onToggleMarkForDeletion) return false;
-            await onToggleMarkForDeletion(item.videoId);
-            setDupResult((prev) => (prev ? recomputeDuplicateResult(prev, new Set([item.videoId])) : prev));
-            setCompareState((prev) => (prev ? {
-              ...prev,
-              items: prev.items.map((entry) => (entry.videoId === item.videoId ? { ...entry, originalRecycled: true } : entry)),
-            } : null));
-            setRefresh((v) => v + 1);
-            return true;
-          }}
+          onMoveOriginalToTrash={(item) => handleToggleCompareSideMark('left', item)}
+          onToggleSideMark={onToggleMarkForDeletion ? handleToggleCompareSideMark : undefined}
+          onIgnoreGroup={!compareState.group.ignored ? async () => {
+            const targetGroup = compareState.group;
+            setCompareState(null);
+            await handleSetGroupIgnored(targetGroup, true);
+          } : undefined}
         />
       )}
     </section>

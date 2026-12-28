@@ -7,8 +7,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  AlertTriangle, Check, CheckCircle2, ChevronLeft, ChevronRight, Columns2, ExternalLink, Layers3, Loader2,
+  AlertTriangle, Check, CheckCircle2, ChevronLeft, ChevronRight, Columns2, ExternalLink, EyeOff, Layers3, Loader2,
   Pause, Play, RotateCcw, Trash2, Volume2, VolumeX, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { api } from '../api';
@@ -17,7 +18,10 @@ import './VideoCompareModal.css';
 
 export interface CompareItem {
   videoId: number;
+  outputVideoId?: number;
   name: string;
+  leftName?: string;
+  rightName?: string;
   originalPath: string;
   outputPath: string;
   originalSize: number;
@@ -32,6 +36,7 @@ export interface CompareItem {
   outputHeight?: number;
   encoder?: string;
   originalRecycled: boolean;
+  outputRecycled?: boolean;
   reviewedKeep: boolean;
 }
 
@@ -59,6 +64,10 @@ export interface VideoCompareModalProps {
   onClose: () => void;
   onMarkKeep: (videoId: number) => void;
   onMoveOriginalToTrash: (item: CompareItem) => Promise<boolean>;
+  /** 重复视频对比专用：支持直接在左/右视频画面上切换「标记删除 / 撤销」 */
+  onToggleSideMark?: (side: 'left' | 'right', item: CompareItem) => Promise<boolean>;
+  /** 重复视频对比专用：确认并非重复后直接忽略此组并关闭弹窗 */
+  onIgnoreGroup?: () => Promise<void> | void;
   labels?: CompareModalLabels;
 }
 
@@ -103,6 +112,8 @@ export function VideoCompareModal({
   onClose,
   onMarkKeep,
   onMoveOriginalToTrash,
+  onToggleSideMark,
+  onIgnoreGroup,
   labels,
 }: VideoCompareModalProps) {
   const safeInitial = Math.max(0, Math.min(initialIndex, Math.max(0, items.length - 1)));
@@ -119,6 +130,7 @@ export function VideoCompareModal({
   const [leftError, setLeftError] = useState(false);
   const [rightError, setRightError] = useState(false);
   const [trashing, setTrashing] = useState(false);
+  const [markingSide, setMarkingSide] = useState<'left' | 'right' | null>(null);
 
   const leftVideoRef = useRef<HTMLVideoElement | null>(null);
   const rightVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -126,9 +138,10 @@ export function VideoCompareModal({
   const seekingRef = useRef(false);
 
   const current = items[activeIndex] ?? items[0];
+  const isDualMarkMode = Boolean(onToggleSideMark);
 
   const reviewedCount = useMemo(
-    () => items.filter((item) => item.originalRecycled || item.reviewedKeep).length,
+    () => items.filter((item) => item.originalRecycled || item.outputRecycled || item.reviewedKeep).length,
     [items],
   );
 
@@ -233,10 +246,20 @@ export function VideoCompareModal({
     if (items.length <= 1) return null;
     for (let offset = 1; offset < items.length; offset++) {
       const idx = (fromIndex + offset) % items.length;
-      if (!items[idx].originalRecycled && !items[idx].reviewedKeep) return idx;
+      if (!items[idx].originalRecycled && !items[idx].outputRecycled && !items[idx].reviewedKeep) return idx;
     }
     return fromIndex + 1 < items.length ? fromIndex + 1 : null;
   }, [items]);
+
+  const handleToggleSideMark = useCallback(async (side: 'left' | 'right') => {
+    if (!current || !onToggleSideMark || markingSide) return;
+    setMarkingSide(side);
+    try {
+      await onToggleSideMark(side, current);
+    } finally {
+      setMarkingSide(null);
+    }
+  }, [current, onToggleSideMark, markingSide]);
 
   const updateSplitFromClientX = useCallback((clientX: number) => {
     const rect = panesWrapRef.current?.getBoundingClientRect();
@@ -293,7 +316,7 @@ export function VideoCompareModal({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof Element ? event.target : null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
         if (event.key !== 'Escape') return;
       }
@@ -321,11 +344,17 @@ export function VideoCompareModal({
       } else if (event.key === ']' && items.length > 1) {
         event.preventDefault();
         goToIndex(Math.min(items.length - 1, activeIndex + 1));
+      } else if (isDualMarkMode && event.key === '1' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        void handleToggleSideMark('left');
+      } else if (isDualMarkMode && event.key === '2' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        void handleToggleSideMark('right');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, togglePlay, stepBy, goToIndex, activeIndex, items.length]);
+  }, [onClose, togglePlay, stepBy, goToIndex, activeIndex, items.length, isDualMarkMode, handleToggleSideMark]);
 
   const handleLeftTimeUpdate = useCallback(() => {
     const left = leftVideoRef.current;
@@ -401,7 +430,7 @@ export function VideoCompareModal({
   ].filter(Boolean).join(' · ');
 
   const outputMeta = [
-    current.outputCodecLabel ?? 'HEVC',
+    current.outputCodecLabel ?? (isDualMarkMode ? '' : 'HEVC'),
     current.outputWidth && current.outputHeight ? `${current.outputWidth}×${current.outputHeight}` : '',
     formatBytes(current.outputSize),
     current.outputBitrateMbps ? formatBitrateMbps(current.outputBitrateMbps) : '',
@@ -410,14 +439,46 @@ export function VideoCompareModal({
   const nextIndex = findNextUnreviewedIndex(activeIndex);
   const isCurtain = viewMode === 'curtain';
   const roundedSplit = Math.round(splitPercent);
+  const isLeftMarked = Boolean(current.originalRecycled);
+  const isRightMarked = Boolean(current.outputRecycled);
+  const headerTitle = current.leftName && current.rightName && current.leftName !== current.rightName
+    ? `${current.leftName}  vs  ${current.rightName}`
+    : current.name;
 
-  return (
+  const renderOnVideoMarkButton = (side: 'left' | 'right', inCurtain = false) => {
+    const marked = side === 'left' ? isLeftMarked : isRightMarked;
+    const busy = markingSide === side;
+    const sideText = side === 'left' ? '左侧' : '右侧';
+    const shortcutKey = side === 'left' ? '1' : '2';
+    return (
+      <button
+        type="button"
+        className={`compare-video-mark-btn${marked ? ' is-marked' : ''}${inCurtain ? ' is-in-curtain' : ''}`}
+        disabled={markingSide !== null}
+        aria-pressed={marked}
+        title={marked
+          ? `取消标记${sideText}视频删除（快捷键 ${shortcutKey}）`
+          : `标记${sideText}视频删除，移入回收站（快捷键 ${shortcutKey}）`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          void handleToggleSideMark(side);
+        }}
+      >
+        {busy ? <Loader2 size={13} className="spin" /> : marked ? <RotateCcw size={13} /> : <Trash2 size={13} />}
+        <span>{marked ? '已标记删除 · 撤销' : '标记删除'}</span>
+      </button>
+    );
+  };
+
+  return createPortal(
     <div className="compare-modal-backdrop" role="dialog" aria-modal="true" aria-label={labels?.dialogAriaLabel ?? '压缩画质双画面同步对比'}>
       <div className="compare-modal">
         <header className="compare-header">
           <div className="compare-header-left">
             <span className="compare-title-tag">{labels?.titleTag ?? '画质同步对比'}</span>
-            <strong className="compare-filename" title={current.name}>{current.name}</strong>
+            <strong className="compare-filename" title={headerTitle}>{headerTitle}</strong>
             {items.length > 1 && (
               <span className="compare-batch-pill">
                 第 {activeIndex + 1} / {items.length} 个 · 已验收 {reviewedCount}/{items.length}
@@ -460,6 +521,10 @@ export function VideoCompareModal({
             <div className="compare-curtain-bar">
               <div className="compare-curtain-side">
                 <span className="compare-side-badge is-original">{labels?.leftBadge ?? '原片'}</span>
+                {isDualMarkMode && isLeftMarked && <span className="compare-pane-marked-tag">已标删</span>}
+                {current.leftName && (
+                  <strong className="compare-pane-name" title={current.originalPath}>{current.leftName}</strong>
+                )}
                 <span className="compare-pane-meta" title={current.originalPath}>{originalMeta}</span>
                 <button
                   type="button"
@@ -482,10 +547,14 @@ export function VideoCompareModal({
               </button>
 
               <div className="compare-curtain-side is-right">
+                {current.rightName && (
+                  <strong className="compare-pane-name" title={current.outputPath}>{current.rightName}</strong>
+                )}
                 <span className="compare-pane-meta" title={current.outputPath}>
                   {outputMeta}
                   {!labels?.hideDeltaRatio && savedPercent > 0 ? ` · 节省 ${savedPercent}%` : ''}
                 </span>
+                {isDualMarkMode && isRightMarked && <span className="compare-pane-marked-tag">已标删</span>}
                 <span className="compare-side-badge is-output">{labels?.rightBadge ?? '压缩成品'}</span>
                 <button
                   type="button"
@@ -504,11 +573,15 @@ export function VideoCompareModal({
             className={`compare-panes-wrap${draggingSplit ? ' is-dragging' : ''}`}
           >
             <div
-              className="compare-pane is-original-pane"
+              className={`compare-pane is-original-pane${isDualMarkMode && isLeftMarked ? ' is-marked-delete' : ''}`}
               style={isCurtain ? { clipPath: `inset(0 ${100 - splitPercent}% 0 0)` } : undefined}
             >
               <div className="compare-pane-bar">
                 <span className="compare-side-badge is-original">{labels?.leftBadge ?? '原片'}</span>
+                {isDualMarkMode && isLeftMarked && <span className="compare-pane-marked-tag">已标删</span>}
+                {current.leftName && (
+                  <strong className="compare-pane-name" title={current.originalPath}>{current.leftName}</strong>
+                )}
                 <span className="compare-pane-meta" title={current.originalPath}>{originalMeta}</span>
                 <button
                   type="button"
@@ -532,6 +605,7 @@ export function VideoCompareModal({
                   onEnded={() => setPlaying(false)}
                   onError={() => setLeftError(true)}
                 />
+                {isDualMarkMode && !isCurtain && renderOnVideoMarkButton('left')}
                 {leftError && !isCurtain && (
                   <div className="compare-video-fallback" onClick={(e) => e.stopPropagation()}>
                     <AlertTriangle size={22} />
@@ -545,9 +619,13 @@ export function VideoCompareModal({
               </div>
             </div>
 
-            <div className="compare-pane is-output-pane">
+            <div className={`compare-pane is-output-pane${isDualMarkMode && isRightMarked ? ' is-marked-delete' : ''}`}>
               <div className="compare-pane-bar">
                 <span className="compare-side-badge is-output">{labels?.rightBadge ?? '压缩成品'}</span>
+                {isDualMarkMode && isRightMarked && <span className="compare-pane-marked-tag">已标删</span>}
+                {current.rightName && (
+                  <strong className="compare-pane-name" title={current.outputPath}>{current.rightName}</strong>
+                )}
                 <span className="compare-pane-meta" title={current.outputPath}>
                   {outputMeta}
                   {!labels?.hideDeltaRatio && savedPercent > 0 ? ` · 节省 ${savedPercent}%` : ''}
@@ -574,6 +652,7 @@ export function VideoCompareModal({
                   onEnded={() => { if (leftError) setPlaying(false); }}
                   onError={() => setRightError(true)}
                 />
+                {isDualMarkMode && !isCurtain && renderOnVideoMarkButton('right')}
                 {rightError && !isCurtain && (
                   <div className="compare-video-fallback" onClick={(e) => e.stopPropagation()}>
                     <AlertTriangle size={22} />
@@ -589,20 +668,35 @@ export function VideoCompareModal({
 
             {isCurtain && (
               <>
-                <span
-                  className="compare-curtain-label is-left"
-                  style={{ opacity: splitPercent < 14 ? 0 : 1 }}
-                  aria-hidden="true"
-                >
-                  {labels?.leftBadge ?? '原片'}
-                </span>
-                <span
-                  className="compare-curtain-label is-right"
-                  style={{ opacity: splitPercent > 86 ? 0 : 1 }}
-                  aria-hidden="true"
-                >
-                  {labels?.rightBadge ?? '压缩成品'}
-                </span>
+                {isDualMarkMode ? (
+                  <>
+                    <div className="compare-curtain-corner is-left" onClick={(e) => e.stopPropagation()}>
+                      <span className="compare-curtain-corner-tag">{labels?.leftBadge ?? '左侧'}</span>
+                      {renderOnVideoMarkButton('left', true)}
+                    </div>
+                    <div className="compare-curtain-corner is-right" onClick={(e) => e.stopPropagation()}>
+                      {renderOnVideoMarkButton('right', true)}
+                      <span className="compare-curtain-corner-tag">{labels?.rightBadge ?? '右侧'}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className="compare-curtain-label is-left"
+                      style={{ opacity: splitPercent < 14 ? 0 : 1 }}
+                      aria-hidden="true"
+                    >
+                      {labels?.leftBadge ?? '原片'}
+                    </span>
+                    <span
+                      className="compare-curtain-label is-right"
+                      style={{ opacity: splitPercent > 86 ? 0 : 1 }}
+                      aria-hidden="true"
+                    >
+                      {labels?.rightBadge ?? '压缩成品'}
+                    </span>
+                  </>
+                )}
 
                 <div
                   className={`compare-curtain-divider${draggingSplit ? ' is-dragging' : ''}`}
@@ -788,10 +882,62 @@ export function VideoCompareModal({
               </>
             )}
             {current.encoder && <span className="compare-delta-enc">{current.encoder}</span>}
+            {isDualMarkMode && (
+              isLeftMarked && isRightMarked ? (
+                <span className="compare-dual-status is-warning">
+                  <AlertTriangle size={13} />两侧均已标记删除
+                </span>
+              ) : isLeftMarked ? (
+                <span className="compare-dual-status is-marked">
+                  <CheckCircle2 size={13} />已标记左侧删除
+                </span>
+              ) : isRightMarked ? (
+                <span className="compare-dual-status is-marked">
+                  <CheckCircle2 size={13} />已标记右侧删除
+                </span>
+              ) : (
+                <span className="compare-dual-hint">点击视频右上角即可直接标记删除（快捷键 1 / 2）</span>
+              )
+            )}
           </div>
 
           <div className="compare-decision-actions">
-            {current.originalRecycled ? (
+            {isDualMarkMode ? (
+              <>
+                {onIgnoreGroup && (
+                  <button
+                    type="button"
+                    className="compare-action-btn"
+                    onClick={() => void onIgnoreGroup()}
+                    title="这两个视频并非重复内容，忽略此组并从查重列表移出"
+                  >
+                    <EyeOff size={14} />
+                    <span>非重复，忽略此组</span>
+                  </button>
+                )}
+                {items.length > 1 && nextIndex != null && nextIndex !== activeIndex && (
+                  !isLeftMarked && !isRightMarked ? (
+                    <button type="button" className="compare-action-btn" onClick={handleKeepAndNext}>
+                      <Check size={14} />
+                      <span>{labels?.keepNextAction ?? '保留两者，下一个'}</span>
+                    </button>
+                  ) : (
+                    <button type="button" className="compare-action-btn is-primary" onClick={() => goToIndex(nextIndex)}>
+                      <span>看下一个</span>
+                      <ChevronRight size={14} />
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  className={`compare-action-btn${items.length <= 1 || nextIndex == null || nextIndex === activeIndex ? ' is-primary' : ''}`}
+                  onClick={onClose}
+                >
+                  <Check size={14} />
+                  <span>完成</span>
+                </button>
+              </>
+            ) : current.originalRecycled ? (
               <>
                 <span className="compare-recycled-tag">
                   <CheckCircle2 size={14} />{labels?.recycledTag ?? '原片已移入回收站'}
@@ -833,11 +979,12 @@ export function VideoCompareModal({
               const ratio = !labels?.hideDeltaRatio && item.originalSize > 0 && item.outputSize < item.originalSize
                 ? Math.round(((item.originalSize - item.outputSize) / item.originalSize) * 100)
                 : 0;
+              const anyRecycled = item.originalRecycled || Boolean(item.outputRecycled);
               return (
                 <button
                   key={item.videoId}
                   type="button"
-                  className={`compare-strip-item${idx === activeIndex ? ' is-active' : ''}${item.originalRecycled ? ' is-recycled' : item.reviewedKeep ? ' is-kept' : ''}`}
+                  className={`compare-strip-item${idx === activeIndex ? ' is-active' : ''}${anyRecycled ? ' is-recycled' : item.reviewedKeep ? ' is-kept' : ''}`}
                   onClick={() => goToIndex(idx)}
                   title={item.name}
                 >
@@ -850,6 +997,7 @@ export function VideoCompareModal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

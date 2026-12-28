@@ -1,5 +1,5 @@
 export const THEME_PALETTES = [
-  { id: 'classic', name: '极简默认', description: '纯粹通透 · 无动效基准' },
+  { id: 'classic', name: '深空石板', description: '炭黑温白 · 旗舰克制基准' },
   { id: 'sakura', name: '樱吹雪', description: '和纸暖粉 · 落樱纷飞' },
   { id: 'snow', name: '霜雪初霁', description: '冰川雾蓝 · 细雪轻扬' },
   { id: 'maple', name: '秋枫晚照', description: '暖茶琥珀 · 晚枫旋落' },

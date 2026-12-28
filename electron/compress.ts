@@ -60,6 +60,24 @@ function checkCanceled(signal?: AbortSignal) {
   if (signal?.aborted) throw canceledError();
 }
 
+/** 把 FFmpeg 原始的显卡编码报错收敛成用户能看懂的一句话（原始信息仍会写入日志和 encoderDetails）。 */
+function summarizeEncoderFailure(raw: string): string {
+  const text = raw || '';
+  if (/driver does not support|nvenc api version|minimum required nvidia driver/i.test(text)) {
+    return '显卡驱动版本过低，更新 NVIDIA 驱动后可启用显卡加速';
+  }
+  if (/no nvenc capable devices|cannot load (nvcuda|libcuda)|no such device|device not found|nvcuda\.dll/i.test(text)) {
+    return '未检测到可用的显卡编码设备';
+  }
+  if (/out of memory|openencodesessionex failed|too many sessions/i.test(text)) {
+    return '显卡编码会话或显存不足';
+  }
+  if (/unknown encoder|encoder .* not found|unrecognized option/i.test(text)) {
+    return '当前 FFmpeg 不包含该显卡编码器';
+  }
+  return '显卡编码器初始化失败';
+}
+
 function createProgressParser(duration: number, onProgress: (ratio: number, speed?: string) => void) {
   let pending = '';
   let last = 0;
@@ -437,8 +455,9 @@ export async function compressVideoFile(sourcePath: string, options: CompressOpt
   const failures = [...selected.failures];
   let note: string | undefined;
   if (settings.encoder === 'auto' && !activeEncoder.isHardware) {
+    if (failures.length) console.warn('[compress] HEVC hardware encoder probing failed:', failures);
     note = failures.length
-      ? `未命中 HEVC 显卡编码器，已改用 CPU（${failures[0]}）`
+      ? `未命中 HEVC 显卡编码器，已改用 CPU（${summarizeEncoderFailure(failures[0])}）`
       : '未检测到可用 HEVC 显卡编码器，已自动使用 CPU 编码。';
   }
 

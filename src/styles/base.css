@@ -243,7 +243,7 @@ button {
 /* mock 预览模式提示条 */
 .mock-banner {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
   font-size: 12px;
   text-align: center;
   padding: 4px 8px;
@@ -339,7 +339,7 @@ button {
   align-items: center;
   justify-content: center;
   font-size: 15px;
-  color: #fff;
+  color: var(--accent-contrast);
   background: var(--accent);
   border: none;
   border-radius: 50%;
@@ -420,7 +420,7 @@ button {
   background: var(--bg-hover);
 }
 .player-speed-btn.active {
-  color: #fff;
+  color: var(--accent-contrast);
   background: var(--accent);
 }
 

@@ -217,6 +217,15 @@ export function initDatabase(): Database.Database {
     );
   `);
 
+  // 重复视频查重：用户手动忽略的非重复视频组（按规范化路径集合哈希持久化，重扫与重启均保留）
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS ignored_duplicate_groups (
+      group_key TEXT PRIMARY KEY NOT NULL,
+      paths_json TEXT NOT NULL,
+      ignored_at INTEGER NOT NULL
+    );
+  `);
+
   // 跨目录自定义合集与歌单（支持视频、音频、小说、漫画自由混排）
   db.exec(`
     CREATE TABLE IF NOT EXISTS collections (

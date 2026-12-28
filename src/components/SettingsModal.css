@@ -27,6 +27,7 @@
   --settings-ink: var(--text-primary, #111827);
   --settings-secondary: var(--text-secondary, #4b5563);
   --settings-blue: var(--accent, #1769d1);
+  --settings-blue-text: var(--accent-ink, var(--accent, #1769d1));
   --settings-blue-ink: var(--accent-contrast, #ffffff);
   --settings-blue-soft: color-mix(in srgb, var(--settings-blue) 12%, transparent);
   --settings-danger: #dc354b;
@@ -60,6 +61,7 @@
   --settings-ink: var(--text-primary, #f3f5f8);
   --settings-secondary: var(--text-secondary, #9aa4b2);
   --settings-blue: var(--accent, #5b9cff);
+  --settings-blue-text: var(--accent-ink, var(--accent, #7ea6ff));
   --settings-blue-ink: var(--accent-contrast, #0b1220);
   --settings-blue-soft: color-mix(in srgb, var(--settings-blue) 15%, transparent);
   --settings-danger: #f06a78;
@@ -169,7 +171,7 @@
 }
 
 .settings-nav-item.is-active {
-  color: var(--settings-blue);
+  color: var(--settings-blue-text);
   background: var(--settings-blue-soft);
   font-weight: 600;
 }
@@ -198,7 +200,7 @@
 
 .settings-nav-item.is-active .settings-module-count {
   background: color-mix(in srgb, var(--settings-blue) 18%, transparent);
-  color: var(--settings-blue);
+  color: var(--settings-blue-text);
 }
 
 .settings-sidebar-footer {
@@ -216,7 +218,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #22c55e;
+  background: var(--success);
   flex-shrink: 0;
 }
 
@@ -483,8 +485,8 @@
 }
 
 .organize-batch-delete-btn:hover:not(:disabled) {
-  background: var(--settings-danger);
-  border-color: var(--settings-danger);
+  background: #c93640;
+  border-color: #c93640;
   color: #ffffff;
 }
 
@@ -949,8 +951,8 @@
 }
 
 .shortcut-mini-icon.is-ok:hover:not(:disabled) {
-  color: #22c55e;
-  border-color: color-mix(in srgb, #22c55e 45%, transparent);
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
 }
 
 .shortcut-mini-icon.is-danger:hover:not(:disabled) {
@@ -983,9 +985,9 @@
 }
 
 .shortcut-status.is-info { color: var(--settings-blue); }
-.shortcut-status.is-success { color: #22c55e; }
-.shortcut-status.is-warning { color: #f59e0b; }
-.shortcut-status.is-danger { color: var(--settings-danger, #ef4444); }
+.shortcut-status.is-success { color: var(--success); }
+.shortcut-status.is-warning { color: var(--warning); }
+.shortcut-status.is-danger { color: var(--settings-danger, var(--danger)); }
 
 .shortcut-actions {
   display: flex;

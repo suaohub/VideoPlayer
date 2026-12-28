@@ -1,5 +1,5 @@
 import { BookOpen, Film, Images, Music2 } from 'lucide-react';
-import type { DuplicateScanResult, Folder, MediaType } from '../types';
+import type { DuplicateGroup, DuplicateScanResult, Folder, MediaType } from '../types';
 import {
   ANALYSIS_KINDS,
   analysisKind,
@@ -25,6 +25,39 @@ export interface Entry {
 }
 
 export type AnalysisViewMode = 'treemap' | 'top' | 'duplicates';
+export type DuplicateFilterMode = 'all' | 'exact' | 'similar' | 'ignored';
+export type DuplicateSortMode = 'similarity' | 'reclaimable';
+
+export function isDuplicateGroupResolved(group: DuplicateGroup): boolean {
+  return group.items.filter((item) => !item.markedForDeletion).length <= 1;
+}
+
+export function compareDuplicateGroups(
+  a: DuplicateGroup,
+  b: DuplicateGroup,
+  sortMode: DuplicateSortMode = 'similarity',
+): number {
+  const aExact = a.matchType === 'exact' ? 1 : 0;
+  const bExact = b.matchType === 'exact' ? 1 : 0;
+  const aConf = aExact ? 100 : a.confidence;
+  const bConf = bExact ? 100 : b.confidence;
+
+  if (sortMode === 'reclaimable') {
+    return (
+      b.reclaimableBytes - a.reclaimableBytes
+      || bConf - aConf
+      || bExact - aExact
+      || b.items.length - a.items.length
+    );
+  }
+
+  return (
+    bConf - aConf
+    || bExact - aExact
+    || b.reclaimableBytes - a.reclaimableBytes
+    || b.items.length - a.items.length
+  );
+}
 
 export const KIND_COLORS: Record<AnalysisKind, string> = {
   video: '#4b83f2',
@@ -36,14 +69,14 @@ export const KIND_COLORS: Record<AnalysisKind, string> = {
 export const DUP_COMPARE_LABELS: CompareModalLabels = {
   dialogAriaLabel: '重复视频双画面同步对比',
   titleTag: '重复视频同步对比',
-  leftBadge: '待清理副本',
+  leftBadge: '对比副本',
   rightBadge: '推荐保留',
-  leftAudio: '听副本',
-  rightAudio: '听推荐版',
-  leftMpvTitle: '用内置 mpv 单独播放待清理副本',
-  rightMpvTitle: '用内置 mpv 单独播放推荐保留版',
-  leftFallbackBtn: '用 mpv 播放副本',
-  rightFallbackBtn: '用 mpv 播放推荐版',
+  leftAudio: '听左侧',
+  rightAudio: '听右侧',
+  leftMpvTitle: '用内置 mpv 单独播放左侧视频',
+  rightMpvTitle: '用内置 mpv 单独播放右侧视频',
+  leftFallbackBtn: '用 mpv 播放左侧',
+  rightFallbackBtn: '用 mpv 播放右侧',
   keepAction: '保留两者',
   keepNextAction: '保留两者，下一个',
   trashAction: '副本标记删除',
@@ -71,21 +104,52 @@ export function formatDupCodec(codec: string | null): string {
   return codec.toUpperCase();
 }
 
+function summarizeGroups(groups: DuplicateGroup[]) {
+  let totalGroups = 0;
+  let exactGroups = 0;
+  let similarGroups = 0;
+  let ignoredGroups = 0;
+  let totalReclaimableBytes = 0;
+  for (const group of groups) {
+    if (group.ignored) {
+      ignoredGroups += 1;
+      continue;
+    }
+    totalGroups += 1;
+    if (group.matchType === 'exact') exactGroups += 1;
+    else similarGroups += 1;
+    totalReclaimableBytes += group.reclaimableBytes;
+  }
+  return { totalGroups, exactGroups, similarGroups, ignoredGroups, totalReclaimableBytes };
+}
+
 export function recomputeDuplicateResult(prev: DuplicateScanResult, toggledIds: Set<number>): DuplicateScanResult {
-  let totalReclaimable = 0;
   const groups = prev.groups.map((group) => {
     const items = group.items.map((item) => (
       toggledIds.has(item.id)
         ? { ...item, markedForDeletion: !item.markedForDeletion }
         : item
     ));
-    const reclaimableBytes = items
-      .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
-      .reduce((sum, item) => sum + item.size, 0);
-    totalReclaimable += reclaimableBytes;
+    const unmarkedCount = items.filter((item) => !item.markedForDeletion).length;
+    const reclaimableBytes = unmarkedCount <= 1
+      ? 0
+      : items
+        .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
+        .reduce((sum, item) => sum + item.size, 0);
     return { ...group, items, reclaimableBytes };
   });
-  return { ...prev, groups, totalReclaimableBytes: totalReclaimable };
+  return { ...prev, groups, ...summarizeGroups(groups) };
+}
+
+export function applyDuplicateGroupIgnored(
+  prev: DuplicateScanResult,
+  groupKey: string,
+  ignored: boolean,
+): DuplicateScanResult {
+  const groups = prev.groups.map((group) => (
+    group.groupKey === groupKey ? { ...group, ignored } : group
+  ));
+  return { ...prev, groups, ...summarizeGroups(groups) };
 }
 
 export function KindIcon({ kind, size = 14 }: { kind: AnalysisKind; size?: number }) {

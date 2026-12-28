@@ -481,7 +481,7 @@
   min-height: 24px;
   margin-left: 0;
   padding: 0 4px;
-  color: var(--text-tertiary);
+  color: var(--text-secondary);
   font-size: 10px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -527,7 +527,7 @@
   color: #fff;
   border: 1px solid var(--bg-primary);
   border-radius: 999px;
-  background: var(--danger);
+  background: #c93640;
   font-size: 8px;
   font-weight: 700;
   line-height: 1;

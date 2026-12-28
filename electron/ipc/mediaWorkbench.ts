@@ -6,7 +6,13 @@ import type { MergeOutputSettings } from '../../src/mergeOutput';
 import type { CompressSettings, TrimBatchRequest, TrimScanOptions } from '../../src/types';
 import { compressVideoFile } from '../compress';
 import { getDb } from '../db';
-import { cancelDuplicateScanTask, getDuplicateScanState, startDuplicateScanTask, syncDuplicateScanMarkedIds } from '../duplicateScanTask';
+import {
+  cancelDuplicateScanTask,
+  getDuplicateScanState,
+  setDuplicateGroupIgnoredTask,
+  startDuplicateScanTask,
+  syncDuplicateScanMarkedIds,
+} from '../duplicateScanTask';
 import { measureFileStorage } from '../fileStorage';
 import { getHoverPreviewSprite } from '../hoverPreview';
 import { executeIntroOutroTrimBatch, scanIntroOutroGroups } from '../introOutroTrim';
@@ -298,6 +304,12 @@ export function registerMediaWorkbenchIpc(ctx: IpcContext): void {
 
   ipcMain.handle('sync-duplicate-scan-marked', (_event, videoIds: number[]) => {
     if (Array.isArray(videoIds)) syncDuplicateScanMarkedIds(videoIds);
+  });
+
+  ipcMain.handle('set-duplicate-group-ignored', (_event, groupKey: string, paths: string[], ignored: boolean) => {
+    if (typeof groupKey === 'string' && groupKey.trim()) {
+      setDuplicateGroupIgnoredTask(groupKey, Array.isArray(paths) ? paths : [], Boolean(ignored));
+    }
   });
 
   ipcMain.handle('scan-duplicate-videos', async (_event, forceRestart = false) => {

@@ -34,6 +34,39 @@ const DHASH_CONCURRENCY = 3;
 // Session cache for 64-bit visual dHash keyed by path|mtime|size
 const dHashCache = new Map<string, bigint | null>();
 
+export function computeDuplicateGroupKey(paths: string[]): string {
+  const normalized = Array.from(
+    new Set(paths.map((p) => p.replace(/\\/g, '/').toLowerCase().trim()).filter(Boolean)),
+  ).sort();
+  return createHash('sha256').update(normalized.join('\n')).digest('hex').slice(0, 32);
+}
+
+export function getIgnoredDuplicateGroupKeys(): Set<string> {
+  try {
+    const rows = getDb()
+      .prepare('SELECT group_key FROM ignored_duplicate_groups')
+      .all() as Array<{ group_key: string }>;
+    return new Set(rows.map((r) => r.group_key));
+  } catch {
+    return new Set();
+  }
+}
+
+export function setDuplicateGroupIgnoredInDb(groupKey: string, paths: string[], ignored: boolean): void {
+  const key = groupKey.trim();
+  if (!key) return;
+  const db = getDb();
+  if (ignored) {
+    db.prepare(`
+      INSERT INTO ignored_duplicate_groups (group_key, paths_json, ignored_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(group_key) DO UPDATE SET paths_json = excluded.paths_json, ignored_at = excluded.ignored_at
+    `).run(key, JSON.stringify(paths), Date.now());
+  } else {
+    db.prepare('DELETE FROM ignored_duplicate_groups WHERE group_key = ?').run(key);
+  }
+}
+
 async function computePartialSha256(filePath: string, size: number, signal?: AbortSignal): Promise<string | null> {
   if (signal?.aborted) return null;
   let handle: fs.promises.FileHandle | null = null;
@@ -311,6 +344,7 @@ export async function scanDuplicateVideos(options: {
 
   const groups: DuplicateGroup[] = [];
   const exactMatchedIds = new Set<number>();
+  const ignoredKeys = getIgnoredDuplicateGroupKeys();
 
   // -------- Stage 1: Exact duplicates (same size + 3-point partial SHA-256) --------
   const sizeBuckets = new Map<number, RawVideoRow[]>();
@@ -348,16 +382,22 @@ export async function scanDuplicateVideos(options: {
       exactIndex += 1;
       const ranked = rankGroupItems(bucket, 'exact');
       for (const item of ranked) exactMatchedIds.add(item.id);
-      const reclaimableBytes = ranked
-        .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
-        .reduce((sum, item) => sum + item.size, 0);
+      const groupKey = computeDuplicateGroupKey(ranked.map((item) => item.path));
+      const unmarkedCount = ranked.filter((item) => !item.markedForDeletion).length;
+      const reclaimableBytes = unmarkedCount <= 1
+        ? 0
+        : ranked
+          .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
+          .reduce((sum, item) => sum + item.size, 0);
       groups.push({
         id: `exact-${exactIndex}-${digest.slice(0, 8)}`,
+        groupKey,
         matchType: 'exact',
         confidence: 100,
         reason: '文件大小与内容指纹完全一致',
         reclaimableBytes,
         items: ranked,
+        ignored: ignoredKeys.has(groupKey),
       });
     }
   }
@@ -456,31 +496,46 @@ export async function scanDuplicateVideos(options: {
           }
           const confidence = Math.max(76, Math.min(98, Math.round(100 - minDist * 2.2)));
           const ranked = rankGroupItems(memberIndices.map((idx) => remaining[idx]), 'similar');
-          const reclaimableBytes = ranked
-            .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
-            .reduce((sum, item) => sum + item.size, 0);
+          const groupKey = computeDuplicateGroupKey(ranked.map((item) => item.path));
+          const unmarkedCount = ranked.filter((item) => !item.markedForDeletion).length;
+          const reclaimableBytes = unmarkedCount <= 1
+            ? 0
+            : ranked
+              .filter((item) => !item.recommendedKeep && !item.markedForDeletion)
+              .reduce((sum, item) => sum + item.size, 0);
           groups.push({
             id: `similar-${similarIndex}-${ranked[0].id}`,
+            groupKey,
             matchType: 'similar',
             confidence,
             reason: `时长相近且画面特征高度匹配（相似度 ${confidence}%）`,
             reclaimableBytes,
             items: ranked,
+            ignored: ignoredKeys.has(groupKey),
           });
         }
       }
     }
   }
 
-  groups.sort((a, b) => (
-    b.reclaimableBytes - a.reclaimableBytes
-    || (a.matchType === 'exact' ? -1 : 1) - (b.matchType === 'exact' ? -1 : 1)
-    || b.items.length - a.items.length
-  ));
+  groups.sort((a, b) => {
+    const aExact = a.matchType === 'exact' ? 1 : 0;
+    const bExact = b.matchType === 'exact' ? 1 : 0;
+    const aConf = aExact ? 100 : a.confidence;
+    const bConf = bExact ? 100 : b.confidence;
+    return (
+      bConf - aConf
+      || bExact - aExact
+      || b.reclaimableBytes - a.reclaimableBytes
+      || b.items.length - a.items.length
+    );
+  });
 
-  const exactGroups = groups.filter((g) => g.matchType === 'exact').length;
-  const similarGroups = groups.filter((g) => g.matchType === 'similar').length;
-  const totalReclaimableBytes = groups.reduce((sum, g) => sum + g.reclaimableBytes, 0);
+  const activeGroups = groups.filter((g) => !g.ignored);
+  const exactGroups = activeGroups.filter((g) => g.matchType === 'exact').length;
+  const similarGroups = activeGroups.filter((g) => g.matchType === 'similar').length;
+  const ignoredGroups = groups.length - activeGroups.length;
+  const totalReclaimableBytes = activeGroups.reduce((sum, g) => sum + g.reclaimableBytes, 0);
 
   if (signal?.aborted) {
     return {
@@ -488,6 +543,7 @@ export async function scanDuplicateVideos(options: {
       totalGroups: 0,
       exactGroups: 0,
       similarGroups: 0,
+      ignoredGroups: 0,
       totalReclaimableBytes: 0,
       scannedAt: Date.now(),
       groups: [],
@@ -498,9 +554,10 @@ export async function scanDuplicateVideos(options: {
   emit('done', 1, 1, '查重扫描完成');
   return {
     scannedVideos: videos.length,
-    totalGroups: groups.length,
+    totalGroups: activeGroups.length,
     exactGroups,
     similarGroups,
+    ignoredGroups,
     totalReclaimableBytes,
     scannedAt: Date.now(),
     groups,

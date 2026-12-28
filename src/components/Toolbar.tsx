@@ -233,51 +233,38 @@ function Toolbar({
     <header
       className={`app-topbar${isExpanded ? ' is-expanded' : ''}${isFullscreen ? ' is-fullscreen' : ''}`}
     >
-      <div className="titlebar-row" style={{ WebkitAppRegion: 'drag' }}>
-        <div className="brand-lockup" aria-label="MediaNest">
-          <div className="brand-mark"><img src={brandMarkUrl} alt="" /></div>
-          <div className="brand-copy">
+      <div className="primary-toolbar-row" style={{ WebkitAppRegion: 'drag' }}>
+        <div className="topbar-left-group">
+          <div className="brand-lockup" aria-label="MediaNest">
+            <div className="brand-mark"><img src={brandMarkUrl} alt="" /></div>
             <span className="brand-name">MediaNest</span>
-            <span className="brand-subtitle">Local media library</span>
+          </div>
+          <button
+            className={`sidebar-trigger${sidebarOpen ? ' is-active' : ''}`}
+            style={{ WebkitAppRegion: 'no-drag' }}
+            onClick={() => onSidebarOpenChange(!sidebarOpen)}
+            title={sidebarOpen ? '收起侧栏' : '展开侧栏'}
+            aria-label={sidebarOpen ? '收起侧栏' : '展开侧栏'}
+          >
+            {sidebarOpen ? <PanelLeft {...ICON} /> : <Menu {...ICON} />}
+          </button>
+          <div className="page-context">
+            <span className="page-context-label">{pageLabel}</span>
+            <span className="page-context-divider">/</span>
+            <span className="page-context-current">{mediaLabel}</span>
           </div>
         </div>
-        <div className="titlebar-spacer" />
-        {themeFxSlot}
-        {taskCenterSlot}
-        {captionTaskStatus && <div className="caption-task-titlebar-slot">{captionTaskStatus}</div>}
-        <div className="window-controls" style={{ WebkitAppRegion: 'no-drag' }}>
-          <button className="window-control" onClick={onMinimize} title="最小化"><Minus size={16} /></button>
-          <button className="window-control" onClick={onToggleMaximize} title={isMaximized ? '还原' : '最大化'}>
-            {isMaximized ? <Square size={14} /> : <Maximize2 size={15} />}
-          </button>
-          <button className="window-control window-control-close" onClick={onClose} title="关闭"><X size={16} /></button>
-        </div>
-      </div>
 
-      <div className="primary-toolbar-row">
-        <button
-          className={`sidebar-trigger${sidebarOpen ? ' is-active' : ''}`}
-          onClick={() => onSidebarOpenChange(!sidebarOpen)}
-          title={sidebarOpen ? '收起侧栏' : '展开侧栏'}
-          aria-label={sidebarOpen ? '收起侧栏' : '展开侧栏'}
-        >
-          {sidebarOpen ? <PanelLeft {...ICON} /> : <Menu {...ICON} />}
-        </button>
-        <div className="page-context">
-          <span className="page-context-label">{pageLabel}</span>
-          <span className="page-context-divider">/</span>
-          <span className="page-context-current">{mediaLabel}</span>
-        </div>
-        <label className="search-field">
-          <Search {...ICON} />
+        <label className="search-field" style={{ WebkitAppRegion: 'no-drag' }}>
+          <Search size={14} strokeWidth={1.8} />
           <input
             ref={searchInputRef}
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="搜索媒体名称或路径"
+            placeholder="搜索媒体、标签或路径"
             aria-label="搜索媒体名称或路径"
           />
-          {search && <button type="button" className="search-clear" onClick={() => onSearchChange('')} aria-label="清除搜索"><X size={14} /></button>}
+          {search && <button type="button" className="search-clear" onClick={() => onSearchChange('')} aria-label="清除搜索"><X size={13} /></button>}
           {!search && (
             <kbd
               onClick={onOpenCommandPalette ? (event) => { event.preventDefault(); onOpenCommandPalette(); } : undefined}
@@ -288,35 +275,13 @@ function Toolbar({
             </kbd>
           )}
         </label>
-        <div className="primary-toolbar-actions">
-          <button className="toolbar-icon-button" onClick={onRefresh} disabled={refreshing || importing} aria-busy={refreshing} title={refreshing ? '正在刷新媒体库，请稍候' : '刷新媒体库'}>
-            <RefreshCw {...ICON} className={refreshing ? 'spin' : undefined} />
-          </button>
-          <button
-            className={`import-button${refreshing ? ' is-busy' : ''}`}
-            onClick={onImport}
-            disabled={importing || refreshing}
-            aria-busy={refreshing || importing}
-            title={refreshing ? '正在刷新媒体库，请稍候' : importing ? '正在导入媒体，请稍候' : '导入媒体'}
-          >
-            {refreshing
-              ? <RefreshCw {...ICON} className="spin" />
-              : importing
-                ? <Loader2 {...ICON} className="spin" />
-                : <FolderPlus {...ICON} />}
-            <span>{refreshing ? '刷新中' : importing ? '导入中' : '导入媒体'}</span>
-          </button>
-          <button
-            className="toolbar-icon-button"
-            onClick={() => onThemeChange(theme === 'night' ? 'day' : 'night')}
-            title={theme === 'night' ? '切换到日间主题' : '切换到夜间主题'}
-            aria-label={theme === 'night' ? '切换到日间主题' : '切换到夜间主题'}
-          >
-            {theme === 'night' ? <Sun {...ICON} /> : <Moon {...ICON} />}
-          </button>
-          <button className="toolbar-icon-button" onClick={onOpenSettings} title="设置">
-            <Settings {...ICON} />
-          </button>
+
+        <div className="primary-toolbar-actions" style={{ WebkitAppRegion: 'no-drag' }}>
+          {themeFxSlot}
+          {taskCenterSlot}
+          {captionTaskStatus && <div className="caption-task-titlebar-slot">{captionTaskStatus}</div>}
+          {mergeTaskState !== 'idle' && !mergeTaskStatusDismissed && <MergeTaskStatus state={mergeTaskState} count={mergeTaskCount}
+            progress={mergeProgress} onOpen={onOpenMergeTask} onDismiss={onDismissMergeTaskStatus} />}
           <div className={`organize-toolbar-slot${organizePendingCount > 0 ? ' is-visible' : ''}`} aria-hidden={organizePendingCount === 0}>
             <button
               className="organize-toolbar-button"
@@ -327,13 +292,51 @@ function Toolbar({
               title={organizing ? '正在整理文件' : organizeSyncing ? '正在同步整理状态，请稍候' : `整理 ${organizePendingCount} 个待处理视频`}
               tabIndex={organizePendingCount > 0 ? 0 : -1}
             >
-              {organizing || organizeSyncing ? <Loader2 {...ICON} className="spin" /> : <FolderKanban {...ICON} />}
-              <span>{organizing ? '整理中' : organizeSyncing ? '同步中' : '整理文件'}</span>
+              {organizing || organizeSyncing ? <Loader2 size={14} className="spin" /> : <FolderKanban size={14} />}
+              <span>{organizing ? '整理中' : organizeSyncing ? '同步中' : '整理'}</span>
               {!organizing && !organizeSyncing && <span className="organize-toolbar-count">{organizePendingCount.toLocaleString()}</span>}
             </button>
           </div>
-          {mergeTaskState !== 'idle' && !mergeTaskStatusDismissed && <MergeTaskStatus state={mergeTaskState} count={mergeTaskCount}
-            progress={mergeProgress} onOpen={onOpenMergeTask} onDismiss={onDismissMergeTaskStatus} />}
+          <button
+            className={`import-button${refreshing ? ' is-busy' : ''}`}
+            onClick={onImport}
+            disabled={importing || refreshing}
+            aria-busy={refreshing || importing}
+            title={refreshing ? '正在刷新媒体库，请稍候' : importing ? '正在导入媒体，请稍候' : '导入媒体'}
+          >
+            {refreshing
+              ? <RefreshCw size={14} className="spin" />
+              : importing
+                ? <Loader2 size={14} className="spin" />
+                : <FolderPlus size={14} strokeWidth={1.85} />}
+            <span>{refreshing ? '刷新中' : importing ? '导入中' : '导入'}</span>
+          </button>
+          <button className="toolbar-icon-button" onClick={onRefresh} disabled={refreshing || importing} aria-busy={refreshing} title={refreshing ? '正在刷新媒体库，请稍候' : '刷新媒体库'}>
+            <RefreshCw size={15} strokeWidth={1.8} className={refreshing ? 'spin' : undefined} />
+          </button>
+          <button
+            className="toolbar-icon-button"
+            onClick={() => onThemeChange(theme === 'night' ? 'day' : 'night')}
+            title={theme === 'night' ? '切换到日间主题' : '切换到夜间主题'}
+            aria-label={theme === 'night' ? '切换到日间主题' : '切换到夜间主题'}
+          >
+            {theme === 'night' ? <Sun size={15} strokeWidth={1.8} /> : <Moon size={15} strokeWidth={1.8} />}
+          </button>
+          <button className="toolbar-icon-button" onClick={onOpenSettings} title="设置">
+            <Settings size={15} strokeWidth={1.8} />
+          </button>
+          {!isFullscreen && (
+            <>
+              <span className="topbar-win-divider" aria-hidden="true" />
+              <div className="window-controls">
+                <button className="window-control" onClick={onMinimize} title="最小化"><Minus size={14} /></button>
+                <button className="window-control" onClick={onToggleMaximize} title={isMaximized ? '还原' : '最大化'}>
+                  {isMaximized ? <Square size={12} /> : <Maximize2 size={13} />}
+                </button>
+                <button className="window-control window-control-close" onClick={onClose} title="关闭"><X size={14} /></button>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
