@@ -49,6 +49,7 @@ import {
   clearPlaybackProgressForVideo,
   getPlaybackProgress,
   getPlaybackProgressForVideo,
+  getPlayedMediaPaths,
   getRecentPlayback,
   savePlaybackProgress,
   savePlaybackProgressForVideo,
@@ -207,6 +208,15 @@ export function registerPlaybackIpc(ctx: IpcContext): void {
       return getRecentPlayback(limit);
     } catch (error) {
       console.error('[get-recent-playback] failed:', error);
+      return [];
+    }
+  });
+
+  ipcMain.handle('get-played-media-paths', async () => {
+    try {
+      return getPlayedMediaPaths();
+    } catch (error) {
+      console.error('[get-played-media-paths] failed:', error);
       return [];
     }
   });

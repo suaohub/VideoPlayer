@@ -7,6 +7,8 @@ import {
   AudioLines,
   BookOpen,
   ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Clock3,
   Eye,
   Film,
@@ -168,6 +170,8 @@ export function AppSidebar({
 }: AppSidebarProps) {
   const [folderSortMenuOpen, setFolderSortMenuOpen] = useState(false);
   const folderSortRef = useRef<HTMLDivElement>(null);
+  const [folderExpandSummary, setFolderExpandSummary] = useState({ hasExpandable: false, hasExpanded: false });
+  const [folderExpandAction, setFolderExpandAction] = useState<{ type: 'collapse-all' | 'expand-all'; seq: number } | null>(null);
 
   return (
     <aside
@@ -357,6 +361,19 @@ export function AppSidebar({
                 >
                   {folderSortDir === 'asc' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
                 </button>
+                <button
+                  type="button"
+                  className="toolbar-icon-button quiet"
+                  disabled={!folderExpandSummary.hasExpandable}
+                  title={folderExpandSummary.hasExpanded ? '全部折叠目录' : '全部展开目录'}
+                  aria-label={folderExpandSummary.hasExpanded ? '全部折叠目录' : '全部展开目录'}
+                  onClick={() => setFolderExpandAction((prev) => ({
+                    type: folderExpandSummary.hasExpanded ? 'collapse-all' : 'expand-all',
+                    seq: (prev?.seq ?? 0) + 1,
+                  }))}
+                >
+                  {folderExpandSummary.hasExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                </button>
               </div>
             </div>
             <FolderTree
@@ -373,6 +390,8 @@ export function AppSidebar({
               folderSortDir={folderSortDir}
               favoritedCount={activePage === 'overview' ? overviewFavoriteCount : favoritedCount}
               markedForDeletionCount={markedForDeletionCount}
+              expandAction={folderExpandAction}
+              onExpandSummaryChange={setFolderExpandSummary}
               minimal
             />
           </>

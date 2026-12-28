@@ -343,12 +343,15 @@ export function useLibraryActions({
       await api.stopVideo();
       await new Promise((resolve) => window.setTimeout(resolve, 40));
     }
-    const playlistVideos = playlist ?? videos.filter((item) => (
+    const filteredPlaylist = (playlist ?? videos).filter((item) => (
       !isAudioFile(item.path)
       && !isTextFile(item.path)
       && !isComicExt(item.ext)
       && item.marked_for_deletion !== 1
     ));
+    const playlistVideos = filteredPlaylist.some((item) => item.path === video.path)
+      ? filteredPlaylist
+      : [video, ...filteredPlaylist];
     const result = await api.playVideo(video.path, {
       alertOnError: false,
       playlistPaths: playlistVideos.map((item) => item.path),

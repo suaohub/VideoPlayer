@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   clearPlaybackProgress: (videoIdOrPath: number | string) => ipcRenderer.invoke('clear-playback-progress', videoIdOrPath),
   clearPlaybackHistory: () => ipcRenderer.invoke('clear-playback-history'),
   getRecentPlayback: (limit?: number) => ipcRenderer.invoke('get-recent-playback', limit),
+  getPlayedMediaPaths: () => ipcRenderer.invoke('get-played-media-paths'),
   getMediaUrl: (videoPath: string) => ipcRenderer.invoke('get-media-url', videoPath),
   saveWallpaperFrame: (dataUrl: string) => ipcRenderer.invoke('save-wallpaper-frame', dataUrl),
   onWallpaperCaptured: (callback: (payload: { path: string; dataUrl: string }) => void) => {

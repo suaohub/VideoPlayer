@@ -716,6 +716,31 @@ export const api = {
     }
     return window.electronAPI?.getRecentPlayback?.(limit) ?? [];
   },
+  async getPlayedMediaPaths(): Promise<string[]> {
+    if (USE_MOCK) {
+      const paths: string[] = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (!key?.startsWith('playback:')) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        try {
+          const progress = JSON.parse(raw) as PlaybackProgress;
+          if (progress.completed === 1 || progress.position > 0) {
+            const numericId = Number(progress.path);
+            const video = Number.isInteger(numericId)
+              ? dataset.videos.find((item) => item.id === numericId)
+              : dataset.videos.find((item) => item.path === progress.path);
+            paths.push(video ? video.path : progress.path);
+          }
+        } catch {
+          // 忽略损坏的本地预览记录。
+        }
+      }
+      return paths;
+    }
+    return window.electronAPI?.getPlayedMediaPaths?.() ?? [];
+  },
 
   // 播放状态订阅（返回取消函数，供组件卸载时清理）
   onTimePosition(cb: (position: number) => void) {

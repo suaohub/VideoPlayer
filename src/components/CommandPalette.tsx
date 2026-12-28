@@ -4,6 +4,7 @@ import {
   AudioLines,
   BookOpen,
   CornerDownLeft,
+  Dices,
   Film,
   Folder as FolderIcon,
   FolderPlus,
@@ -54,6 +55,7 @@ export interface CommandPaletteProps {
   onImport: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  onOpenBlindBox?: () => void;
 }
 
 interface PaletteEntry {
@@ -134,6 +136,7 @@ export function CommandPalette({
   onImport,
   onToggleTheme,
   onOpenSettings,
+  onOpenBlindBox,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [mediaHits, setMediaHits] = useState<Video[]>([]);
@@ -183,6 +186,7 @@ export function CommandPalette({
   }, [open, query, isUnmountedPath]);
 
   const commands = useMemo<Array<PaletteEntry & { keywords: string }>>(() => [
+    ...(onOpenBlindBox ? [{ id: 'cmd-blindbox', group: 'commands' as const, title: '今晚看点什么（随机抽一张）', subtitle: '按未看过、时长、目录或合集翻牌抽选作品', keywords: 'blindbox gacha random pick 今晚看点什么 盲盒 抽卡 抽一张 随机 推荐', icon: <Dices size={15} />, run: onOpenBlindBox }] : []),
     { id: 'cmd-overview', group: 'commands', title: '概览首页', subtitle: '最近播放、继续观看与快捷统计', keywords: 'overview home 概览 首页', icon: <Home size={15} />, run: onOpenOverview },
     { id: 'cmd-library', group: 'commands', title: '视频库', subtitle: '浏览全部视频文件', keywords: 'library video 媒体库 视频', icon: <Film size={15} />, run: onOpenLibrary },
     { id: 'cmd-all', group: 'commands', title: '全部媒体', subtitle: '混合浏览视频、音频、小说与漫画', keywords: 'all media 全部媒体', icon: <LayoutGrid size={15} />, run: () => onChangeMediaType('all') },
@@ -222,6 +226,7 @@ export function CommandPalette({
     onImport,
     onToggleTheme,
     onOpenSettings,
+    onOpenBlindBox,
   ]);
 
   const entries = useMemo<PaletteEntry[]>(() => {

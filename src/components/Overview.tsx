@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Dices,
   Film,
   FolderOpen,
   Heart,
@@ -35,6 +36,7 @@ interface OverviewProps {
   onOpenFavorites: () => void;
   onOpenMediaType: (type: MediaType) => void;
   onImport: () => void;
+  onOpenBlindBox?: () => void;
 }
 
 function formatDuration(seconds: number | null | undefined): string {
@@ -285,6 +287,7 @@ export function Overview({
   onOpenFavorites,
   onOpenMediaType,
   onImport,
+  onOpenBlindBox,
 }: OverviewProps) {
   const continueRowRef = useRef<HTMLDivElement>(null);
   const scrollContinue = (direction: number) => {
@@ -367,7 +370,7 @@ export function Overview({
     <div className="overview-page">
       <div className="overview-wall-heading overview-enter-title">
         <div className="overview-wall-title"><span className="overview-eyebrow"><i />MEDIA INDEX / 01</span><h1>{hero ? '接着看下去' : '你的私人放映厅'}</h1><p>{hero ? '从上次停下的地方继续。' : '把本地收藏整理成一面随时可进入的银幕。'}</p></div>
-        <div className="overview-heading-actions"><span className="overview-heading-count">LIBRARY / {totalVideos.toLocaleString()}</span><button className="overview-secondary-action" onClick={onOpenLibrary}>浏览媒体库<ArrowRight size={15} /></button></div>
+        <div className="overview-heading-actions"><span className="overview-heading-count">LIBRARY / {totalVideos.toLocaleString()}</span>{onOpenBlindBox && <button type="button" className="overview-blindbox-action" onClick={onOpenBlindBox} title="今晚看点什么：按条件随机翻牌抽选作品"><Dices size={15} />抽一张</button>}<button className="overview-secondary-action" onClick={onOpenLibrary}>浏览媒体库<ArrowRight size={15} /></button></div>
       </div>
       <div className="overview-featured-layout">
       {featuredVideo ? (

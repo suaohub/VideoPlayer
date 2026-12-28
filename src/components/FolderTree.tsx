@@ -21,6 +21,10 @@ interface FolderTreeProps {
   onShowMarkedForDeletion?: () => void;
   /** 在新版应用壳层中隐藏旧版快捷卡片和破坏性操作按钮。 */
   minimal?: boolean;
+  /** 外部触发全部折叠/全部展开指令（seq 递增以区分重复指令）。 */
+  expandAction?: { type: 'collapse-all' | 'expand-all'; seq: number } | null;
+  /** 向侧栏汇报当前目录树是否包含可展开节点及是否存在已展开节点。 */
+  onExpandSummaryChange?: (summary: { hasExpandable: boolean; hasExpanded: boolean }) => void;
 }
 
 interface TreeNode extends Folder { children: TreeNode[]; }
@@ -82,6 +86,27 @@ function flattenVisible(nodes: TreeNode[], expanded: Set<number>, out: number[] 
     if (n.children.length > 0 && expanded.has(n.id)) flattenVisible(n.children, expanded, out);
   }
   return out;
+}
+
+// 收集所有带子目录的节点 id 及其全部子孙 id（用于全部展开/折叠与递归收起）
+function collectTreeExpandMeta(nodes: TreeNode[]): {
+  expandableIds: number[];
+  descendantsById: Map<number, number[]>;
+} {
+  const expandableIds: number[] = [];
+  const descendantsById = new Map<number, number[]>();
+  const walk = (node: TreeNode): number[] => {
+    if (node.children.length === 0) return [];
+    expandableIds.push(node.id);
+    const descendants: number[] = [];
+    for (const child of node.children) {
+      descendants.push(child.id, ...walk(child));
+    }
+    descendantsById.set(node.id, descendants);
+    return descendants;
+  };
+  nodes.forEach(walk);
+  return { expandableIds, descendantsById };
 }
 
 interface MenuState { x: number; y: number; node: TreeNode; selected: boolean; }
@@ -153,8 +178,10 @@ function TreeItem({ node, depth, selectedFolderIds, expanded, onToggleExpand, on
   );
 }
 
-export function FolderTree({ folders, selectedFolderIds, onSelectionChange, onDeleteFolder, onDeleteFoldersFromDisk, onDeleteUnfavoritedVideos, onHideFolder, onOpenFolder, onToggleLocked, folderSortBy, folderSortDir, favoritedCount, markedForDeletionCount, onShowFavorited, onShowMarkedForDeletion, minimal = false }: FolderTreeProps) {
+export function FolderTree({ folders, selectedFolderIds, onSelectionChange, onDeleteFolder, onDeleteFoldersFromDisk, onDeleteUnfavoritedVideos, onHideFolder, onOpenFolder, onToggleLocked, folderSortBy, folderSortDir, favoritedCount, markedForDeletionCount, onShowFavorited, onShowMarkedForDeletion, minimal = false, expandAction = null, onExpandSummaryChange }: FolderTreeProps) {
   const tree = useMemo(() => buildTree(folders, folderSortBy, folderSortDir), [folders, folderSortBy, folderSortDir]);
+  const { expandableIds, descendantsById } = useMemo(() => collectTreeExpandMeta(tree), [tree]);
+  const expandableIdSet = useMemo(() => new Set(expandableIds), [expandableIds]);
   const [menu, setMenu] = useState<MenuState | null>(null);
   // 展开状态提到顶层：Shift 连选需要按可见顺序算范围
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
@@ -162,18 +189,53 @@ export function FolderTree({ folders, selectedFolderIds, onSelectionChange, onDe
   const seededRef = useRef(false);
   // 连选锚点
   const anchorRef = useRef<number | null>(null);
+  const lastExpandActionSeqRef = useRef(expandAction?.seq ?? 0);
 
   // 首次拿到目录时默认展开第一层（根）
   useEffect(() => {
     if (seededRef.current || folders.length === 0) return;
     seededRef.current = true;
-    setExpanded(new Set(folders.filter((f) => f.parent_id == null).map((f) => f.id)));
-  }, [folders]);
+    setExpanded(new Set(tree.filter((node) => node.children.length > 0).map((node) => node.id)));
+  }, [folders, tree]);
+
+  // 响应外部「全部折叠 / 全部展开」按钮指令
+  useEffect(() => {
+    if (!expandAction || expandAction.seq === lastExpandActionSeqRef.current) return;
+    lastExpandActionSeqRef.current = expandAction.seq;
+    if (expandAction.type === 'collapse-all') {
+      setExpanded(new Set());
+    } else {
+      setExpanded(new Set(expandableIds));
+    }
+  }, [expandAction, expandableIds]);
+
+  const hasExpanded = useMemo(() => {
+    for (const id of expanded) {
+      if (expandableIdSet.has(id)) return true;
+    }
+    return false;
+  }, [expanded, expandableIdSet]);
+
+  useEffect(() => {
+    onExpandSummaryChange?.({
+      hasExpandable: expandableIds.length > 0,
+      hasExpanded,
+    });
+  }, [onExpandSummaryChange, expandableIds.length, hasExpanded]);
 
   const toggleExpand = (id: number) => {
     setExpanded((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      if (next.has(id)) {
+        // 折叠父目录时一并收起其所有深层已展开子目录，避免再次展开时全部炸开
+        next.delete(id);
+        const descendants = descendantsById.get(id);
+        if (descendants) {
+          for (const childId of descendants) next.delete(childId);
+        }
+      } else {
+        next.add(id);
+      }
       return next;
     });
   };

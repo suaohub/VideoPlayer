@@ -1,10 +1,11 @@
 import { useRef, useState, useEffect, useCallback, useLayoutEffect, useMemo } from 'react';
 import type { MouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Film } from 'lucide-react';
-import { MediaCollection, OrganizeCategory, Video, LibraryViewMode } from '../types';
+import { Folder, MediaCollection, OrganizeCategory, Video, LibraryViewMode } from '../types';
 import { api } from '../api';
 import { computeMasonry, type CardLayout } from '../masonry';
 import { computeListLayout, visibleListRange } from '../listLayout';
+import { buildAppFolderPaths } from '../folderPaths';
 import { isAudioFile, isComicExt, isTextFile, isVideoFile } from '../media';
 import { VideoCard } from './VideoCard';
 import { VideoListRow } from './VideoListRow';
@@ -46,6 +47,8 @@ interface VideoGridProps {
   onBatchSetOrganizeCategory?: (videoIds: number[], categoryId: number | null) => boolean | Promise<boolean>;
   onCreateOrganizeCategory?: (name: string) => void | Promise<unknown>;
   categoryTooltipEnabled?: boolean;
+  folders?: Folder[];
+  showFolderPathInTooltip?: boolean;
   hoverPreviewEnabled?: boolean;
   viewMode?: LibraryViewMode;
   focusTargetVideoId?: number | null;
@@ -68,8 +71,9 @@ const SCROLL_BUCKET = 160;
 const SPATIAL_BUCKET_SIZE = 512;
 const EMPTY_HIDDEN_IDS = new Set<number>();
 const EMPTY_ORGANIZE_CATEGORIES: OrganizeCategory[] = [];
+const EMPTY_FOLDERS: Folder[] = [];
 
-export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, hoverPreviewEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos, collections = [], activeCollectionId = null, onAddToCollection, onRemoveFromCollection, onCreateCollectionWithVideos, onMoveCollectionItem }: VideoGridProps) {
+export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardSizeChange, cardSizeRange, onPlay, onToggleFavorite, onBatchUnfavorite, showFavorited, onRegenerateThumbnail, regeneratingThumbnailIds, selectionMode: externalSelectionMode, selectedIds: externalSelectedIds, onToggleSelect: externalOnToggleSelect, onSelectionModeChange, onSelectedIdsChange, stampMode = false, stampCategoryId = null, onStampCategoryChange, onStampModeChange, onMarkForDeletion, hiddenVideoIds, organizeCategories = EMPTY_ORGANIZE_CATEGORIES, onSetOrganizeCategory = () => {}, onBatchSetOrganizeCategory, onCreateOrganizeCategory, categoryTooltipEnabled = true, folders = EMPTY_FOLDERS, showFolderPathInTooltip = false, hoverPreviewEnabled = true, viewMode = 'grid', focusTargetVideoId = null, onFocusTargetHandled, onCompressVideo, onCompressVideos, collections = [], activeCollectionId = null, onAddToCollection, onRemoveFromCollection, onCreateCollectionWithVideos, onMoveCollectionItem }: VideoGridProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // 用 Map 存 ref，key=video.id，虚拟化后 index 不再稳定
   const cardEls = useRef<Map<number, HTMLDivElement | null>>(new Map());
@@ -234,7 +238,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     containerRef,
     cardEls,
     videosRef,
-    categoryTooltipEnabled,
+    categoryTooltipEnabled: categoryTooltipEnabled || showFolderPathInTooltip,
+    allowNonVideoTooltip: showFolderPathInTooltip,
     selectionMode,
     stampMode,
     categoryActionBusy,
@@ -242,6 +247,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
     onSetOrganizeCategory,
     onCreateOrganizeCategory,
   });
+
+  const appFolderPathById = useMemo(() => buildAppFolderPaths(folders), [folders]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -643,8 +650,8 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
                 stampCategoryName={armedStampCategory?.name ?? null}
                 onStamp={handleStampVideo}
                 organizeCategories={organizeCategories}
-                onCategoryTooltipEnter={!selectionMode && !stampMode && categoryTooltipEnabled ? showCategoryTooltip : undefined}
-                onCategoryTooltipLeave={!selectionMode && !stampMode && categoryTooltipEnabled ? scheduleCategoryTooltipHide : undefined}
+                onCategoryTooltipEnter={!selectionMode && !stampMode && (categoryTooltipEnabled || showFolderPathInTooltip) ? showCategoryTooltip : undefined}
+                onCategoryTooltipLeave={!selectionMode && !stampMode && (categoryTooltipEnabled || showFolderPathInTooltip) ? scheduleCategoryTooltipHide : undefined}
                 hoverPreviewEnabled={hoverPreviewEnabled}
                 onContextMenu={handleCardContextMenu}
                 lastPointerPosRef={lastPointerPos}
@@ -653,30 +660,39 @@ export function VideoGrid({ videos, contentTransitionKey = '', cardSize, onCardS
               />
             );
           })}
-          {categoryTooltipEnabled && !stampMode && categoryTooltipTarget && (
-            <CategoryTooltipPortal
-              targetVideo={videos.find((video) => video.id === categoryTooltipTarget.videoId) ?? categoryTooltipTarget.video}
-              rect={categoryTooltipTarget.rect}
-              tooltipElRef={categoryTooltipElRef}
-              activeOrganizeCategories={activeOrganizeCategories}
-              categoryActionBusy={categoryActionBusy}
-              onClearHideTimer={clearCategoryTooltipHideTimer}
-              onScheduleHide={scheduleCategoryTooltipHide}
-              onApplyCategory={(videoId, categoryId, rect) => {
-                void applyCategoryFromTooltip(videoId, categoryId, rect);
-              }}
-              canCreateCategory={Boolean(onCreateOrganizeCategory)}
-              tooltipCreateOpen={tooltipCreateOpen}
-              setTooltipCreateOpen={setTooltipCreateOpen}
-              tooltipCreateInputRef={tooltipCreateInputRef}
-              newTooltipCategoryName={newTooltipCategoryName}
-              setNewTooltipCategoryName={setNewTooltipCategoryName}
-              creatingTooltipCategory={creatingTooltipCategory}
-              onCreateTooltipCategory={(videoId, rect) => {
-                void handleCreateTooltipCategory(videoId, rect);
-              }}
-            />
-          )}
+          {(categoryTooltipEnabled || showFolderPathInTooltip) && !stampMode && categoryTooltipTarget && (() => {
+            const targetVideo = videos.find((video) => video.id === categoryTooltipTarget.videoId) ?? categoryTooltipTarget.video;
+            const folderPath = showFolderPathInTooltip && targetVideo.folder_id != null
+              ? (appFolderPathById.get(targetVideo.folder_id) ?? null)
+              : null;
+            const showCategoryActions = categoryTooltipEnabled && isVideoFile(targetVideo.ext);
+            return (
+              <CategoryTooltipPortal
+                targetVideo={targetVideo}
+                rect={categoryTooltipTarget.rect}
+                tooltipElRef={categoryTooltipElRef}
+                folderPath={folderPath}
+                showCategoryActions={showCategoryActions}
+                activeOrganizeCategories={activeOrganizeCategories}
+                categoryActionBusy={categoryActionBusy}
+                onClearHideTimer={clearCategoryTooltipHideTimer}
+                onScheduleHide={scheduleCategoryTooltipHide}
+                onApplyCategory={(videoId, categoryId, rect) => {
+                  void applyCategoryFromTooltip(videoId, categoryId, rect);
+                }}
+                canCreateCategory={Boolean(onCreateOrganizeCategory)}
+                tooltipCreateOpen={tooltipCreateOpen}
+                setTooltipCreateOpen={setTooltipCreateOpen}
+                tooltipCreateInputRef={tooltipCreateInputRef}
+                newTooltipCategoryName={newTooltipCategoryName}
+                setNewTooltipCategoryName={setNewTooltipCategoryName}
+                creatingTooltipCategory={creatingTooltipCategory}
+                onCreateTooltipCategory={(videoId, rect) => {
+                  void handleCreateTooltipCategory(videoId, rect);
+                }}
+              />
+            );
+          })()}
         </div>
       )}
       {contextMenu && (

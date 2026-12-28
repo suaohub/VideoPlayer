@@ -184,6 +184,7 @@ export interface AppMainViewProps {
   onShowFavoritedChange: (show: boolean) => void;
   onViewModeChange: (mode: LibraryViewMode) => void;
   onOpenFeed: () => void;
+  onOpenBlindBox: () => void;
   onShuffle: () => void;
   onClearFilter: () => void;
   onShowFavoritedInListChange: (show: boolean) => void;
@@ -332,6 +333,7 @@ export function AppMainView({
   onShowFavoritedChange,
   onViewModeChange,
   onOpenFeed,
+  onOpenBlindBox,
   onShuffle,
   onClearFilter,
   onShowFavoritedInListChange,
@@ -416,6 +418,7 @@ export function AppMainView({
             onOpenFavorites={onOpenFavorites}
             onOpenMediaType={onChangeMediaType}
             onImport={onImport}
+            onOpenBlindBox={onOpenBlindBox}
           />
         ) : activePage === 'analysis' ? (
           <ErrorBoundary scope="panel" title="文件分析模块出现异常">
@@ -508,6 +511,7 @@ export function AppMainView({
                 onEnterCompress={() => onOpenCompressWorkbench(visibleVideos.filter((video) => isVideoFile(video.ext)))}
                 audioCaptionWorkbenchAvailable={mediaType === 'audio'}
                 onOpenAudioCaptionWorkbench={() => onOpenAudioCaptionWorkbench(selectedFolderIds.length === 1 ? selectedFolderIds[0] : null)}
+                onOpenBlindBox={onOpenBlindBox}
               />
               <div className="content-heading">
                 <div className="content-heading-copy">
@@ -604,6 +608,8 @@ export function AppMainView({
               onStampModeChange={onStampModeChange}
               hiddenVideoIds={fixedLayoutMode ? locallyHiddenVideoIds : undefined}
               categoryTooltipEnabled={categoryTooltipEnabled}
+              folders={folders}
+              showFolderPathInTooltip={selectedFolderIds.length > 0}
               hoverPreviewEnabled={hoverPreviewEnabled}
               viewMode={viewMode}
               onCompressVideo={(video) => onOpenCompressWorkbench([video], [video.id])}

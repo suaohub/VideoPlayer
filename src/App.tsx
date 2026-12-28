@@ -180,6 +180,7 @@ function App() {
   // 弹窗、进度与工作台状态
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [blindBoxOpen, setBlindBoxOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
@@ -836,6 +837,7 @@ function App() {
             onShowFavoritedChange={setShowFavorited}
             onViewModeChange={setViewMode}
             onOpenFeed={actions.handleOpenFeed}
+            onOpenBlindBox={() => setBlindBoxOpen(true)}
             onShuffle={actions.shuffleVideos}
             onClearFilter={() => { col.setActiveCollectionId(null); actions.clearFilter(); }}
             onShowFavoritedInListChange={setShowFavoritedInList}
@@ -941,6 +943,31 @@ function App() {
           onImport: actions.handleImport,
           onToggleTheme: () => changeTheme(theme === 'day' ? 'night' : 'day'),
           onOpenSettings: () => setSettingsOpen(true),
+          onOpenBlindBox: () => setBlindBoxOpen(true),
+        }}
+        blindBoxProps={{
+          open: blindBoxOpen,
+          onClose: () => setBlindBoxOpen(false),
+          folders: derived.visibleFolders.length > 0 ? derived.visibleFolders : overviewFolders,
+          collections: col.collections,
+          initialScope: col.activeCollectionId != null
+            ? 'collection'
+            : showFavorited
+              ? 'favorites'
+              : selectedFolderIds.length === 1
+                ? 'folder'
+                : 'all',
+          initialFolderId: selectedFolderIds.length === 1 ? selectedFolderIds[0] : null,
+          initialCollectionId: col.activeCollectionId,
+          initialMediaType: nav.activePage === 'library'
+            ? mediaType
+            : (overviewVideoCount > 0 ? 'video' : 'all'),
+          isUnmountedPath,
+          onPlay: (video, pool) => {
+            setBlindBoxOpen(false);
+            void actions.handlePlay(video, pool);
+          },
+          onToggleFavorite: (video) => actions.handleToggleFavorite(video.id),
         }}
         settingsProps={{
           onClose: () => setSettingsOpen(false),

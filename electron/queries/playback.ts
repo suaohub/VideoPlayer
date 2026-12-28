@@ -194,6 +194,15 @@ export function getRecentPlayback(limit = 20): RecentPlayback[] {
   }));
 }
 
+/** 返回所有已有播放/阅读记录的媒体路径，用于「未看过」筛选。 */
+export function getPlayedMediaPaths(): string[] {
+  const rows = getDb().prepare(`
+    SELECT path FROM playback_history
+    WHERE completed = 1 OR position > 0
+  `).all() as Array<{ path: string }>;
+  return rows.map((row) => row.path);
+}
+
 /** 清除全部播放记录及小说/漫画断点。 */
 export function clearPlaybackHistory(): { deletedCount: number } {
   const db = getDb();

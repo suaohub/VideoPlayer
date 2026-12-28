@@ -454,6 +454,7 @@ export interface ElectronAPI {
   clearPlaybackProgress: (videoIdOrPath: number | string) => Promise<{ success: boolean; error?: string }>;
   clearPlaybackHistory: () => Promise<{ success: boolean; deletedCount?: number; error?: string }>;
   getRecentPlayback: (limit?: number) => Promise<RecentPlayback[]>;
+  getPlayedMediaPaths: () => Promise<string[]>;
   getMediaUrl: (videoPath: string) => Promise<string>;
   saveWallpaperFrame: (dataUrl: string) => Promise<{ success: boolean; path?: string; error?: string }>;
   onWallpaperCaptured: (cb: (payload: { path: string; dataUrl: string }) => void) => (() => void) | void;

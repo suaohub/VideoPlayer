@@ -88,6 +88,7 @@ interface LibraryToolbarProps {
   onEnterCompress?: () => void;
   audioCaptionWorkbenchAvailable?: boolean;
   onOpenAudioCaptionWorkbench?: () => void;
+  onOpenBlindBox?: () => void;
 }
 
 export function LibraryToolbar({
@@ -130,6 +131,7 @@ export function LibraryToolbar({
   onEnterCompress,
   audioCaptionWorkbenchAvailable = false,
   onOpenAudioCaptionWorkbench,
+  onOpenBlindBox,
 }: LibraryToolbarProps) {
   const [sortOpen, setSortOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -244,6 +246,11 @@ export function LibraryToolbar({
             <input className="card-size-range app-range" type="range" min={120} max={420} value={cardSize} style={{ ['--range-progress' as string]: `${((cardSize - 120) / 300) * 100}%` }} onChange={(event) => onCardSizeChange(Number(event.target.value))} />
           </ToolbarMenu>}
         </div>
+        {onOpenBlindBox && !batchSelectionMode && !mergeSelectionMode && !stampMode && (
+          <button className="library-batch-button blindbox-toolbar-button" onClick={onOpenBlindBox} title="今晚看点什么：按条件随机翻牌抽选作品">
+            <Dices size={15} strokeWidth={1.9} /><span>抽一张</span>
+          </button>
+        )}
         {stampActionAvailable && !batchSelectionMode && !mergeSelectionMode && onToggleStampMode && (
           <button
             className={`library-batch-button stamp-toolbar-button${stampMode ? ' is-active' : ''}`}

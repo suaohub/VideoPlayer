@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, ArrowUpToLine, Check, Eraser, FolderOpen, ListMusic, Minimize2, Plus, Stamp, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpToLine, Check, Eraser, Folder as FolderIcon, FolderOpen, ListMusic, Minimize2, Plus, Stamp, Trash2, X } from 'lucide-react';
 import { api } from '../api';
 import { isVideoFile } from '../media';
 import type { MediaCollection, OrganizeCategory, Video } from '../types';
@@ -17,6 +17,8 @@ export function CategoryTooltipPortal({
   targetVideo,
   rect,
   tooltipElRef,
+  folderPath,
+  showCategoryActions = true,
   activeOrganizeCategories,
   categoryActionBusy,
   onClearHideTimer,
@@ -34,6 +36,8 @@ export function CategoryTooltipPortal({
   targetVideo: Video;
   rect: TooltipRect;
   tooltipElRef: RefObject<HTMLDivElement | null>;
+  folderPath?: string | null;
+  showCategoryActions?: boolean;
   activeOrganizeCategories: OrganizeCategory[];
   categoryActionBusy: boolean;
   onClearHideTimer: () => void;
@@ -48,6 +52,7 @@ export function CategoryTooltipPortal({
   creatingTooltipCategory: boolean;
   onCreateTooltipCategory: (videoId: number, rect: TooltipRect) => void;
 }) {
+  if (!folderPath && !showCategoryActions) return null;
   const viewportPadding = 8;
   const tooltipWidth = Math.min(
     Math.max(1, Math.round(rect.width)),
@@ -57,9 +62,15 @@ export function CategoryTooltipPortal({
     viewportPadding,
     Math.min(rect.left, window.innerWidth - tooltipWidth - viewportPadding),
   );
-  const top = rect.bottom + 8 <= window.innerHeight - 8
+  const categoryItemCount = activeOrganizeCategories.length + 1 + (canCreateCategory ? 1 : 0);
+  const approxItemsPerRow = Math.max(1, Math.floor((tooltipWidth - 14) / 72));
+  const categoryRows = showCategoryActions ? Math.min(4, Math.max(1, Math.ceil(categoryItemCount / approxItemsPerRow))) : 0;
+  const estimatedHeight = (folderPath ? 28 : 0)
+    + (showCategoryActions ? categoryRows * 33 + (tooltipCreateOpen ? 34 : 0) : 0)
+    + 14;
+  const top = rect.bottom + 8 + estimatedHeight <= window.innerHeight - viewportPadding
     ? rect.bottom + 8
-    : Math.max(8, rect.top - 44);
+    : Math.max(viewportPadding, rect.top - estimatedHeight - 4);
 
   return createPortal(
     <div
@@ -95,6 +106,32 @@ export function CategoryTooltipPortal({
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
     >
+      {folderPath && (
+        <div
+          className="category-tooltip-folder"
+          title={`所在目录：${folderPath}`}
+          style={{
+            flex: '1 1 100%',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            minWidth: 0,
+            padding: showCategoryActions ? '1px 2px 6px' : '1px 2px',
+            marginBottom: showCategoryActions ? 1 : 0,
+            borderBottom: showCategoryActions ? '1px solid var(--line-subtle)' : 'none',
+            color: 'var(--text-secondary)',
+            fontSize: 11,
+            lineHeight: 1.35,
+          }}
+        >
+          <FolderIcon size={12} strokeWidth={1.9} style={{ flex: '0 0 auto', color: 'var(--accent)' }} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
+            {folderPath}
+          </span>
+        </div>
+      )}
+      {showCategoryActions && (
+      <>
       <button
         className={`category-tooltip-button${targetVideo.organize_category_id == null ? ' is-selected' : ''}`}
         onClick={(event) => {
@@ -286,6 +323,8 @@ export function CategoryTooltipPortal({
         <span style={{ color: 'var(--text-secondary)', fontSize: 11, whiteSpace: 'nowrap', padding: '0 4px' }}>
           请先在设置中创建或启用分类
         </span>
+      )}
+      </>
       )}
     </div>,
     document.body,

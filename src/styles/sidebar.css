@@ -400,10 +400,15 @@
 
 .folder-sort-control .toolbar-quiet-button:hover,
 .folder-sort-control .toolbar-quiet-button.is-open,
-.folder-sort-control .toolbar-icon-button:hover {
+.folder-sort-control .toolbar-icon-button:not(:disabled):hover {
   color: var(--text-primary);
   border-color: var(--line-strong);
   background: var(--bg-hover);
+}
+
+.folder-sort-control .toolbar-icon-button:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 
 .sidebar-section-count {
