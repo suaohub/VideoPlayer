@@ -77,9 +77,12 @@
 .overview-eyebrow { color: var(--accent); font-size: 10px; font-weight: 650; letter-spacing: .08em; }
 .overview-wall-heading h1 { margin: 0; color: var(--text-primary); font-size: 20px; line-height: 1.25; letter-spacing: -.025em; font-weight: 680; }
 .overview-wall-heading p { margin: 0; color: var(--overview-muted); font-size: 12px; line-height: 1.5; }
-.overview-heading-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.overview-heading-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .overview-heading-count { color: var(--overview-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.overview-primary-action, .overview-secondary-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--overview-line); border-radius: 8px; color: var(--text-primary); background: var(--overview-surface); font-size: 12px; font-weight: 550; white-space: nowrap; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
+.overview-primary-action, .overview-secondary-action, .overview-blindbox-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--overview-line); border-radius: 8px; color: var(--text-primary); background: var(--overview-surface); font-size: 12px; font-weight: 550; white-space: nowrap; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease; }
+.overview-blindbox-action { color: var(--accent-ink, var(--accent)); border-color: color-mix(in srgb, var(--accent) 34%, var(--overview-line)); background: color-mix(in srgb, var(--accent) 10%, var(--overview-surface)); font-weight: 600; }
+.overview-blindbox-action:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--overview-surface)); }
+.overview-blindbox-action:disabled { opacity: .45; cursor: not-allowed; }
 .overview-primary-action { color: var(--accent-contrast, #fff); border-color: transparent; background: linear-gradient(180deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 82%, #000) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
 .overview-secondary-action:hover { border-color: var(--line-strong); background: var(--bg-hover); }
 .overview-primary-action:hover { filter: brightness(1.06); }

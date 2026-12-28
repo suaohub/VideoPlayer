@@ -1,0 +1,708 @@
+/* 今晚看点什么：3D 翻牌随机盲盒抽卡弹窗 */
+.blindbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10500;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 12, 22, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  animation: blindbox-fade-in 180ms ease-out;
+}
+
+@keyframes blindbox-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes blindbox-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.blindbox-dialog {
+  width: min(640px, 100%);
+  max-height: min(88vh, 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px 18px;
+  border-radius: 20px;
+  border: 1px solid var(--line-default);
+  background: var(--surface-elevated, var(--surface-1));
+  color: var(--text-primary);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.36);
+  overflow-y: auto;
+  animation: blindbox-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.blindbox-dialog:focus {
+  outline: none;
+}
+
+.blindbox-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.blindbox-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.blindbox-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+
+.blindbox-title-group h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 720;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.blindbox-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.blindbox-pool-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.blindbox-close-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.blindbox-close-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border-color: var(--line-default);
+}
+
+/* 筛选条 */
+.blindbox-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line-subtle);
+  background: color-mix(in srgb, var(--surface-2) 68%, transparent);
+}
+
+.blindbox-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.blindbox-filter-label {
+  min-width: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.blindbox-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.blindbox-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.blindbox-chip:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-default));
+  color: var(--text-primary);
+}
+
+.blindbox-chip.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-1));
+  color: var(--accent-ink, var(--accent));
+  font-weight: 600;
+}
+
+.blindbox-chip:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.blindbox-filter-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--line-subtle);
+}
+
+.blindbox-select {
+  max-width: 220px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-default);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  outline: none;
+  cursor: pointer;
+}
+
+.blindbox-select:focus {
+  border-color: var(--accent);
+}
+
+/* 3D 翻牌舞台 */
+.blindbox-stage {
+  display: grid;
+  place-items: center;
+  min-height: 356px;
+  padding: 4px 0;
+}
+
+.blindbox-card-scene {
+  width: min(440px, 100%);
+  height: 356px;
+  perspective: 1200px;
+}
+
+.blindbox-card-3d {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.blindbox-card-3d.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.blindbox-card-3d.is-drawing {
+  transition-duration: 240ms;
+}
+
+.blindbox-card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 17px;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border: 1px solid var(--line-default);
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.22);
+}
+
+/* 牌背 */
+.blindbox-card-back {
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background:
+    radial-gradient(circle at 22% 18%, color-mix(in srgb, var(--accent) 32%, transparent), transparent 56%),
+    radial-gradient(circle at 82% 84%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 58%),
+    var(--surface-2);
+}
+
+.blindbox-back-frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 44%, var(--line-default));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.blindbox-back-kicker {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.blindbox-back-emblem {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.blindbox-back-frame strong {
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.blindbox-back-frame > span:last-child {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+
+/* 牌面 */
+.blindbox-card-front {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+}
+
+.blindbox-front-media {
+  position: relative;
+  height: 204px;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--surface-2);
+  cursor: pointer;
+}
+
+.blindbox-artwork {
+  width: 100%;
+  height: 100%;
+}
+
+.blindbox-artwork-img {
+  display: block;
+  object-fit: cover;
+  opacity: 0.78;
+  transition: opacity 280ms ease, transform 360ms ease;
+}
+
+.blindbox-artwork-img.is-loaded {
+  opacity: 1;
+}
+
+.blindbox-front-media:hover .blindbox-artwork-img {
+  transform: scale(1.03);
+}
+
+.blindbox-artwork-empty,
+.blindbox-artwork-gradient {
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+}
+
+.blindbox-artwork-gradient {
+  color: #fff;
+}
+
+.blindbox-artwork-audio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #fff;
+  background: linear-gradient(135deg, #3b6fd4, #182f54);
+}
+
+.blindbox-audio-disc {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.blindbox-artwork-audio span {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  opacity: 0.82;
+}
+
+.blindbox-front-badges-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.blindbox-badge-kind,
+.blindbox-badge-unwatched,
+.blindbox-badge-quality,
+.blindbox-badge-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.blindbox-badge-kind {
+  color: #fff;
+  background: rgba(10, 16, 28, 0.68);
+  backdrop-filter: blur(4px);
+}
+
+.blindbox-badge-unwatched {
+  color: #fff;
+  background: rgba(16, 152, 108, 0.88);
+}
+
+.blindbox-badge-quality {
+  margin-left: auto;
+  color: var(--accent-contrast, #fff);
+  background: var(--accent);
+}
+
+.blindbox-badge-duration {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  color: #fff;
+  background: rgba(10, 16, 28, 0.72);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.blindbox-front-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 12, 24, 0.22);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.blindbox-front-media:hover .blindbox-front-play-overlay,
+.blindbox-front-media:focus-visible .blindbox-front-play-overlay {
+  opacity: 1;
+}
+
+.blindbox-play-circle {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+.blindbox-front-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 13px 15px 14px;
+}
+
+.blindbox-front-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.blindbox-front-title-row h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.blindbox-fav-btn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.blindbox-fav-btn:hover {
+  color: #e5484d;
+  border-color: rgba(229, 72, 77, 0.4);
+}
+
+.blindbox-fav-btn.is-favorited {
+  color: #e5484d;
+  border-color: rgba(229, 72, 77, 0.45);
+  background: rgba(229, 72, 77, 0.12);
+}
+
+.blindbox-front-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.blindbox-front-folder svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.blindbox-front-folder span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blindbox-front-specs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.blindbox-front-specs > span {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line-subtle);
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 空状态 */
+.blindbox-empty-card {
+  width: min(440px, 100%);
+  min-height: 260px;
+  padding: 28px 24px;
+  border-radius: 17px;
+  border: 1px dashed var(--line-default);
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.blindbox-empty-card strong {
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.blindbox-empty-card span {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.blindbox-reset-btn {
+  margin-top: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink, var(--accent));
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.blindbox-reset-btn:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* 底部操作栏 */
+.blindbox-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.blindbox-footer-actions {
+  display: grid;
+  grid-template-columns: auto 1fr 1.25fr;
+  gap: 10px;
+}
+
+.blindbox-btn-ghost,
+.blindbox-btn-secondary,
+.blindbox-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+}
+
+.blindbox-btn-ghost {
+  border: 1px solid var(--line-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.blindbox-btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.blindbox-btn-secondary {
+  border: 1px solid var(--line-default);
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
+
+.blindbox-btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.blindbox-btn-primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+
+.blindbox-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover, var(--accent));
+  filter: brightness(1.04);
+}
+
+.blindbox-btn-ghost:disabled,
+.blindbox-btn-secondary:disabled,
+.blindbox-btn-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.blindbox-footer-hints {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.blindbox-footer-hints kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-right: 3px;
+  border-radius: 4px;
+  border: 1px solid var(--line-default);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10px;
+}
+
+.blindbox-round-status {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 540px) {
+  .blindbox-dialog {
+    padding: 16px;
+  }
+  .blindbox-footer-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+  .blindbox-btn-primary {
+    grid-column: 1 / -1;
+  }
+  .blindbox-round-status {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blindbox-backdrop,
+  .blindbox-dialog,
+  .blindbox-card-3d,
+  .blindbox-artwork-img {
+    animation: none !important;
+    transition: none !important;
+  }
+}

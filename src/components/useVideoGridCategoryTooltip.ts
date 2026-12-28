@@ -23,6 +23,7 @@ interface UseVideoGridCategoryTooltipOptions {
   cardEls: MutableRefObject<Map<number, HTMLDivElement | null>>;
   videosRef: MutableRefObject<Video[]>;
   categoryTooltipEnabled: boolean;
+  allowNonVideoTooltip?: boolean;
   selectionMode: boolean;
   stampMode: boolean;
   categoryActionBusy: boolean;
@@ -36,6 +37,7 @@ export function useVideoGridCategoryTooltip({
   cardEls,
   videosRef,
   categoryTooltipEnabled,
+  allowNonVideoTooltip = false,
   selectionMode,
   stampMode,
   categoryActionBusy,
@@ -111,7 +113,7 @@ export function useVideoGridCategoryTooltip({
   const showCategoryTooltip = useCallback((video: Video, element: HTMLDivElement) => {
     if (tooltipCreateOpenRef.current) return;
     clearCategoryTooltipHideTimer();
-    if (!isVideoFile(video.ext)) {
+    if (!allowNonVideoTooltip && !isVideoFile(video.ext)) {
       stopCategoryTooltipSync();
       setCategoryTooltipTarget(null);
       return;
@@ -131,7 +133,7 @@ export function useVideoGridCategoryTooltip({
       },
     });
     syncCategoryTooltip(video.id, element);
-  }, [clearCategoryTooltipHideTimer, stopCategoryTooltipSync, syncCategoryTooltip]);
+  }, [allowNonVideoTooltip, clearCategoryTooltipHideTimer, stopCategoryTooltipSync, syncCategoryTooltip]);
 
   // 分类后卡片会从当前列表消失。沿用原卡片的位置寻找下一张卡片，
   // 让浮层自动接管，连续点击同一个分类时不需要反复移入移出。

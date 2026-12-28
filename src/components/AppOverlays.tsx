@@ -3,11 +3,13 @@ import { api } from '../api';
 import type { AudioCaptionTask, Theme, Video } from '../types';
 import type { FeedbackTone } from './AppFeedback';
 import { AudioCaptionTaskPanel } from './AudioCaptionTaskPanel';
+import type { BlindBoxModalProps } from './BlindBoxModal';
 import type { CommandPaletteProps } from './CommandPalette';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { SettingsModalProps } from './SettingsModal';
 import { VideoMergeTaskPanel, type MergeTaskGroup } from './VideoMergeTaskPanel';
 
+const BlindBoxModal = lazy(() => import('./BlindBoxModal').then((m) => ({ default: m.BlindBoxModal })));
 const SettingsModal = lazy(() => import('./SettingsModal').then((m) => ({ default: m.SettingsModal })));
 const CommandPalette = lazy(() => import('./CommandPalette').then((m) => ({ default: m.CommandPalette })));
 const MusicPlayer = lazy(() => import('./MusicPlayer').then((m) => ({ default: m.MusicPlayer })));
@@ -54,6 +56,7 @@ export interface AppOverlaysProps {
   settingsOpen: boolean;
   settingsProps: SettingsModalProps;
   commandPaletteProps?: CommandPaletteProps;
+  blindBoxProps?: BlindBoxModalProps;
   notify: (message: string, tone?: FeedbackTone) => void;
 }
 
@@ -97,6 +100,7 @@ export function AppOverlays({
   settingsOpen,
   settingsProps,
   commandPaletteProps,
+  blindBoxProps,
   notify,
 }: AppOverlaysProps) {
   return (
@@ -189,6 +193,10 @@ export function AppOverlays({
 
       {commandPaletteProps?.open && (
         <CommandPalette {...commandPaletteProps} />
+      )}
+
+      {blindBoxProps?.open && (
+        <BlindBoxModal {...blindBoxProps} />
       )}
     </Suspense>
   );

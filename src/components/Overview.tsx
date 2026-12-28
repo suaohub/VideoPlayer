@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Dices,
   Film,
   FolderOpen,
   Heart,
@@ -35,6 +36,7 @@ interface OverviewProps {
   onOpenFavorites: () => void;
   onOpenMediaType: (type: MediaType) => void;
   onImport: () => void;
+  onOpenBlindBox?: () => void;
 }
 
 function formatDuration(seconds: number | null | undefined): string {
@@ -293,6 +295,7 @@ export function Overview({
   onOpenFavorites,
   onOpenMediaType,
   onImport,
+  onOpenBlindBox,
 }: OverviewProps) {
   const continueRowRef = useRef<HTMLDivElement>(null);
   const scrollContinue = (direction: number) => {
@@ -393,6 +396,16 @@ export function Overview({
         </div>
         <div className="overview-heading-actions">
           <span className="overview-heading-count">{totalVideos.toLocaleString()} 部作品</span>
+          {onOpenBlindBox && (
+            <button
+              type="button"
+              className="overview-blindbox-action"
+              onClick={onOpenBlindBox}
+              title="今晚看点什么：按条件随机翻牌抽选作品"
+            >
+              <Dices size={14} />抽一张
+            </button>
+          )}
           <button className="overview-secondary-action" onClick={onOpenLibrary}>浏览媒体库<ArrowRight size={14} /></button>
         </div>
       </div>
